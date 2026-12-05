@@ -48,7 +48,9 @@ const busCountFor = ref<string | null>(null)
 const planUsage = shallowRef<PlanUsage | null>(null)
 const vehiclesFull = computed(() => vehicleLimitReached(planUsage.value))
 // This month's usage, for the paused-vehicle notices (office#94); best effort.
+// The usage card shows the same rows for this month (office#100).
 const monthUsage = shallowRef<MonthUsage[]>([])
+const monthUsageError = ref('')
 const usageMonth = ref('')
 const today = computed(() => dateInTimeZone(now.value, op.timezone.value))
 
@@ -82,6 +84,7 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   busCountFor.value = operatorId
   planUsage.value = pu.error ? null : parsePlanUsage(pu.data)
   monthUsage.value = mu.error ? [] : (mu.data ?? []) as MonthUsage[]
+  monthUsageError.value = mu.error?.message ?? ''
   usageMonth.value = todayThere
   const tripIds = states.value.map(x => x.trip_instance_id).filter((id): id is string => !!id)
   if (tripIds.length > 0) {
@@ -136,9 +139,7 @@ function openPause(v: VehicleRow) {
 }
 async function pauseChanged() {
   await reload()
-  usageCard.value?.reload()
 }
-const usageCard = ref<{ reload: () => void } | null>(null)
 
 // "Connect a phone" (setup QR code for the vehicle app)
 const phoneDialog = ref(false)
@@ -307,7 +308,15 @@ async function save() {
     </v-card>
     <EmptyState v-else-if="!loading" icon="mdi-bus" :title="t('vehicles.empty')" />
 
-    <VehicleUsageCard v-if="op.currentId.value && vehicles.length > 0" ref="usageCard" :today="today" :declared="declaredBuses" class="mt-4" />
+    <VehicleUsageCard
+      v-if="op.currentId.value && vehicles.length > 0 && !error"
+      :today="today"
+      :declared="declaredBuses"
+      :current="monthUsage"
+      :current-error="monthUsageError"
+      :current-loading="loading"
+      class="mt-4"
+    />
     <VehiclePauseDialog v-model="pauseDialog" :vehicle="pauseVehicle" :pause="pauseVehicle ? (pauseOf(pauseVehicle)?.pause ?? null) : null" :today="today" @changed="pauseChanged" />
 
     <PhoneSetupDialog v-model="phoneDialog" />

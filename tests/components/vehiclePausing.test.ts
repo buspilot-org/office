@@ -146,25 +146,71 @@ describe('VehiclePauseDialog', () => {
 describe('VehicleUsageCard', () => {
   const row = (name: string, counts: boolean) => ({ vehicle_id: name, vehicle_name: name, active: true, paused_days: counts ? 0 : 31, days_run: 0, days_run_while_paused: 0, counts })
 
-  it('ignores a late answer for the operator before', async () => {
+  // Unmount each card: a card left on last month would fetch again in the
+  // next test when the operator is set back.
+  const mounted: { unmount: () => void }[] = []
+  afterEach(() => mounted.splice(0).forEach(w => w.unmount()))
+  const mountCard = async (p: ReturnType<typeof props>) => {
+    const w = await mountSuspended(VehicleUsageCard, { props: p, attachTo: body() })
+    mounted.push(w)
+    return w
+  }
+  const props = (current: unknown[], extra: Record<string, unknown> = {}) => ({ today: TODAY, declared: null, current, currentError: '', currentLoading: false, ...extra })
+
+  it('shows this month from the page without fetching it again', async () => {
+    signIn('owner')
+    await mountCard(props([row('A', true), row('B', false)]))
+    await flushPromises()
+    expect(rpc).not.toHaveBeenCalled()
+    expect(byTestId('usage-summary')!.textContent).toContain(': 1')
+  })
+
+  it('shows the page\'s error for this month', async () => {
+    signIn('owner')
+    await mountCard(props([], { currentError: 'boom' }))
+    expect(body().textContent).toContain('boom')
+  })
+
+  it('shows the page\'s loading for this month', async () => {
+    signIn('owner')
+    await mountCard(props([], { currentLoading: true }))
+    expect(byTestId('vehicle-usage')!.querySelector('.v-progress-linear')).not.toBeNull()
+  })
+
+  it('fetches last month, and shows this month again without a fetch', async () => {
+    signIn('owner')
+    rpc.mockResolvedValue({ data: [row('L1', true), row('L2', true)], error: null })
+    await mountCard(props([row('A', true)]))
+    await click('usage-last-month')
+    await flushPromises()
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenLastCalledWith('vehicle_month_usage', { p_operator_id: OP, p_month: '2026-11-01' })
+    expect(byTestId('usage-summary')!.textContent).toContain(': 2')
+    await click('usage-this-month')
+    await flushPromises()
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(byTestId('usage-summary')!.textContent).toContain(': 1')
+  })
+
+  it('ignores a late answer for last month of the operator before', async () => {
     signIn('owner')
     let answerFirst: (v: unknown) => void = () => {}
     rpc.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve }))
     rpc.mockResolvedValueOnce({ data: [row('B', true)], error: null })
-    await mountSuspended(VehicleUsageCard, { props: { today: TODAY, declared: null }, attachTo: body() })
+    await mountCard(props([]))
+    await click('usage-last-month')
     useState<string | null>('operator-current').value = OP2
     await flushPromises()
     answerFirst({ data: [row('A1', true), row('A2', true)], error: null })
     await flushPromises()
-    expect(rpc).toHaveBeenLastCalledWith('vehicle_month_usage', { p_operator_id: OP2, p_month: '2026-12-01' })
+    expect(rpc).toHaveBeenLastCalledWith('vehicle_month_usage', { p_operator_id: OP2, p_month: '2026-11-01' })
     expect(byTestId('usage-summary')!.textContent).toContain(': 1')
     expect(body().textContent).not.toContain('A1')
   })
 
   it('notes when more vehicles count than the number of buses', async () => {
     signIn('editor')
-    rpc.mockResolvedValue({ data: [row('A', true), row('B', true), row('C', false)], error: null })
-    await mountSuspended(VehicleUsageCard, { props: { today: TODAY, declared: 1 }, attachTo: body() })
+    await mountCard(props([row('A', true), row('B', true), row('C', false)], { declared: 1 }))
     await flushPromises()
     expect(byTestId('usage-summary')!.textContent).toContain(': 2')
     expect(byTestId('usage-above-declared')!.textContent).toContain('(2) than your number of buses (1)')

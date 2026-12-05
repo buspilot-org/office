@@ -6,10 +6,18 @@
 import type { Database } from '~/types/database.types'
 import type { MonthUsage } from '~/utils/vehiclePause'
 
+// This month's rows come from the vehicles page, which loads them anyway for
+// the paused-vehicle notice (office#100); the card fetches only last month.
 const props = defineProps<{
   /** Today in the operator's time zone (YYYY-MM-DD). */
   today: string
   declared: number | null
+  /** This month's rows, loaded by the page. */
+  current: readonly MonthUsage[]
+  /** The page's error for this month's rows, or ''. */
+  currentError: string
+  /** Whether the page is loading this month's rows. */
+  currentLoading: boolean
 }>()
 
 const { t, locale } = useI18n()
@@ -19,32 +27,35 @@ const op = useOperator()
 // 0: this month, -1: last month.
 const offset = ref(0)
 const month = computed(() => addMonths(props.today, offset.value))
-const rows = shallowRef<MonthUsage[]>([])
-const loading = ref(false)
-const error = ref('')
+const pastRows = shallowRef<MonthUsage[]>([])
+const pastLoading = ref(false)
+const pastError = ref('')
+const rows = computed(() => offset.value === 0 ? props.current : pastRows.value)
+const loading = computed(() => offset.value === 0 ? props.currentLoading : pastLoading.value)
+const error = computed(() => offset.value === 0 ? props.currentError : pastError.value)
 const counting = computed(() => countingVehicles(rows.value))
 const monthDays = computed(() => daysInMonth(month.value))
 // "11月" / "November", in the UI language.
 const monthName = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(new Date(`${month.value}T00:00:00Z`)))
 let seq = 0
 
-async function load() {
+async function loadPast() {
   const mine = ++seq
   const operatorId = op.currentId.value
-  if (!operatorId) {
-    loading.value = false
-    rows.value = []
+  if (offset.value === 0 || !operatorId) {
+    pastLoading.value = false
+    pastRows.value = []
+    pastError.value = ''
     return
   }
-  loading.value = true
+  pastLoading.value = true
   const { data, error: err } = await supabase.rpc('vehicle_month_usage', { p_operator_id: operatorId, p_month: month.value })
   if (mine !== seq) return
-  loading.value = false
-  error.value = err ? err.message : ''
-  rows.value = (data ?? []) as MonthUsage[]
+  pastLoading.value = false
+  pastError.value = err ? err.message : ''
+  pastRows.value = (data ?? []) as MonthUsage[]
 }
-watch([month, () => op.currentId.value], load, { immediate: true })
-defineExpose({ reload: load })
+watch([month, () => op.currentId.value], loadPast, { immediate: true })
 </script>
 
 <template>
