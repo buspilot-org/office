@@ -6,8 +6,9 @@ const OP = 'd0000000-0000-4000-8000-000000000001'
 const staff = [{ user_id: 'u1', role: 'driver', display_name: 'Aoki', email: null, signed_in: true, can_rename: false, is_me: false }]
 const records = [{ user_id: 'gone', user_name: 'Former driver', checked_at: '2026-12-01T00:00:00Z' }]
 const from = vi.fn()
+const rpc = vi.fn(() => Promise.resolve({ data: staff, error: null }))
 mockNuxtImport('useSupabaseClient', () => () => ({
-  rpc: vi.fn(() => Promise.resolve({ data: staff, error: null })),
+  rpc: (...a: unknown[]) => rpc(...a),
   from: (table: string) => {
     from(table)
     const chain: Record<string, unknown> = {}
@@ -35,6 +36,7 @@ describe('useStaffNames', () => {
     const n = useStaffNames()
     await n.load(OP, () => false, { pastStaff: false })
     expect(from).not.toHaveBeenCalled()
+    expect(rpc).toHaveBeenLastCalledWith('list_staff', { p_operator_id: OP })
     expect(n.names.value.has('gone')).toBe(false)
     expect(n.names.value.get('u1')).toBe('Aoki')
     expect(n.staff.value).toHaveLength(1)
