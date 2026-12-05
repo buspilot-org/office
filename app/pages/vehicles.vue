@@ -71,7 +71,7 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     // Best effort: without it, the page shows no paused-vehicle notice.
     supabase.rpc('vehicle_month_usage', { p_operator_id: operatorId, p_month: todayThere }),
     // Best effort: without names, drivers show as id labels.
-    staffNames.load(operatorId, isStale),
+    staffNames.load(operatorId, isStale, { pastStaff: false }),
   ])
   if (isStale()) return
   for (const res of [v, s, d, dv, pa, bc]) if (res.error) throw res.error
