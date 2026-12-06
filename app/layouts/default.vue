@@ -33,7 +33,38 @@ function ownNameSaved(name: string | null) {
   myName.value = name
   ownNameBump.value++
 }
-const me = computed(() => user.value?.sub ? { userId: user.value.sub, name: myName.value, isMe: true } : null)
+const me = computed(() => user.value?.sub ? { userId: user.value.sub, name: myName.value } : null)
+
+// No name yet (server#202): each person sets their own, so ask once on
+// opening an operator, prefilled with the name the owner suggested when
+// inviting (the person's own staff_role row). "Later" stops asking in this
+// browser session. Not for a Buspilot support account working under a grant
+// (not staff, so it has no name to set there).
+const PROMPT_LATER_KEY = 'buspilot.namePrompt.later'
+const promptOpen = ref(false)
+const promptPerson = ref<{ userId: string, name: string | null } | null>(null)
+let promptChecked = false
+async function askNameIfMissing(operatorId: string | null) {
+  const uid = user.value?.sub
+  if (!operatorId || !uid || promptChecked || op.supportUntil.value) return
+  if (import.meta.client && sessionStorage.getItem(PROMPT_LATER_KEY)) return
+  promptChecked = true
+  const { data, error } = await supabase.from('staff_profile').select('display_name').eq('user_id', uid).maybeSingle()
+  if (error || data?.display_name) {
+    if (data?.display_name) {
+      myName.value = data.display_name
+      myNameLoaded.value = true
+    }
+    return
+  }
+  const suggestion = await supabase.from('staff_role').select('display_name').eq('operator_id', operatorId).eq('user_id', uid).maybeSingle()
+  promptPerson.value = { userId: uid, name: suggestion.data?.display_name ?? null }
+  promptOpen.value = true
+}
+watch(() => op.currentId.value, id => void askNameIfMissing(id), { immediate: true })
+function promptClosed(isOpen: boolean) {
+  if (!isOpen && !myName.value && import.meta.client) sessionStorage.setItem(PROMPT_LATER_KEY, '1')
+}
 
 const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value))
 
@@ -129,6 +160,7 @@ async function signOut() {
   </v-app-bar>
 
   <StaffNameDialog v-model="nameDialog" :person="me" @saved="ownNameSaved" />
+  <StaffNameDialog v-model="promptOpen" :person="promptPerson" prompt @saved="ownNameSaved" @update:model-value="promptClosed" />
 
   <v-main>
     <v-container fluid class="pa-4 pa-md-6" style="max-width: 1400px">

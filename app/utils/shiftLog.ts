@@ -226,11 +226,13 @@ function csvHeader(key: string, ctx: CsvContext): string {
 
 /** One row per shift. */
 export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike & { label: string })[], ctx: CsvContext): string {
-  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'assistants', 'tracking', 'trips', 'handover'].map(k => csvHeader(k, ctx))
+  // Names are the people's own and may change; the IDs never do (server#202).
+  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'tracking', 'trips', 'handover'].map(k => csvHeader(k, ctx))
   const driverOf = (s: ShiftRow | undefined) => s?.shift_crew.find(c => c.role === 'driver')?.user_id ?? s?.started_by ?? null
   const rows = shifts.map((s) => {
     const crew = sortedCrew(s.shift_crew)
-    const drivers = crew.filter(c => c.role === 'driver').map(c => ctx.name(c.user_id))
+    const driverCrew = crew.filter(c => c.role === 'driver')
+    const drivers = driverCrew.map(c => ctx.name(c.user_id))
     const assistants = crew.filter(c => c.role === 'assistant').map(c => ctx.name(c.user_id))
     return [
       s.vehicle_name,
@@ -238,6 +240,7 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
       formatDateTime(s.ended_at, ctx.timeZone),
       s.ended_how ? ctx.t(`endedHow.${s.ended_how}`) : ctx.t('shifts.open'),
       drivers.join(' / '),
+      driverCrew.map(c => c.user_id).join(' / '),
       assistants.join(' / '),
       crew.some(c => c.tracking) || s.tracking_device_id ? ctx.t('csv.yes') : ctx.t('csv.no'),
       tripsInShift(s, trips).map(t => t.label).join(' / '),
@@ -264,7 +267,9 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
     }
   }
   const header = [
-    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'result', 'failedItems', 'confirmedBy', 'confirmedAt'].map(k => csvHeader(k, ctx)),
+    // The name as it was at the check (the record's copy), and the person's
+    // ID, which never changes (server#202).
+    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'result', 'failedItems', 'confirmedBy', 'confirmedAt'].map(k => csvHeader(k, ctx)),
     ...columns.map(c => c.label),
   ]
   const rows = records.map((r) => {
@@ -276,6 +281,7 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
       ctx.t(`moment.${r.moment}`),
       r.vehicle_name,
       r.user_name ?? ctx.name(r.user_id),
+      r.user_id ?? '',
       r.passed ? ctx.t('checks.passed') : ctx.t('checks.failed'),
       answers.filter(a => !a.ok).map(a => pickText(a.label, ctx.locale, ctx.languages)).join(' / '),
       answeredAgain(r) ? ctx.t('checks.answeredAgainCsv') : r.confirmed_by ? ctx.name(r.confirmed_by) : '',

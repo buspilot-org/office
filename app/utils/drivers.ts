@@ -11,12 +11,20 @@ export function diffIds(current: readonly string[], desired: readonly string[]):
 }
 
 /**
+ * The short form of a user ID shown in Office (the first 8 characters). The
+ * ID never changes, unlike names (server#202).
+ */
+export function shortId(userId: string): string {
+  return userId.slice(0, 8)
+}
+
+/**
  * A label for a staff member without a display name: others are told apart
  * by the start of their user id.
  */
 export function staffLabel(userId: string, ownUserId: string | null, labels: { you: string, driver: string }): string {
   if (userId === ownUserId) return labels.you
-  return `${labels.driver} ${userId.slice(0, 8)}`
+  return `${labels.driver} ${shortId(userId)}`
 }
 
 /**

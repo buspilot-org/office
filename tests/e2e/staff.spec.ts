@@ -1,7 +1,7 @@
 // Staff invitations and names (buspilot-org/server#32): owners invite by
 // email (invite-staff Edge Function), names show instead of "Staff 1a2b3c4d",
-// people set their own name in the account menu, editors see names but no
-// emails. Needs the server migration 20261201100000_staff.sql and the
+// each person sets their own name (server#202: asked on opening Office, later
+// in the account menu), editors see names but no emails. Needs the server migration 20261201100000_staff.sql and the
 // invite-staff function on the local stack (`npx supabase start` in the server
 // clone serves it). Test accounts are e2e-…@demo.buspilot.test and removed
 // afterwards.
@@ -21,7 +21,7 @@ import {
   tokenOf,
   userIdOf,
 } from './local-supabase'
-import { DRIVER_STATE, EDITOR_STATE, OWNER_STATE } from './global-setup'
+import { DRIVER_STATE, E2E_OWNER_NAME, EDITOR_STATE, OWNER_STATE } from './global-setup'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ storageState: OWNER_STATE })
@@ -51,8 +51,12 @@ test('owners invite a new person, who shows as "not active here yet" until they 
     expect(userId).not.toBeNull()
     expect(await select('staff_role', `user_id=eq.${userId}&select=role`)).toEqual([{ role: 'editor' }])
 
+    // The name typed is only a suggestion for the person (server#202): the
+    // row shows the short ID, not the suggestion.
+    expect(await select('staff_role', `user_id=eq.${userId}&select=display_name`)).toEqual([{ display_name: 'e2e 招待 花子' }])
     const row = page.locator(`[data-testid="office-staff-row"][data-user-id="${userId}"]`)
-    await expect(row).toContainText('e2e 招待 花子')
+    await expect(row).not.toContainText('e2e 招待 花子')
+    await expect(row.getByTestId('staff-id')).toHaveText(`ID ${userId!.slice(0, 8)}`)
     await expect(row.getByTestId('staff-email')).toHaveText(email)
     await expect(row.getByTestId('staff-not-signed-in')).toBeVisible()
 
@@ -85,7 +89,7 @@ test('the invite form checks the address before sending', async ({ page }) => {
   await expect(dialog).toContainText('メールアドレスを確認してください')
 })
 
-test('names instead of id labels; owners name people, until they show their own name', async ({ page }) => {
+test('each person sets their own name; others see it and a short ID, never rename it (server#202)', async ({ page }) => {
   const driverId = await ensureStaff(E2E_LIVE_DRIVER_EMAIL, 'driver')
   await setStaffName(driverId, null)
   await clearGivenName(driverId)
@@ -94,22 +98,17 @@ test('names instead of id labels; owners name people, until they show their own 
   try {
     await openDrivers(page)
     const row = page.locator(`[data-testid="staff-row"][data-user-id="${driverId}"]`)
+    // No name yet: an ID label, the short ID, and no rename button for the owner.
     await expect(row).toContainText(`スタッフ ${driverId.slice(0, 8)}`)
-    await row.getByTestId('rename-staff').click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByTestId('staff-name-input').locator('input').fill('e2e 運転 一郎')
-    await dialog.getByTestId('save-staff-name').click()
-    await expect(dialog).toBeHidden()
-    await expect(row).toContainText('e2e 運転 一郎')
+    await expect(row.getByTestId('staff-id')).toHaveText(`ID ${driverId.slice(0, 8)}`)
+    await expect(row.getByTestId('rename-staff')).toHaveCount(0)
 
-    // Once the person (who uses this operator) has a name of their own, it
-    // shows, and a name the owner gives would not: no rename button.
+    // Once the person sets their own name, it shows; the ID stays the same.
     await setStaffName(driverId, 'e2e 自分で決めた名前')
     await page.reload()
     await expect(row).toContainText('e2e 自分で決めた名前')
+    await expect(row.getByTestId('staff-id')).toHaveText(`ID ${driverId.slice(0, 8)}`)
     await expect(row.getByTestId('rename-staff')).toHaveCount(0)
-    // And the owner reads why (office#29).
-    await expect(row.getByTestId('staff-own-name')).toBeVisible()
 
     // The vehicles page shows the name too (drivers of a vehicle).
     await page.goto('/vehicles')
@@ -122,26 +121,32 @@ test('names instead of id labels; owners name people, until they show their own 
   }
 })
 
-test('everyone sets their own name in the account menu', async ({ page }) => {
+test('without a name, Office asks for one on opening; later in the account menu (server#202)', async ({ page }) => {
   const ownerId = await ensureStaff(E2E_EMAIL, 'owner')
   await setStaffName(ownerId, null)
   try {
     await openDrivers(page)
-    await page.getByTestId('account-menu').click()
-    await expect(page.getByTestId('my-name')).toContainText('未設定')
-    await page.getByTestId('my-name').click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('あなたの名前')
-    await dialog.getByTestId('staff-name-input').locator('input').fill('  e2e   オーナー ')
+    await expect(dialog).toContainText('あなたの名前を入力してください')
+    await dialog.getByTestId('staff-name-input').locator('input').fill('  e2e   新しい名前 ')
     await dialog.getByTestId('save-staff-name').click()
     await expect(dialog).toBeHidden()
     expect(await select('staff_profile', `user_id=eq.${ownerId}&select=display_name`))
-      .toEqual([{ display_name: 'e2e オーナー' }])
+      .toEqual([{ display_name: 'e2e 新しい名前' }])
+
+    // Changing it later: the account menu.
     await page.getByTestId('account-menu').click()
-    await expect(page.getByTestId('my-name')).toContainText('e2e オーナー')
+    await expect(page.getByTestId('my-name')).toContainText('e2e 新しい名前')
+    await page.getByTestId('my-name').click()
+    await expect(dialog).toContainText('あなたの名前')
+    await dialog.getByTestId('staff-name-input').locator('input').fill(E2E_OWNER_NAME)
+    await dialog.getByTestId('save-staff-name').click()
+    await expect(dialog).toBeHidden()
+    await page.getByTestId('account-menu').click()
+    await expect(page.getByTestId('my-name')).toContainText(E2E_OWNER_NAME)
   }
   finally {
-    await setStaffName(ownerId, null)
+    await setStaffName(ownerId, E2E_OWNER_NAME)
   }
 })
 
