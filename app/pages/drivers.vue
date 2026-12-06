@@ -64,6 +64,8 @@ const inviteDialog = ref(false)
 const nameDialog = ref(false)
 const naming = ref<{ userId: string, name: string | null, isMe: boolean } | null>(null)
 const mayRename = (s: StaffMember) => s.is_me || (op.isOwner.value && !!s.can_rename)
+// Owners remove others; nobody removes themselves.
+const mayRemove = (s: StaffMember) => op.isOwner.value && !s.is_me
 async function openName(s: StaffMember) {
   let name = s.display_name
   // For one's own row list_staff may show the name this operator gave;
@@ -192,11 +194,9 @@ async function remove() {
               </StatusChip>
             </div>
             <template #append>
-              <div class="d-flex flex-column flex-sm-row ga-1">
+              <StaffRowActions :person="staffNames.label(d.user_id)" :can-rename="mayRename(d)" :can-remove="mayRemove(d)" @rename="openName(d)" @remove="askRemove(d.user_id)">
                 <v-btn size="small" variant="tonal" prepend-icon="mdi-bus" data-testid="edit-staff-vehicles" @click="openVehicles(d.user_id)">{{ t('staff.vehicles') }}</v-btn>
-                <v-btn v-if="mayRename(d)" size="small" variant="text" prepend-icon="mdi-rename" data-testid="rename-staff" :aria-label="t('staffName.buttonFor', { person: staffNames.label(d.user_id) })" @click="openName(d)">{{ t('staffName.button') }}</v-btn>
-                <v-btn v-if="op.isOwner.value && !d.is_me" size="small" variant="text" color="error" prepend-icon="mdi-account-remove" data-testid="remove-staff" :aria-label="t('staff.removeFor', { person: staffNames.label(d.user_id) })" @click="askRemove(d.user_id)">{{ t('staff.remove') }}</v-btn>
-              </div>
+              </StaffRowActions>
             </template>
           </v-list-item>
         </template>
@@ -218,10 +218,7 @@ async function remove() {
             <div class="mt-1"><StatusChip tone="unknown" data-testid="staff-role">{{ t(`roles.${s.role}`) }}</StatusChip></div>
             <StaffContact :member="s" />
             <template #append>
-              <div class="d-flex flex-column flex-sm-row ga-1">
-                <v-btn v-if="mayRename(s)" size="small" variant="text" prepend-icon="mdi-rename" data-testid="rename-staff" :aria-label="t('staffName.buttonFor', { person: staffNames.label(s.user_id) })" @click="openName(s)">{{ t('staffName.button') }}</v-btn>
-                <v-btn v-if="op.isOwner.value && !s.is_me" size="small" variant="text" color="error" prepend-icon="mdi-account-remove" data-testid="remove-staff" :aria-label="t('staff.removeFor', { person: staffNames.label(s.user_id) })" @click="askRemove(s.user_id)">{{ t('staff.remove') }}</v-btn>
-              </div>
+              <StaffRowActions :person="staffNames.label(s.user_id)" :can-rename="mayRename(s)" :can-remove="mayRemove(s)" @rename="openName(s)" @remove="askRemove(s.user_id)" />
             </template>
           </v-list-item>
         </template>

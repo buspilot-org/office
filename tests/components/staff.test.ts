@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { FunctionsHttpError } from '@supabase/supabase-js'
+import { h } from 'vue'
 import InviteStaffDialog from '~/components/InviteStaffDialog.vue'
 import StaffNameDialog from '~/components/StaffNameDialog.vue'
 import StaffContact from '~/components/StaffContact.vue'
+import StaffRowActions from '~/components/StaffRowActions.vue'
 
 const OP = 'd0000000-0000-4000-8000-000000000001'
 
@@ -161,5 +163,34 @@ describe('StaffContact', () => {
   it('shows nothing for editors (no email, no sign-in state)', async () => {
     const wrapper = await mountSuspended(StaffContact, { props: { member: { email: null, signed_in: null, is_me: false, can_rename: null } } })
     expect(wrapper.find('[data-testid="staff-contact"]').exists()).toBe(false)
+  })
+})
+
+describe('StaffRowActions', () => {
+  it('shows the allowed buttons with the person in their names, after the row\'s own', async () => {
+    const wrapper = await mountSuspended(StaffRowActions, {
+      props: { person: 'Aoki', canRename: true, canRemove: true },
+      slots: { default: () => h('button', { 'data-testid': 'own' }, 'Own') },
+    })
+    const buttons = wrapper.findAll('button')
+    expect(buttons.map(b => b.attributes('data-testid'))).toEqual(['own', 'rename-staff', 'remove-staff'])
+    expect(wrapper.find('[data-testid="rename-staff"]').attributes('aria-label')).toBe('Edit the name of Aoki')
+    expect(wrapper.find('[data-testid="remove-staff"]').attributes('aria-label')).toBe('Remove Aoki')
+    await wrapper.find('[data-testid="rename-staff"]').trigger('click')
+    await wrapper.find('[data-testid="remove-staff"]').trigger('click')
+    expect(wrapper.emitted('rename')).toHaveLength(1)
+    expect(wrapper.emitted('remove')).toHaveLength(1)
+  })
+
+  it('shows only the edit button on one\'s own row', async () => {
+    const wrapper = await mountSuspended(StaffRowActions, { props: { person: 'You', canRename: true, canRemove: false } })
+    expect(wrapper.find('[data-testid="rename-staff"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="remove-staff"]').exists()).toBe(false)
+  })
+
+  it('hides what is not allowed', async () => {
+    const wrapper = await mountSuspended(StaffRowActions, { props: { person: 'Aoki', canRename: false, canRemove: false } })
+    expect(wrapper.find('[data-testid="rename-staff"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="remove-staff"]').exists()).toBe(false)
   })
 })
