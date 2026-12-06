@@ -108,6 +108,8 @@ test('names instead of id labels; owners name people, until they show their own 
     await page.reload()
     await expect(row).toContainText('e2e 自分で決めた名前')
     await expect(row.getByTestId('rename-staff')).toHaveCount(0)
+    // And the owner reads why (office#29).
+    await expect(row.getByTestId('staff-own-name')).toBeVisible()
 
     // The vehicles page shows the name too (drivers of a vehicle).
     await page.goto('/vehicles')

@@ -657,6 +657,7 @@
     "invalid": "This contains characters that cannot be used.",
     "buttonFor": "Edit the name of {person}",
     "notAllowed": "This name could not be changed. The list is being refreshed.",
+    "ownNameOnly": "They set this name themselves. To change it, ask them.",
     "loading": "Loading"
   },
   "moment": {

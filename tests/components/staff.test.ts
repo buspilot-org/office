@@ -136,13 +136,30 @@ describe('StaffNameDialog', () => {
 
 describe('StaffContact', () => {
   it('shows the email and that the person has not signed in yet', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { email: 'a@example.org', signed_in: false, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { email: 'a@example.org', signed_in: false, is_me: false, can_rename: true } } })
     expect(wrapper.text()).toContain('a@example.org')
     expect(wrapper.text()).toContain('Not active here yet')
   })
 
+  it('tells owners why a name cannot be changed (office#29)', async () => {
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { email: 'a@example.org', signed_in: true, is_me: false, can_rename: false } } })
+    expect(wrapper.find('[data-testid="staff-own-name"]').text()).toBe('They set this name themselves. To change it, ask them.')
+  })
+
+  it('says nothing about the name when it can be changed, for oneself or for editors', async () => {
+    for (const member of [
+      { email: 'a@example.org', signed_in: true, is_me: false, can_rename: true },
+      { email: 'me@example.org', signed_in: true, is_me: true, can_rename: true },
+      { email: 'me@example.org', signed_in: true, is_me: true, can_rename: false },
+      { email: null, signed_in: null, is_me: false, can_rename: null },
+    ]) {
+      const wrapper = await mountSuspended(StaffContact, { props: { member } })
+      expect(wrapper.find('[data-testid="staff-own-name"]').exists()).toBe(false)
+    }
+  })
+
   it('shows nothing for editors (no email, no sign-in state)', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { email: null, signed_in: null, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { email: null, signed_in: null, is_me: false, can_rename: null } } })
     expect(wrapper.find('[data-testid="staff-contact"]').exists()).toBe(false)
   })
 })
