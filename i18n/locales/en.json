@@ -815,9 +815,11 @@
     "driver": "Driver",
     "driverId": "Driver ID",
     "assistants": "Assistants",
+    "assistantIds": "Assistant IDs",
     "tracking": "Shared bus location",
     "trips": "Trips",
     "handover": "Handed over from",
+    "handoverId": "Handover driver ID",
     "yes": "Yes",
     "no": "No",
     "checkedAt": "Date and time",
@@ -828,6 +830,7 @@
     "result": "Result",
     "failedItems": "Failed items",
     "confirmedBy": "Confirmed by",
+    "confirmedById": "Confirmer ID",
     "confirmedAt": "Confirmed at"
   },
   "phoneSetup": {
