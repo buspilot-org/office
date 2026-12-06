@@ -17,22 +17,27 @@ export function useStaffNames() {
   /**
    * Loads the staff list and names. Best effort by default (errors leave the
    * id labels); with `strict`, a failing staff list throws (pages that list
-   * staff).
+   * staff). With `pastStaff: false`, it skips the checklist records that name
+   * people who have left (office#29): for pages that only show current staff,
+   * such as drivers and vehicles.
    */
-  async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean } = {}) {
+  async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean, pastStaff?: boolean } = {}) {
+    const pastStaff = opts.pastStaff ?? true
     const [list, records] = await Promise.all([
       supabase.rpc('list_staff', { p_operator_id: operatorId }),
-      supabase
-        .from('checklist_record')
-        .select('user_id, user_name, checked_at')
-        .eq('operator_id', operatorId)
-        .not('user_name', 'is', null)
-        .order('checked_at', { ascending: false })
-        .limit(1000),
+      pastStaff
+        ? supabase
+            .from('checklist_record')
+            .select('user_id, user_name, checked_at')
+            .eq('operator_id', operatorId)
+            .not('user_name', 'is', null)
+            .order('checked_at', { ascending: false })
+            .limit(1000)
+        : null,
     ])
     if (isStale()) return
     if (list.error && opts.strict) throw list.error
-    fromRecords = records.error ? new Map() : namesFromRecords(records.data ?? [])
+    fromRecords = !records || records.error ? new Map() : namesFromRecords(records.data ?? [])
     staff.value = list.error ? [] : (list.data ?? []) as StaffMember[]
     names.value = mergeStaffNames(fromRecords, staff.value)
   }

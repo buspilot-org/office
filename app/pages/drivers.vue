@@ -27,7 +27,7 @@ const openCrew = shallowRef<{ user_id: string, role: string, shift: { vehicle_na
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   const [, v, dv, crew, roles] = await Promise.all([
-    staffNames.load(operatorId, isStale, { strict: true }),
+    staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),
     supabase.from('vehicle').select('id, name, active').eq('operator_id', operatorId).order('name'),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
     supabase.from('shift_crew').select('user_id, role, shift!inner(vehicle_name, started_at, ended_at)').eq('operator_id', operatorId).is('left_at', null).is('shift.ended_at', null),
