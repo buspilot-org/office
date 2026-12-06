@@ -175,7 +175,7 @@ describe('StaffRowActions', () => {
     const buttons = wrapper.findAll('button')
     expect(buttons.map(b => b.attributes('data-testid'))).toEqual(['own', 'rename-staff', 'remove-staff'])
     expect(wrapper.find('[data-testid="rename-staff"]').attributes('aria-label')).toBe('Edit the name of Aoki')
-    expect(wrapper.find('[data-testid='remove-staff']').attributes('aria-label')).toBe('Remove Aoki')
+    expect(wrapper.find('[data-testid="remove-staff"]').attributes('aria-label')).toBe('Remove Aoki')
     await wrapper.find('[data-testid="rename-staff"]').trigger('click')
     await wrapper.find('[data-testid="remove-staff"]').trigger('click')
     expect(wrapper.emitted('rename')).toHaveLength(1)
