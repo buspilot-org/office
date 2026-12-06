@@ -175,6 +175,24 @@ describe('CSV', () => {
     expect(rows[1]!.endsWith(',N:u1,u1')).toBe(true)
     // The earlier shift lies before the period: plain words, not "unknown", and no ID.
     expect(shiftsCsv([next], [], ctx).trim().split('\r\n')[1]!.endsWith(',shifts.tookOver,')).toBe(true)
+    // The driver changed during the earlier shift: the last one handed over.
+    const changed: ShiftRow = { ...shift, shift_crew: [
+      ...shift.shift_crew,
+      { user_id: 'u5', role: 'driver', tracking: false, joined_at: '2026-11-29T01:00:00Z', left_at: null },
+    ] }
+    expect(shiftsCsv([next, changed], [], ctx).trim().split('\r\n')[1]!.endsWith(',N:u5,u5')).toBe(true)
+    // No driver crew: who started it.
+    const noCrew: ShiftRow = { ...shift, started_by: 'u7', shift_crew: [] }
+    expect(shiftsCsv([next, noCrew], [], ctx).trim().split('\r\n')[1]!.endsWith(',N:u7,u7')).toBe(true)
+  })
+
+  it('lists several assistants with their IDs in the same order', () => {
+    const two: ShiftRow = { ...shift, shift_crew: [
+      ...shift.shift_crew,
+      { user_id: 'u4', role: 'assistant', tracking: false, joined_at: '2026-11-29T02:00:00Z', left_at: null },
+    ] }
+    const row = shiftsCsv([two], [], ctx).trim().split('\r\n')[1]!
+    expect(row).toContain(',N:u2 / N:u4,u2 / u4,')
   })
 
   it('exports checklist records with one column per question', () => {

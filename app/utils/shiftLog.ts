@@ -230,11 +230,12 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
   // the IDs never do (server#202), so each name column has an ID column
   // (office#109).
   const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
-  const driverOf = (s: ShiftRow | undefined) => s?.shift_crew.find(c => c.role === 'driver')?.user_id ?? s?.started_by ?? null
+  // Who handed a shift's vehicle over: its last driver to join (the driver
+  // may change during a shift), else who started it.
+  const driverOf = (s: ShiftRow) => sortedCrew(s.shift_crew).filter(c => c.role === 'driver').at(-1)?.user_id ?? s.started_by ?? null
   const rows = shifts.map((s) => {
     const crew = sortedCrew(s.shift_crew)
     const driverCrew = crew.filter(c => c.role === 'driver')
-    const drivers = driverCrew.map(c => ctx.name(c.user_id))
     const assistantCrew = crew.filter(c => c.role === 'assistant')
     // Who handed the vehicle over, when that shift is in the period.
     const handedOver = s.takeover_of ? shifts.find(x => x.id === s.takeover_of) : undefined
@@ -244,7 +245,7 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
       formatDateTime(s.started_at, ctx.timeZone),
       formatDateTime(s.ended_at, ctx.timeZone),
       s.ended_how ? ctx.t(`endedHow.${s.ended_how}`) : ctx.t('shifts.open'),
-      drivers.join(' / '),
+      driverCrew.map(c => ctx.name(c.user_id)).join(' / '),
       driverCrew.map(c => c.user_id).join(' / '),
       assistantCrew.map(c => ctx.name(c.user_id)).join(' / '),
       assistantCrew.map(c => c.user_id).join(' / '),

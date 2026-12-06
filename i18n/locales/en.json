@@ -819,7 +819,7 @@
     "tracking": "Shared bus location",
     "trips": "Trips",
     "handover": "Handed over from",
-    "handoverId": "Handed over from (ID)",
+    "handoverId": "Handover driver ID",
     "yes": "Yes",
     "no": "No",
     "checkedAt": "Date and time",
@@ -830,7 +830,7 @@
     "result": "Result",
     "failedItems": "Failed items",
     "confirmedBy": "Confirmed by",
-    "confirmedById": "Confirmed by (ID)",
+    "confirmedById": "Confirmer ID",
     "confirmedAt": "Confirmed at"
   },
   "phoneSetup": {
