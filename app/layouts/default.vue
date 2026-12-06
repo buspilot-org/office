@@ -33,7 +33,41 @@ function ownNameSaved(name: string | null) {
   myName.value = name
   ownNameBump.value++
 }
-const me = computed(() => user.value?.sub ? { userId: user.value.sub, name: myName.value, isMe: true } : null)
+const me = computed(() => user.value?.sub ? { userId: user.value.sub, name: myName.value } : null)
+
+// No name yet (server#202): each person sets their own, so ask once on
+// opening an operator, prefilled with the name the owner suggested when
+// inviting (the person's own staff_role row). "Later" stops asking this
+// person in this browser session. Not for a Buspilot support account working
+// under a grant (not staff, so it has no name to set there). Follows the
+// user too: right after signing in it may still be unknown when the
+// operator is chosen.
+const PROMPT_LATER_KEY = 'buspilot.namePrompt.later'
+const promptOpen = ref(false)
+const promptPerson = ref<{ userId: string, name: string | null } | null>(null)
+let promptCheckedFor: string | null = null
+async function askNameIfMissing(operatorId: string | null, uid: string | null) {
+  if (!operatorId || !uid || promptCheckedFor === uid || op.supportUntil.value) return
+  if (import.meta.client && sessionStorage.getItem(PROMPT_LATER_KEY) === uid) return
+  promptCheckedFor = uid
+  const { data, error } = await supabase.from('staff_profile').select('display_name').eq('user_id', uid).maybeSingle()
+  if (error || data?.display_name) {
+    if (data?.display_name) {
+      myName.value = data.display_name
+      myNameLoaded.value = true
+    }
+    return
+  }
+  const suggestion = await supabase.from('staff_role').select('display_name').eq('operator_id', operatorId).eq('user_id', uid).maybeSingle()
+  if (user.value?.sub !== uid) return
+  promptPerson.value = { userId: uid, name: suggestion.data?.display_name ?? null }
+  promptOpen.value = true
+}
+watch([() => op.currentId.value, () => user.value?.sub ?? null], ([id, uid]) => void askNameIfMissing(id, uid), { immediate: true })
+function promptClosed(isOpen: boolean) {
+  const uid = promptPerson.value?.userId
+  if (!isOpen && !myName.value && uid && import.meta.client) sessionStorage.setItem(PROMPT_LATER_KEY, uid)
+}
 
 const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value))
 
@@ -53,6 +87,8 @@ onBeforeUnmount(() => {
 })
 
 async function signOut() {
+  promptCheckedFor = null
+  promptOpen.value = false
   await supabase.auth.signOut()
   op.reset()
   await navigateTo('/login')
@@ -129,6 +165,7 @@ async function signOut() {
   </v-app-bar>
 
   <StaffNameDialog v-model="nameDialog" :person="me" @saved="ownNameSaved" />
+  <StaffNameDialog v-model="promptOpen" :person="promptPerson" prompt @saved="ownNameSaved" @update:model-value="promptClosed" />
 
   <v-main>
     <v-container fluid class="pa-4 pa-md-6" style="max-width: 1400px">

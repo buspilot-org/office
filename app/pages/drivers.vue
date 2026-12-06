@@ -4,8 +4,10 @@
 // shift as an assistant, so assistants need no vehicles. Below them, the
 // office staff (owners and editors). The list comes from list_staff
 // (server#32): owners see emails and who has not used it yet, editors names
-// only. Owners invite staff by email (InviteStaffDialog), set names where
-// allowed (can_rename) and remove staff (staff_role, RLS: owners only).
+// only. Owners invite staff by email (InviteStaffDialog) and remove staff
+// (staff_role, RLS: owners only). Each person sets their own name
+// (server#202); rows show a short ID that never changes, to tell people
+// apart whatever their name.
 import type { Database } from '~/types/database.types'
 import type { StaffMember } from '~/utils/drivers'
 
@@ -60,23 +62,18 @@ function openVehicles(userId: string) {
 const phoneDialog = ref(false)
 const inviteDialog = ref(false)
 
-// Names (own name; owners: people they may name, see can_rename)
+// Names: each person sets their own (server#202); here only on one's own row.
 const nameDialog = ref(false)
-const naming = ref<{ userId: string, name: string | null, isMe: boolean } | null>(null)
-const mayRename = (s: StaffMember) => s.is_me || (op.isOwner.value && !!s.can_rename)
+const naming = ref<{ userId: string, name: string | null } | null>(null)
+const mayRename = (s: StaffMember) => s.is_me
 // Owners remove others; nobody removes themselves.
 const mayRemove = (s: StaffMember) => op.isOwner.value && !s.is_me
 async function openName(s: StaffMember) {
-  let name = s.display_name
-  // For one's own row list_staff may show the name this operator gave;
-  // the dialog edits one's own name (staff_profile, own row only).
-  if (s.is_me) {
-    const { data, error: err } = await supabase.from('staff_profile').select('display_name').eq('user_id', s.user_id).maybeSingle()
-    // Without the current name, saving could clear it by mistake.
-    if (err) return notify.error(err)
-    name = data?.display_name ?? null
-  }
-  naming.value = { userId: s.user_id, name, isMe: s.is_me }
+  // The dialog edits one's own name (staff_profile, own row only). Without
+  // the current name, saving could clear it by mistake.
+  const { data, error: err } = await supabase.from('staff_profile').select('display_name').eq('user_id', s.user_id).maybeSingle()
+  if (err) return notify.error(err)
+  naming.value = { userId: s.user_id, name: data?.display_name ?? null }
   nameDialog.value = true
 }
 
