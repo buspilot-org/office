@@ -27,6 +27,12 @@ watch(() => op.currentId.value, (id) => {
   if (id) void supabase.rpc('mark_operator_seen', { p_operator_id: id }).then(() => {}, () => {})
 }, { immediate: true })
 
+// Pages with staff names load them again (office#29).
+const ownNameBump = useOwnNameSaved()
+function ownNameSaved(name: string | null) {
+  myName.value = name
+  ownNameBump.value++
+}
 const me = computed(() => user.value?.sub ? { userId: user.value.sub, name: myName.value, isMe: true } : null)
 
 const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value))
@@ -122,7 +128,7 @@ async function signOut() {
     </v-menu>
   </v-app-bar>
 
-  <StaffNameDialog v-model="nameDialog" :person="me" @saved="(n) => myName = n" />
+  <StaffNameDialog v-model="nameDialog" :person="me" @saved="ownNameSaved" />
 
   <v-main>
     <v-container fluid class="pa-4 pa-md-6" style="max-width: 1400px">
