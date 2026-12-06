@@ -62,6 +62,7 @@ async function save() {
       <v-form @submit.prevent="save">
         <v-card-text>
           <p class="text-body-2 mb-3">{{ prompt ? t('staffName.promptText') : t('staffName.ownText') }}</p>
+          <p v-if="prompt && person?.name" class="text-body-2 mb-3" data-testid="staff-name-suggested">{{ t('staffName.suggested') }}</p>
           <v-text-field
             v-model="name"
             :label="t('staffName.label')"

@@ -21,7 +21,7 @@ import {
   tokenOf,
   userIdOf,
 } from './local-supabase'
-import { DRIVER_STATE, E2E_OWNER_NAME, EDITOR_STATE, OWNER_STATE } from './global-setup'
+import { DRIVER_STATE, E2E_LIVE_DRIVER_NAME, E2E_OWNER_NAME, EDITOR_STATE, OWNER_STATE } from './global-setup'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ storageState: OWNER_STATE })
@@ -52,11 +52,11 @@ test('owners invite a new person, who shows as "not active here yet" until they 
     expect(await select('staff_role', `user_id=eq.${userId}&select=role`)).toEqual([{ role: 'editor' }])
 
     // The name typed is only a suggestion for the person (server#202): the
-    // row shows the short ID, not the suggestion.
+    // row shows the short ID as its label, not the suggestion.
     expect(await select('staff_role', `user_id=eq.${userId}&select=display_name`)).toEqual([{ display_name: 'e2e 招待 花子' }])
     const row = page.locator(`[data-testid="office-staff-row"][data-user-id="${userId}"]`)
     await expect(row).not.toContainText('e2e 招待 花子')
-    await expect(row.getByTestId('staff-id')).toHaveText(`ID ${userId!.slice(0, 8)}`)
+    await expect(row).toContainText(userId!.slice(0, 8))
     await expect(row.getByTestId('staff-email')).toHaveText(email)
     await expect(row.getByTestId('staff-not-signed-in')).toBeVisible()
 
@@ -98,9 +98,10 @@ test('each person sets their own name; others see it and a short ID, never renam
   try {
     await openDrivers(page)
     const row = page.locator(`[data-testid="staff-row"][data-user-id="${driverId}"]`)
-    // No name yet: an ID label, the short ID, and no rename button for the owner.
+    // No name yet: the short ID as the label (not twice), and no rename
+    // button for the owner.
     await expect(row).toContainText(`スタッフ ${driverId.slice(0, 8)}`)
-    await expect(row.getByTestId('staff-id')).toHaveText(`ID ${driverId.slice(0, 8)}`)
+    await expect(row.getByTestId('staff-id')).toHaveCount(0)
     await expect(row.getByTestId('rename-staff')).toHaveCount(0)
 
     // Once the person sets their own name, it shows; the ID stays the same.
@@ -116,7 +117,7 @@ test('each person sets their own name; others see it and a short ID, never renam
     await expect(page.getByRole('dialog').getByTestId('driver-option').filter({ hasText: 'e2e 自分で決めた名前' })).toBeVisible()
   }
   finally {
-    await setStaffName(driverId, null)
+    await setStaffName(driverId, E2E_LIVE_DRIVER_NAME)
     await clearGivenName(driverId)
   }
 })
@@ -188,7 +189,7 @@ test.describe('as an editor', () => {
       await expect(page.getByTestId('remove-staff')).toHaveCount(0)
     }
     finally {
-      await setStaffName(driverId, null)
+      await setStaffName(driverId, E2E_LIVE_DRIVER_NAME)
     }
   })
 })

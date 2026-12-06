@@ -53,9 +53,10 @@ export type StaffRoleKind = 'owner' | 'editor' | 'driver'
 /**
  * A row of list_staff(): email only for owners (and one's own row);
  * signed_in (has used this operator: opened it in Office, joined a shift
- * or ran a checklist) and can_rename (a name the owner gives would show)
- * only for owners. display_name is the person's own name once they have
- * used this operator, else the name this operator gave.
+ * or ran a checklist) only for owners. display_name is the person's own
+ * name once they have used this operator, else null (server#202).
+ * can_rename: unused since server#202 (only oneself sets a name); kept by the
+ * server for Office versions in use.
  */
 export interface StaffMember {
   user_id: string

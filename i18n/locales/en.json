@@ -653,6 +653,7 @@
     "promptTitle": "Please enter your name",
     "promptText": "Other staff see this name in staff lists and the shift log. You can change it later.",
     "later": "Later",
+    "suggested": "Your office suggested this name. Change it if it is not right.",
     "label": "Name",
     "hint": "For example: Taro Yamada",
     "tooLong": "Please use at most {max} characters.",

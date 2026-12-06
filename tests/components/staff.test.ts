@@ -97,6 +97,7 @@ describe('StaffNameDialog', () => {
     const wrapper = await mountSuspended(StaffNameDialog, { props: { modelValue: true, person: { userId: 'me', name: null } } })
     await flushPromises()
     expect(body().textContent).toContain('Your name')
+    expect(byTestId('staff-name-suggested')).toBeNull()
     await type('staff-name-input', ' 山田  太郎 ')
     await click('save-staff-name')
     expect(rpc).toHaveBeenCalledWith('set_staff_display_name', { p_user_id: 'me', p_display_name: '山田 太郎' })
@@ -110,6 +111,7 @@ describe('StaffNameDialog', () => {
     await flushPromises()
     expect(body().textContent).toContain('Please enter your name')
     expect(input('staff-name-input').value).toBe('Sato')
+    expect(byTestId('staff-name-suggested')!.textContent).toContain('Your office suggested this name')
     expect(byTestId('cancel-staff-name')!.textContent).toContain('Later')
     await type('staff-name-input', '   ')
     await click('save-staff-name')
@@ -142,7 +144,7 @@ describe('StaffContact', () => {
   const U = 'b1500000-0000-4000-8000-0000000000d1'
 
   it('shows the short ID, the email and that the person has not signed in yet', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, email: 'a@example.org', signed_in: false, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: 'a@example.org', signed_in: false, is_me: false } } })
     expect(wrapper.find('[data-testid="staff-id"]').text()).toBe('ID b1500000')
     expect(wrapper.find('[data-testid="staff-id"]').attributes('title')).toBe(U)
     expect(wrapper.text()).toContain('a@example.org')
@@ -150,10 +152,16 @@ describe('StaffContact', () => {
   })
 
   it('shows editors only the ID (no email, no sign-in state)', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, email: null, signed_in: null, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: null, signed_in: null, is_me: false } } })
     expect(wrapper.find('[data-testid="staff-id"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="staff-email"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="staff-not-signed-in"]').exists()).toBe(false)
+  })
+
+  it('no second ID for people without a name: their label already is the short ID', async () => {
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: null, email: 'a@example.org', signed_in: true, is_me: false } } })
+    expect(wrapper.find('[data-testid="staff-id"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('a@example.org')
   })
 })
 

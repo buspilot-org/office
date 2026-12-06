@@ -20,7 +20,7 @@ import {
   tokenOf,
   VEHICLE_ID,
 } from './local-supabase'
-import { DRIVER_STATE, EDITOR_STATE, OWNER_STATE } from './global-setup'
+import { DRIVER_STATE, E2E_EDITOR_NAME, E2E_LIVE_DRIVER_NAME, EDITOR_STATE, OWNER_STATE } from './global-setup'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ storageState: OWNER_STATE })
@@ -409,7 +409,7 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     const csv = await readFile((await download.path())!, 'utf8')
     expect(csv.startsWith('﻿')).toBe(true)
     const lines = csv.slice(1).trim().split('\r\n')
-    expect(lines[0]).toContain('日時 (Asia/Tokyo),チェックリスト,実施するとき,車両,運転者・スタッフ,結果')
+    expect(lines[0]).toContain('日時 (Asia/Tokyo),チェックリスト,実施するとき,車両,運転者・スタッフ,運転者・スタッフのID,結果')
     expect(lines[0]).toContain('確認者')
     expect(lines[0]).toContain('使用したアルコール検知器')
     const ours = lines.filter(l => l.includes(shiftVehicleName))
@@ -434,8 +434,9 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     await expect(page.getByTestId('check-record').filter({ hasText: '不合格' }).filter({ hasText: shiftVehicleName }).getByTestId('confirmed')).toBeVisible()
   }
   finally {
-    await setDisplayName(driverId, null)
-    await setDisplayName(editorId, null)
+    // Back to the names the browsing accounts have (global setup).
+    await setDisplayName(driverId, E2E_LIVE_DRIVER_NAME)
+    await setDisplayName(editorId, E2E_EDITOR_NAME)
   }
 })
 
