@@ -143,13 +143,14 @@ describe('StaffContact', () => {
 
   it('tells owners why a name cannot be changed (office#29)', async () => {
     const wrapper = await mountSuspended(StaffContact, { props: { member: { email: 'a@example.org', signed_in: true, is_me: false, can_rename: false } } })
-    expect(wrapper.find('[data-testid="staff-own-name"]').text()).toBe('They set this name themselves. Only they can change it.')
+    expect(wrapper.find('[data-testid="staff-own-name"]').text()).toBe('They set this name themselves. To change it, ask them.')
   })
 
   it('says nothing about the name when it can be changed, for oneself or for editors', async () => {
     for (const member of [
       { email: 'a@example.org', signed_in: true, is_me: false, can_rename: true },
       { email: 'me@example.org', signed_in: true, is_me: true, can_rename: true },
+      { email: 'me@example.org', signed_in: true, is_me: true, can_rename: false },
       { email: null, signed_in: null, is_me: false, can_rename: null },
     ]) {
       const wrapper = await mountSuspended(StaffContact, { props: { member } })
