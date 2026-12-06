@@ -36,6 +36,9 @@ function names() {
 }
 afterEach(() => {
   scopes.splice(0).forEach(s => s.stop())
+  // Drop a held answer a failed test left unused.
+  rpc.mockReset()
+  rpc.mockImplementation(() => Promise.resolve(staffAnswer))
   recordsAnswer = { data: records, error: null }
 })
 // A refresh applies only while this operator is still selected.
@@ -177,6 +180,22 @@ describe('useStaffNames', () => {
       answerRefresh({ data: [member('Other operator')], error: null })
       await flushPromises()
       expect(n.names.value.get('me')).toBe('Old')
+    })
+
+    it('sends nothing once the page has gone', async () => {
+      staffAnswer = { data: [member('Old')], error: null }
+      const scope = effectScope()
+      const n = scope.run(() => useStaffNames())!
+      await n.load(OP)
+      const answerLoad = holdNextStaffAnswer()
+      const loading = n.load(OP)
+      useOwnNameSaved().value++
+      scope.stop()
+      rpc.mockClear()
+      answerLoad({ data: [member('Old')], error: null })
+      await loading
+      await flushPromises()
+      expect(rpc).not.toHaveBeenCalled()
     })
 
     it('does nothing before a first load', async () => {

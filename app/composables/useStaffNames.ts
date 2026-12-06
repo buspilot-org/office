@@ -34,6 +34,9 @@ export function useStaffNames() {
   let refreshSeq = 0
   let loadsOnTheWay = 0
   let refreshAfterLoad = false
+  // A page that has gone sends no more refreshes.
+  let active = true
+  onScopeDispose(() => { active = false })
 
   /**
    * Loads the staff list and names. Best effort by default (errors leave the
@@ -67,7 +70,7 @@ export function useStaffNames() {
   // make every refresh stale. Best effort: a failure keeps what is shown (a
   // failing list would otherwise empty a staff page).
   async function refresh() {
-    if (!last) return
+    if (!last || !active) return
     const { operatorId, opts } = last
     const atLoad = loadSeq
     const mine = ++refreshSeq
