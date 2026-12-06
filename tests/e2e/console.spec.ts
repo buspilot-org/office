@@ -36,11 +36,11 @@ test('sign in, see the demo route, create an invite code', async ({ page }) => {
   await expect(page.getByTestId('invite-row').filter({ hasText: label })).toContainText('有効')
 })
 
-test('a driver sees today only', async ({ page }) => {
+test('a driver sees today and the vehicle bookings only', async ({ page }) => {
   await signIn(page, E2E_DRIVER_EMAIL)
+  // Today's trips, and the bookings calendar every staff member reads (office#86).
   const nav = page.locator('nav .v-list-item')
-  await expect(nav).toHaveCount(1)
-  await expect(nav).toHaveText('今日の運行')
+  await expect(nav).toHaveText(['今日の運行', '車両予約'])
   // Editor pages send drivers back to Today.
   await page.goto('/audiences')
   await expect(page).toHaveURL(/\/$/)
