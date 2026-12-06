@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "db:types": "supabase gen types typescript --db-url postgresql://postgres:postgres@127.0.0.1:55322/postgres --schema public > app/types/database.types.ts && node scripts/db-types-fixups.mjs"
+    "db:types": "supabase gen types typescript --db-url ${DB_TYPES_URL:-postgresql://postgres:postgres@127.0.0.1:55322/postgres} --schema public > app/types/database.types.ts && node scripts/db-types-fixups.mjs"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",
