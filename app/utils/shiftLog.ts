@@ -226,14 +226,19 @@ function csvHeader(key: string, ctx: CsvContext): string {
 
 /** One row per shift. */
 export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike & { label: string })[], ctx: CsvContext): string {
-  // Names are the people's own and may change; the IDs never do (server#202).
-  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'tracking', 'trips', 'handover'].map(k => csvHeader(k, ctx))
+  // Names are the people's own and may change, and two people may share one;
+  // the IDs never do (server#202), so each name column has an ID column
+  // (office#109).
+  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
   const driverOf = (s: ShiftRow | undefined) => s?.shift_crew.find(c => c.role === 'driver')?.user_id ?? s?.started_by ?? null
   const rows = shifts.map((s) => {
     const crew = sortedCrew(s.shift_crew)
     const driverCrew = crew.filter(c => c.role === 'driver')
     const drivers = driverCrew.map(c => ctx.name(c.user_id))
-    const assistants = crew.filter(c => c.role === 'assistant').map(c => ctx.name(c.user_id))
+    const assistantCrew = crew.filter(c => c.role === 'assistant')
+    // Who handed the vehicle over, when that shift is in the period.
+    const handedOver = s.takeover_of ? shifts.find(x => x.id === s.takeover_of) : undefined
+    const handoverId = handedOver ? driverOf(handedOver) : null
     return [
       s.vehicle_name,
       formatDateTime(s.started_at, ctx.timeZone),
@@ -241,12 +246,14 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
       s.ended_how ? ctx.t(`endedHow.${s.ended_how}`) : ctx.t('shifts.open'),
       drivers.join(' / '),
       driverCrew.map(c => c.user_id).join(' / '),
-      assistants.join(' / '),
+      assistantCrew.map(c => ctx.name(c.user_id)).join(' / '),
+      assistantCrew.map(c => c.user_id).join(' / '),
       crew.some(c => c.tracking) || s.tracking_device_id ? ctx.t('csv.yes') : ctx.t('csv.no'),
       tripsInShift(s, trips).map(t => t.label).join(' / '),
-      // Who handed the vehicle over (plain names, no ids).
-      // The earlier shift may lie before the period: then say so plainly.
-      s.takeover_of ? (shifts.some(x => x.id === s.takeover_of) ? ctx.name(driverOf(shifts.find(x => x.id === s.takeover_of))) : ctx.t('shifts.tookOver')) : '',
+      // The earlier shift may lie before the period: then say so plainly
+      // (and no ID).
+      s.takeover_of ? (handedOver ? ctx.name(handoverId) : ctx.t('shifts.tookOver')) : '',
+      handoverId ?? '',
     ]
   })
   return toCsv([header, ...rows])
@@ -268,8 +275,9 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
   }
   const header = [
     // The name as it was at the check (the record's copy), and the person's
-    // ID, which never changes (server#202).
-    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'result', 'failedItems', 'confirmedBy', 'confirmedAt'].map(k => csvHeader(k, ctx)),
+    // ID, which never changes (server#202); the same for who confirmed
+    // (office#109).
+    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'result', 'failedItems', 'confirmedBy', 'confirmedById', 'confirmedAt'].map(k => csvHeader(k, ctx)),
     ...columns.map(c => c.label),
   ]
   const rows = records.map((r) => {
@@ -285,6 +293,8 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
       r.passed ? ctx.t('checks.passed') : ctx.t('checks.failed'),
       answers.filter(a => !a.ok).map(a => pickText(a.label, ctx.locale, ctx.languages)).join(' / '),
       answeredAgain(r) ? ctx.t('checks.answeredAgainCsv') : r.confirmed_by ? ctx.name(r.confirmed_by) : '',
+      // Answered again: the person who cleared it (themselves).
+      r.confirmed_by ?? '',
       formatDateTime(r.confirmed_at, ctx.timeZone),
       ...columns.map((c) => {
         const a = byColumn.get(c.id)

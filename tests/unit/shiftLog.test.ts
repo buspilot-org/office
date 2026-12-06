@@ -167,14 +167,14 @@ describe('CSV', () => {
   it('exports one row per shift', () => {
     const csv = shiftsCsv([shift], [{ id: 't1', vehicle_id: 'v1', started_at: '2026-11-28T23:00:00Z', ended_at: null, label: '08:00 A' }], ctx)
     const [header, row] = csv.trim().split('\r\n')
-    expect(header).toBe('csv.vehicle,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.assistants,csv.tracking,csv.trips,csv.handover')
-    expect(row).toBe('Bus 1,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,N:u2,csv.yes,08:00 A,')
-    // A handover names the person who handed over.
+    expect(header).toBe('csv.vehicle,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
+    expect(row).toBe('Bus 1,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,N:u2,u2,csv.yes,08:00 A,,')
+    // A handover names the person who handed over, with their ID (office#109).
     const next: ShiftRow = { ...shift, id: 's2', takeover_of: 's1', shift_crew: [{ user_id: 'u3', role: 'driver', tracking: false, joined_at: shift.ended_at!, left_at: null }] }
     const rows = shiftsCsv([next, shift], [], ctx).trim().split('\r\n')
-    expect(rows[1]!.endsWith(',N:u1')).toBe(true)
-    // The earlier shift lies before the period: plain words, not "unknown".
-    expect(shiftsCsv([next], [], ctx).trim().split('\r\n')[1]!.endsWith(',shifts.tookOver')).toBe(true)
+    expect(rows[1]!.endsWith(',N:u1,u1')).toBe(true)
+    // The earlier shift lies before the period: plain words, not "unknown", and no ID.
+    expect(shiftsCsv([next], [], ctx).trim().split('\r\n')[1]!.endsWith(',shifts.tookOver,')).toBe(true)
   })
 
   it('exports checklist records with one column per question', () => {
@@ -190,9 +190,9 @@ describe('CSV', () => {
       ],
     })
     const lines = recordsCsv([record(), failed], ctx).trim().split('\r\n')
-    expect(lines[0]).toBe('csv.checkedAt (Asia/Tokyo),csv.checklist,csv.moment,csv.vehicle,csv.person,csv.personId,csv.result,csv.failedItems,csv.confirmedBy,csv.confirmedAt (Asia/Tokyo),Checked by,Method,Reading (mg/L),Alcohol detected,Note')
-    expect(lines[1]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.passed,,,,Sato,Video call,-0.5,No,')
-    expect(lines[2]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.failed,Alcohol detected,N:u9,2026-11-29 09:00,,,,Yes,"checked, ok"')
+    expect(lines[0]).toBe('csv.checkedAt (Asia/Tokyo),csv.checklist,csv.moment,csv.vehicle,csv.person,csv.personId,csv.result,csv.failedItems,csv.confirmedBy,csv.confirmedById,csv.confirmedAt (Asia/Tokyo),Checked by,Method,Reading (mg/L),Alcohol detected,Note')
+    expect(lines[1]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.passed,,,,,Sato,Video call,-0.5,No,')
+    expect(lines[2]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.failed,Alcohol detected,N:u9,u9,2026-11-29 09:00,,,,Yes,"checked, ok"')
   })
 
   it('tells a short "no" the person can still clear from other failed checks', async () => {
@@ -214,7 +214,7 @@ describe('CSV', () => {
   it('says a short check was answered again, not confirmed by someone', () => {
     const cleared = record({ passed: false, blocking_failed: true, confirmed_by: 'u1', confirmed_at: '2026-11-29T00:00:00Z', cleared_by_record_id: 'r2', answers: [] })
     const [, line] = recordsCsv([cleared], ctx).trim().split('\r\n')
-    expect(line).toContain(',checks.answeredAgainCsv,2026-11-29 09:00')
+    expect(line).toContain(',checks.answeredAgainCsv,u1,2026-11-29 09:00')
     expect(line).not.toContain('N:u1')
   })
 })

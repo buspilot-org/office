@@ -815,9 +815,11 @@
     "driver": "運転手",
     "driverId": "運転手のID",
     "assistants": "添乗員",
+    "assistantIds": "添乗員のID",
     "tracking": "バスの位置を共有",
     "trips": "運行",
     "handover": "引き継ぎ元",
+    "handoverId": "引き継ぎ元のID",
     "yes": "はい",
     "no": "いいえ",
     "checkedAt": "日時",
@@ -828,6 +830,7 @@
     "result": "結果",
     "failedItems": "不合格の項目",
     "confirmedBy": "確認した人",
+    "confirmedById": "確認した人のID",
     "confirmedAt": "確認日時"
   },
   "phoneSetup": {
