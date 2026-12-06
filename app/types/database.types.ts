@@ -2027,7 +2027,7 @@ isOneToOne: false
                            },
 "list_staff":
 { Args: { "p_operator_id": string }; Returns: {
-              "added_at": string,"can_rename": boolean | null,"display_name": string | null,"email": string | null,"is_me": boolean,"role": Database["public"]['Enums']["staff_role_kind"],"signed_in": boolean | null,"user_id": string
+              "added_at": string,"display_name": string | null,"email": string | null,"is_me": boolean,"role": Database["public"]['Enums']["staff_role_kind"],"signed_in": boolean | null,"user_id": string
             }[]
                            },
 "log_vehicle_booking":
@@ -2117,7 +2117,7 @@ isOneToOne: false
 { Args: { "p_declared_buses": number,"p_operator_id": string }; Returns: undefined
                            },
 "set_staff_display_name":
-{ Args: { "p_display_name": string | null,"p_operator_id"?: string,"p_user_id": string }; Returns: string | null
+{ Args: { "p_display_name": string | null,"p_user_id": string }; Returns: string | null
                            },
 "start_shift":
 { Args: { "p_device_id"?: string,"p_planned_shift_id"?: string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json

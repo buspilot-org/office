@@ -5,8 +5,8 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 
 const OP = 'd0000000-0000-4000-8000-000000000001'
 
-const member = (name: string | null) => ({ user_id: 'me', role: 'owner', display_name: name, email: null, signed_in: true, can_rename: true, is_me: true })
-const driver = { user_id: 'u1', role: 'driver', display_name: 'Aoki', email: null, signed_in: true, can_rename: false, is_me: false }
+const member = (name: string | null) => ({ user_id: 'me', role: 'owner', display_name: name, email: null, signed_in: true, is_me: true })
+const driver = { user_id: 'u1', role: 'driver', display_name: 'Aoki', email: null, signed_in: true, is_me: false }
 const records = [{ user_id: 'gone', user_name: 'Former driver', checked_at: '2026-12-01T00:00:00Z' }]
 let staffAnswer: { data: unknown, error: unknown } = { data: [driver], error: null }
 let recordsAnswer: { data: unknown, error: unknown } = { data: records, error: null }
