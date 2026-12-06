@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
@@ -9,6 +9,7 @@ const member = (name: string | null) => ({ user_id: 'me', role: 'owner', display
 const driver = { user_id: 'u1', role: 'driver', display_name: 'Aoki', email: null, signed_in: true, can_rename: false, is_me: false }
 const records = [{ user_id: 'gone', user_name: 'Former driver', checked_at: '2026-12-01T00:00:00Z' }]
 let staffAnswer: { data: unknown, error: unknown } = { data: [driver], error: null }
+let recordsAnswer: { data: unknown, error: unknown } = { data: records, error: null }
 const from = vi.fn()
 const rpc = vi.fn(() => Promise.resolve(staffAnswer))
 mockNuxtImport('useSupabaseClient', () => () => ({
@@ -17,7 +18,7 @@ mockNuxtImport('useSupabaseClient', () => () => ({
     from(table)
     const chain: Record<string, unknown> = {}
     for (const op of ['select', 'eq', 'not', 'order', 'limit']) chain[op] = () => chain
-    chain.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: records, error: null }).then(resolve)
+    chain.then = (resolve: (v: unknown) => unknown) => Promise.resolve(recordsAnswer).then(resolve)
     return chain
   },
 }))
@@ -33,7 +34,20 @@ function names() {
   scopes.push(scope)
   return scope.run(() => useStaffNames())!
 }
-afterEach(() => scopes.splice(0).forEach(s => s.stop()))
+afterEach(() => {
+  scopes.splice(0).forEach(s => s.stop())
+  recordsAnswer = { data: records, error: null }
+})
+// A refresh applies only while this operator is still selected.
+beforeEach(() => {
+  useState<string | null>('operator-current').value = OP
+})
+// The next list_staff call answers when the test says so.
+function holdNextStaffAnswer() {
+  let answer: (v: unknown) => void = () => {}
+  rpc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }) as never)
+  return (v: unknown) => answer(v)
+}
 
 describe('useStaffNames', () => {
   it('names people who have left from checklist records by default', async () => {
@@ -95,20 +109,74 @@ describe('useStaffNames', () => {
       expect(n.names.value.get('left')).toBe('Left earlier')
     })
 
-    it('never drops the answer of a load still on its way', async () => {
+    it('keeps the list and names when the records fail on the second load', async () => {
+      staffAnswer = { data: [member('Old')], error: null }
+      const n = names()
+      await n.load(OP)
+      staffAnswer = { data: [member('New')], error: null }
+      recordsAnswer = { data: null, error: { message: 'offline' } }
+      useOwnNameSaved().value++
+      await flushPromises()
+      expect(n.names.value.get('me')).toBe('Old')
+      expect(n.names.value.get('gone')).toBe('Former driver')
+    })
+
+    it('loads again even when the page has reloaded since without names (Status)', async () => {
+      staffAnswer = { data: [member('Old')], error: null }
+      const n = names()
+      let pageMovedOn = false
+      await n.load(OP, () => pageMovedOn)
+      pageMovedOn = true
+      staffAnswer = { data: [member('New')], error: null }
+      useOwnNameSaved().value++
+      await flushPromises()
+      expect(n.names.value.get('me')).toBe('New')
+    })
+
+    it('waits for a load on its way, then loads again, so the new name wins', async () => {
       staffAnswer = { data: [member('Old')], error: null }
       const n = names()
       await n.load(OP, () => false, { pastStaff: false })
-      let answerLoad: (v: unknown) => void = () => {}
-      rpc.mockImplementationOnce(() => new Promise((resolve) => { answerLoad = resolve }) as never)
+      rpc.mockClear()
+      const answerLoad = holdNextStaffAnswer()
       const loading = n.load(OP, () => false, { pastStaff: false })
-      staffAnswer = { data: null, error: { message: 'offline' } }
+      staffAnswer = { data: [member('New')], error: null }
       useOwnNameSaved().value++
       await flushPromises()
-      answerLoad({ data: [member('New'), driver], error: null })
+      expect(rpc).toHaveBeenCalledTimes(1)
+      answerLoad({ data: [member('Old')], error: null })
       await loading
+      await flushPromises()
+      expect(rpc).toHaveBeenCalledTimes(2)
       expect(n.names.value.get('me')).toBe('New')
+    })
+
+    it('drops a refresh when the page loads again meanwhile', async () => {
+      staffAnswer = { data: [member('Old')], error: null }
+      const n = names()
+      await n.load(OP, () => false, { pastStaff: false })
+      const answerRefresh = holdNextStaffAnswer()
+      useOwnNameSaved().value++
+      await flushPromises()
+      staffAnswer = { data: [member('From the page'), driver], error: null }
+      await n.load(OP, () => false, { pastStaff: false })
+      answerRefresh({ data: [member('Late refresh')], error: null })
+      await flushPromises()
+      expect(n.names.value.get('me')).toBe('From the page')
       expect(n.staff.value).toHaveLength(2)
+    })
+
+    it('drops a refresh for an operator no longer selected', async () => {
+      staffAnswer = { data: [member('Old')], error: null }
+      const n = names()
+      await n.load(OP)
+      const answerRefresh = holdNextStaffAnswer()
+      useOwnNameSaved().value++
+      await flushPromises()
+      useState<string | null>('operator-current').value = 'another'
+      answerRefresh({ data: [member('Other operator')], error: null })
+      await flushPromises()
+      expect(n.names.value.get('me')).toBe('Old')
     })
 
     it('does nothing before a first load', async () => {

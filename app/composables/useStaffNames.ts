@@ -23,12 +23,17 @@ export function useStaffNames() {
   // are loaded again after one's own name changed.
   let added = new Map<string, string>()
   const merge = () => mergeStaffNames(new Map([...fromRecords, ...added]), staff.value)
-  // The last load, to load again when one's own name changes. A newer load
-  // drops an older load's answer and any refresh's; a refresh never drops a
-  // load's answer.
-  let last: { operatorId: string, isStale: () => boolean, opts: { strict?: boolean, pastStaff?: boolean } } | null = null
+  const op = useOperator()
+  // The last load, to load again the same way when one's own name changes.
+  let last: { operatorId: string, opts: { strict?: boolean, pastStaff?: boolean } } | null = null
+  // A newer load drops an older load's answer and any refresh's; a newer
+  // refresh drops an older one's. A refresh never drops a load's answer:
+  // when a load is on its way, the refresh starts after it instead, so its
+  // answer is the newest.
   let loadSeq = 0
   let refreshSeq = 0
+  let loadsOnTheWay = 0
+  let refreshAfterLoad = false
 
   /**
    * Loads the staff list and names. Best effort by default (errors leave the
@@ -38,20 +43,44 @@ export function useStaffNames() {
    * such as drivers and vehicles.
    */
   async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean, pastStaff?: boolean } = {}) {
-    await fetchNames(operatorId, isStale, opts, false)
+    last = { operatorId, opts }
+    const mine = ++loadSeq
+    loadsOnTheWay++
+    try {
+      const [list, records] = await fetchNames(operatorId, opts)
+      if (isStale() || mine !== loadSeq) return
+      if (list.error && opts.strict) throw list.error
+      added = new Map()
+      apply(list, records)
+    }
+    finally {
+      loadsOnTheWay--
+      if (loadsOnTheWay === 0 && refreshAfterLoad) {
+        refreshAfterLoad = false
+        void refresh().catch(() => {})
+      }
+    }
   }
 
-  // refresh: loading again after one's own name changed. Best effort, and a
-  // failure keeps what is shown (a failing list would otherwise empty a
-  // staff page).
-  async function fetchNames(operatorId: string, isStale: () => boolean, opts: { strict?: boolean, pastStaff?: boolean }, refresh: boolean) {
-    if (!refresh) last = { operatorId, isStale, opts }
-    const myLoad = refresh ? loadSeq : ++loadSeq
-    const myRefresh = refresh ? ++refreshSeq : refreshSeq
-    const pastStaff = opts.pastStaff ?? true
-    const [list, records] = await Promise.all([
+  // Loads again after one's own name changed (office#29). Not with the page's
+  // isStale: a page such as Status reloads without loading names, which would
+  // make every refresh stale. Best effort: a failure keeps what is shown (a
+  // failing list would otherwise empty a staff page).
+  async function refresh() {
+    if (!last) return
+    const { operatorId, opts } = last
+    const atLoad = loadSeq
+    const mine = ++refreshSeq
+    const [list, records] = await fetchNames(operatorId, opts)
+    if (op.currentId.value !== operatorId || atLoad !== loadSeq || mine !== refreshSeq) return
+    if (list.error || records?.error) return
+    apply(list, records)
+  }
+
+  function fetchNames(operatorId: string, opts: { pastStaff?: boolean }) {
+    return Promise.all([
       supabase.rpc('list_staff', { p_operator_id: operatorId }),
-      pastStaff
+      (opts.pastStaff ?? true)
         ? supabase
             .from('checklist_record')
             .select('user_id, user_name, checked_at')
@@ -61,10 +90,10 @@ export function useStaffNames() {
             .limit(1000)
         : null,
     ])
-    if (isStale() || myLoad !== loadSeq || (refresh && myRefresh !== refreshSeq)) return
-    if (refresh && (list.error || records?.error)) return
-    if (list.error && opts.strict) throw list.error
-    if (!refresh) added = new Map()
+  }
+
+  type Answers = Awaited<ReturnType<typeof fetchNames>>
+  function apply(list: Answers[0], records: Answers[1]) {
     fromRecords = !records || records.error ? new Map() : namesFromRecords(records.data ?? [])
     staff.value = list.error ? [] : (list.data ?? []) as StaffMember[]
     names.value = merge()
@@ -72,7 +101,8 @@ export function useStaffNames() {
 
   watch(useOwnNameSaved(), () => {
     if (!last) return
-    void fetchNames(last.operatorId, last.isStale, last.opts, true).catch(() => {})
+    if (loadsOnTheWay > 0) refreshAfterLoad = true
+    else void refresh().catch(() => {})
   })
 
   /** Adds names from records a page loaded anyway (current staff names still win). */
