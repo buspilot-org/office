@@ -32,7 +32,6 @@ fix('"stop": {', '"slug": string,"updated_at"?', '"slug"?: string,"updated_at"?'
 fix('"print_sheet": {', 'Insert: {\n                    "code": string,', 'Insert: {\n                    "code"?: string,')
 fix('"set_staff_display_name":', '"p_display_name": string,', '"p_display_name": string | null,')
 fix('"set_staff_display_name":', 'Returns: string\n', 'Returns: string | null\n')
-fix('"list_staff":', '"can_rename": boolean,', '"can_rename": boolean | null,')
 fix('"list_staff":', '"display_name": string,', '"display_name": string | null,')
 fix('"list_staff":', '"email": string,', '"email": string | null,')
 fix('"list_staff":', '"signed_in": boolean,', '"signed_in": boolean | null,')
