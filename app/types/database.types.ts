@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "alert_delivery": {
                   Row: {
-                    "created_at": string,"id": string,"kind": Database["public"]['Enums']["alert_kind"],"operator_id": string,"result": string | null,"run": number,"sent_at": string | null,"service_date": string | null,"stop_sequence": number,"subscription_id": string,"trip_id": string | null,"trip_instance_id": string | null
+                    "created_at": string,"id": string,"kind": Database["public"]['Enums']["alert_kind"],"operator_id": string,"result": string | null,"run": number,"sent_at": string | null,"service_date": string | null,"stop_sequence": number,"subscription_id": string,"trip_id": string | null,"trip_instance_id": string | null,"trip_ref": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"kind": Database["public"]['Enums']["alert_kind"],"operator_id": string,"result"?: string | null,"run"?: number,"sent_at"?: string | null,"service_date"?: string | null,"stop_sequence": number,"subscription_id": string,"trip_id"?: string | null,"trip_instance_id"?: string | null
+                    "created_at"?: string,"id"?: string,"kind": Database["public"]['Enums']["alert_kind"],"operator_id": string,"result"?: string | null,"run"?: number,"sent_at"?: string | null,"service_date"?: string | null,"stop_sequence": number,"subscription_id": string,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_ref"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["alert_kind"],"operator_id"?: string,"result"?: string | null,"run"?: number,"sent_at"?: string | null,"service_date"?: string | null,"stop_sequence"?: number,"subscription_id"?: string,"trip_id"?: string | null,"trip_instance_id"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["alert_kind"],"operator_id"?: string,"result"?: string | null,"run"?: number,"sent_at"?: string | null,"service_date"?: string | null,"stop_sequence"?: number,"subscription_id"?: string,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_ref"?: string | null
                   }
                   Relationships: [
                     {
@@ -331,14 +331,14 @@ isOneToOne: false
                   ]
                 },"follow_notice": {
                   Row: {
-                    "audience_id": string | null,"audience_name": Json | null,"created_at": string,"device_id": string,"id": string,"kind": Database["public"]['Enums']["follow_notice_kind"],"nearby_stop_id": string | null,"nearby_stop_name": Json | null,"operator_id": string,"pushed_at": string | null,"read_at": string | null,"reason": Database["public"]['Enums']["follow_notice_reason"],"route_ids": (string)[],"route_names": NonNullable<Json>,"scope": Database["public"]['Enums']["follow_scope"],"stop_id": string,"stop_name": Json | null,"subscription_id": string,"trip_id": string | null,"trip_instance_id": string | null,"trip_start_time": number | null,"trip_stop_time": number | null
+                    "audience_id": string | null,"audience_name": Json | null,"created_at": string,"device_id": string,"feed_key": string | null,"id": string,"kind": Database["public"]['Enums']["follow_notice_kind"],"nearby_stop_id": string | null,"nearby_stop_name": Json | null,"nearby_stop_ref": string | null,"operator_id": string,"pushed_at": string | null,"read_at": string | null,"reason": Database["public"]['Enums']["follow_notice_reason"],"route_ids": (string)[],"route_names": NonNullable<Json>,"route_refs": (string)[] | null,"scope": Database["public"]['Enums']["follow_scope"],"stop_id": string | null,"stop_name": Json | null,"stop_ref": string | null,"subscription_id": string,"trip_id": string | null,"trip_instance_id": string | null,"trip_ref": string | null,"trip_start_time": number | null,"trip_stop_time": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience_id"?: string | null,"audience_name"?: Json | null,"created_at"?: string,"device_id": string,"id"?: string,"kind": Database["public"]['Enums']["follow_notice_kind"],"nearby_stop_id"?: string | null,"nearby_stop_name"?: Json | null,"operator_id": string,"pushed_at"?: string | null,"read_at"?: string | null,"reason": Database["public"]['Enums']["follow_notice_reason"],"route_ids"?: (string)[],"route_names"?: NonNullable<Json>,"scope": Database["public"]['Enums']["follow_scope"],"stop_id": string,"stop_name"?: Json | null,"subscription_id": string,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_start_time"?: number | null,"trip_stop_time"?: number | null
+                    "audience_id"?: string | null,"audience_name"?: Json | null,"created_at"?: string,"device_id": string,"feed_key"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["follow_notice_kind"],"nearby_stop_id"?: string | null,"nearby_stop_name"?: Json | null,"nearby_stop_ref"?: string | null,"operator_id": string,"pushed_at"?: string | null,"read_at"?: string | null,"reason": Database["public"]['Enums']["follow_notice_reason"],"route_ids"?: (string)[],"route_names"?: NonNullable<Json>,"route_refs"?: (string)[] | null,"scope": Database["public"]['Enums']["follow_scope"],"stop_id"?: string | null,"stop_name"?: Json | null,"stop_ref"?: string | null,"subscription_id": string,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_ref"?: string | null,"trip_start_time"?: number | null,"trip_stop_time"?: number | null
                   }
                   Update: {
-                    "audience_id"?: string | null,"audience_name"?: Json | null,"created_at"?: string,"device_id"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["follow_notice_kind"],"nearby_stop_id"?: string | null,"nearby_stop_name"?: Json | null,"operator_id"?: string,"pushed_at"?: string | null,"read_at"?: string | null,"reason"?: Database["public"]['Enums']["follow_notice_reason"],"route_ids"?: (string)[],"route_names"?: NonNullable<Json>,"scope"?: Database["public"]['Enums']["follow_scope"],"stop_id"?: string,"stop_name"?: Json | null,"subscription_id"?: string,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_start_time"?: number | null,"trip_stop_time"?: number | null
+                    "audience_id"?: string | null,"audience_name"?: Json | null,"created_at"?: string,"device_id"?: string,"feed_key"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["follow_notice_kind"],"nearby_stop_id"?: string | null,"nearby_stop_name"?: Json | null,"nearby_stop_ref"?: string | null,"operator_id"?: string,"pushed_at"?: string | null,"read_at"?: string | null,"reason"?: Database["public"]['Enums']["follow_notice_reason"],"route_ids"?: (string)[],"route_names"?: NonNullable<Json>,"route_refs"?: (string)[] | null,"scope"?: Database["public"]['Enums']["follow_scope"],"stop_id"?: string | null,"stop_name"?: Json | null,"stop_ref"?: string | null,"subscription_id"?: string,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_ref"?: string | null,"trip_start_time"?: number | null,"trip_stop_time"?: number | null
                   }
                   Relationships: [
                     {
@@ -815,14 +815,14 @@ isOneToOne: false
                   ]
                 },"public_code": {
                   Row: {
-                    "code": string,"created_at": string,"kind": string,"operator_id": string | null,"revoked_at": string | null,"route_id": string | null,"stop_id": string | null
+                    "code": string,"created_at": string,"feed_key": string | null,"gone_at": string | null,"kind": string,"operator_id": string | null,"ref": string | null,"revoked_at": string | null,"route_id": string | null,"stop_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"created_at"?: string,"kind": string,"operator_id"?: string | null,"revoked_at"?: string | null,"route_id"?: string | null,"stop_id"?: string | null
+                    "code": string,"created_at"?: string,"feed_key"?: string | null,"gone_at"?: string | null,"kind": string,"operator_id"?: string | null,"ref"?: string | null,"revoked_at"?: string | null,"route_id"?: string | null,"stop_id"?: string | null
                   }
                   Update: {
-                    "code"?: string,"created_at"?: string,"kind"?: string,"operator_id"?: string | null,"revoked_at"?: string | null,"route_id"?: string | null,"stop_id"?: string | null
+                    "code"?: string,"created_at"?: string,"feed_key"?: string | null,"gone_at"?: string | null,"kind"?: string,"operator_id"?: string | null,"ref"?: string | null,"revoked_at"?: string | null,"route_id"?: string | null,"stop_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -847,14 +847,14 @@ isOneToOne: false
                   ]
                 },"public_route_member": {
                   Row: {
-                    "device_id": string,"joined_at": string,"operator_id": string,"route_id": string
+                    "device_id": string,"feed_key": string | null,"joined_at": string,"operator_id": string,"route_id": string | null,"route_ref": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "device_id": string,"joined_at"?: string,"operator_id": string,"route_id": string
+                    "device_id": string,"feed_key"?: string | null,"joined_at"?: string,"operator_id": string,"route_id"?: string | null,"route_ref"?: string | null
                   }
                   Update: {
-                    "device_id"?: string,"joined_at"?: string,"operator_id"?: string,"route_id"?: string
+                    "device_id"?: string,"feed_key"?: string | null,"joined_at"?: string,"operator_id"?: string,"route_id"?: string | null,"route_ref"?: string | null
                   }
                   Relationships: [
                     {
@@ -1239,14 +1239,14 @@ isOneToOne: false
                   ]
                 },"subscription": {
                   Row: {
-                    "audience_id": string | null,"created_at": string,"device_id": string,"id": string,"muted_until": string | null,"notify_passed": boolean,"on_date": string | null,"operator_id": string,"schedule": Database["public"]['Enums']["follow_schedule"],"scope": Database["public"]['Enums']["follow_scope"],"stop_id": string,"stop_sequence": number | null,"trigger": Database["public"]['Enums']["alert_trigger"],"trigger_value": number,"trip_id": string | null,"trip_instance_id": string | null,"weekdays": number | null
+                    "audience_id": string | null,"created_at": string,"device_id": string,"feed_key": string | null,"id": string,"muted_until": string | null,"notify_passed": boolean,"on_date": string | null,"operator_id": string,"schedule": Database["public"]['Enums']["follow_schedule"],"scope": Database["public"]['Enums']["follow_scope"],"stop_id": string | null,"stop_ref": string | null,"stop_sequence": number | null,"trigger": Database["public"]['Enums']["alert_trigger"],"trigger_value": number,"trip_id": string | null,"trip_instance_id": string | null,"trip_ref": string | null,"weekdays": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience_id"?: string | null,"created_at"?: string,"device_id": string,"id"?: string,"muted_until"?: string | null,"notify_passed"?: boolean,"on_date"?: string | null,"operator_id": string,"schedule"?: Database["public"]['Enums']["follow_schedule"],"scope"?: Database["public"]['Enums']["follow_scope"],"stop_id": string,"stop_sequence"?: number | null,"trigger"?: Database["public"]['Enums']["alert_trigger"],"trigger_value"?: number,"trip_id"?: string | null,"trip_instance_id"?: string | null,"weekdays"?: number | null
+                    "audience_id"?: string | null,"created_at"?: string,"device_id": string,"feed_key"?: string | null,"id"?: string,"muted_until"?: string | null,"notify_passed"?: boolean,"on_date"?: string | null,"operator_id": string,"schedule"?: Database["public"]['Enums']["follow_schedule"],"scope"?: Database["public"]['Enums']["follow_scope"],"stop_id"?: string | null,"stop_ref"?: string | null,"stop_sequence"?: number | null,"trigger"?: Database["public"]['Enums']["alert_trigger"],"trigger_value"?: number,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_ref"?: string | null,"weekdays"?: number | null
                   }
                   Update: {
-                    "audience_id"?: string | null,"created_at"?: string,"device_id"?: string,"id"?: string,"muted_until"?: string | null,"notify_passed"?: boolean,"on_date"?: string | null,"operator_id"?: string,"schedule"?: Database["public"]['Enums']["follow_schedule"],"scope"?: Database["public"]['Enums']["follow_scope"],"stop_id"?: string,"stop_sequence"?: number | null,"trigger"?: Database["public"]['Enums']["alert_trigger"],"trigger_value"?: number,"trip_id"?: string | null,"trip_instance_id"?: string | null,"weekdays"?: number | null
+                    "audience_id"?: string | null,"created_at"?: string,"device_id"?: string,"feed_key"?: string | null,"id"?: string,"muted_until"?: string | null,"notify_passed"?: boolean,"on_date"?: string | null,"operator_id"?: string,"schedule"?: Database["public"]['Enums']["follow_schedule"],"scope"?: Database["public"]['Enums']["follow_scope"],"stop_id"?: string | null,"stop_ref"?: string | null,"stop_sequence"?: number | null,"trigger"?: Database["public"]['Enums']["alert_trigger"],"trigger_value"?: number,"trip_id"?: string | null,"trip_instance_id"?: string | null,"trip_ref"?: string | null,"weekdays"?: number | null
                   }
                   Relationships: [
                     {
@@ -1301,14 +1301,14 @@ isOneToOne: false
                   ]
                 },"subscription_route": {
                   Row: {
-                    "operator_id": string,"route_id": string,"subscription_id": string
+                    "operator_id": string,"route_id": string | null,"route_ref": string | null,"subscription_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "operator_id": string,"route_id": string,"subscription_id": string
+                    "operator_id": string,"route_id"?: string | null,"route_ref"?: string | null,"subscription_id": string
                   }
                   Update: {
-                    "operator_id"?: string,"route_id"?: string,"subscription_id"?: string
+                    "operator_id"?: string,"route_id"?: string | null,"route_ref"?: string | null,"subscription_id"?: string
                   }
                   Relationships: [
                     {
@@ -1975,6 +1975,7 @@ isOneToOne: false
               "audience_id": string | null,
 "created_at": string,
 "device_id": string,
+"feed_key": string | null,
 "id": string,
 "muted_until": string | null,
 "notify_passed": boolean,
@@ -1982,12 +1983,43 @@ isOneToOne: false
 "operator_id": string,
 "schedule": Database["public"]['Enums']["follow_schedule"],
 "scope": Database["public"]['Enums']["follow_scope"],
-"stop_id": string,
+"stop_id": string | null,
+"stop_ref": string | null,
 "stop_sequence": number | null,
 "trigger": Database["public"]['Enums']["alert_trigger"],
 "trigger_value": number,
 "trip_id": string | null,
 "trip_instance_id": string | null,
+"trip_ref": string | null,
+"weekdays": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "subscription"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"follow_stop_ref":
+{ Args: { "p_notify_passed"?: boolean,"p_on_date"?: string,"p_route_refs"?: (string)[],"p_schedule"?: Database["public"]['Enums']["follow_schedule"],"p_scope"?: Database["public"]['Enums']["follow_scope"],"p_stop_ref": string,"p_trigger"?: Database["public"]['Enums']["alert_trigger"],"p_trigger_value"?: number,"p_trip_ref"?: string,"p_weekdays"?: number }; Returns: {
+              "audience_id": string | null,
+"created_at": string,
+"device_id": string,
+"feed_key": string | null,
+"id": string,
+"muted_until": string | null,
+"notify_passed": boolean,
+"on_date": string | null,
+"operator_id": string,
+"schedule": Database["public"]['Enums']["follow_schedule"],
+"scope": Database["public"]['Enums']["follow_scope"],
+"stop_id": string | null,
+"stop_ref": string | null,
+"stop_sequence": number | null,
+"trigger": Database["public"]['Enums']["alert_trigger"],
+"trigger_value": number,
+"trip_id": string | null,
+"trip_instance_id": string | null,
+"trip_ref": string | null,
 "weekdays": number | null
             }
                           SetofOptions: {
@@ -2012,14 +2044,20 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"is_support_account":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "issue_vehicle_phone_id":
 { Args: { "p_replace"?: boolean,"p_vehicle_id": string }; Returns: string
                            },
-"is_support_account":
-{ Args: Record<PropertyKey, never>; Returns: boolean },
 "join_public_route":
 { Args: { "p_route_id": string }; Returns: {
               "operator_id": string,"route_id": string,"status": string
+            }[]
+                           },
+"join_public_route_ref":
+{ Args: { "p_route_ref": string }; Returns: {
+              "feed_key": string,"route_ref": string,"status": string
             }[]
                            },
 "join_shift":
@@ -2089,6 +2127,11 @@ isOneToOne: false
 "resolve_public_code":
 { Args: { "p_code": string }; Returns: {
               "code": string,"id": string,"kind": string,"operator_id": string,"route_ids": (string)[]
+            }[]
+                           },
+"resolve_public_code_ref":
+{ Args: { "p_code": string }; Returns: {
+              "code": string,"feed_key": string,"id": string,"kind": string,"operator_id": string,"ref": string,"route_refs": (string)[]
             }[]
                            },
 "resolve_public_link":

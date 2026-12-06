@@ -56,7 +56,7 @@ Emails go to Mailpit (<http://127.0.0.1:55324>): the sign-in email carries the 6
 | `pnpm test` | Vitest: unit tests (`tests/unit`) and component tests in a Nuxt environment (`tests/components`) |
 | `pnpm test:e2e` | Playwright against the local Supabase seed (see below) |
 | `pnpm generate` | Static site in `.output/public`, with the `_headers` file (CSP). This is what Cloudflare deploys. (`pnpm build` builds the same files without `_headers`; use `generate`.) |
-| `pnpm db:types` | Regenerate `app/types/database.types.ts` from the local database (with all of the server's migrations applied), then apply `scripts/db-types-fixups.mjs` for what the generator cannot see (columns a trigger fills, function values that can be null) |
+| `pnpm db:types` | Regenerate `app/types/database.types.ts` from the local database (with all of the server's migrations applied), then apply `scripts/db-types-fixups.mjs` for what the generator cannot see (columns a trigger fills, function values that can be null). `DB_TYPES_URL` points it at another local database, for example a stack with only the server's main branch |
 
 ### End-to-end tests
 
