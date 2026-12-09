@@ -5,6 +5,13 @@ import brand from './app/assets/brand/colors.json'
 // Applies the screen colours chosen in this browser before the first paint.
 import { themeScript } from './app/utils/themeScript'
 import { DEFAULT_MAP_STYLE_URL } from './app/utils/mapStyle'
+import { fileURLToPath } from 'node:url'
+
+// A path relative to this file. Office can be used as a Nuxt layer (office#113):
+// another app `extends` it, and there `~/` in this config means the other
+// app's folder, not Office's. Files in app/ may keep using `~/`, which Nuxt
+// resolves relative to the layer they are in.
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 // Vuetify themes from the Buspilot brand tokens (app/assets/brand/).
 // error is the brand's calm crimson (brand#4 D1), not Vuetify's red.
@@ -52,7 +59,14 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/eslint', '@nuxtjs/supabase', '@nuxtjs/i18n', 'vuetify-nuxt-module'],
 
-  css: ['@mdi/font/css/materialdesignicons.css', 'maplibre-gl/dist/maplibre-gl.css', '~/assets/fonts.css', '~/assets/brand/tokens.css', '~/assets/main.css', '~/assets/map-controls.css'],
+  css: [
+    '@mdi/font/css/materialdesignicons.css',
+    'maplibre-gl/dist/maplibre-gl.css',
+    here('./app/assets/fonts.css'),
+    here('./app/assets/brand/tokens.css'),
+    here('./app/assets/main.css'),
+    here('./app/assets/map-controls.css'),
+  ],
 
   app: {
     head: {
@@ -113,6 +127,8 @@ export default defineNuxtConfig({
   },
 
   supabase: {
+    // The generated database types (`pnpm db:types`).
+    types: here('./app/types/database.types.ts'),
     // SUPABASE_URL and SUPABASE_KEY (publishable key) from the environment.
     redirect: true,
     redirectOptions: {
