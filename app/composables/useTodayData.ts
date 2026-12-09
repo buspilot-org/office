@@ -1,0 +1,242 @@
+import type { Database } from '~/types/database.types'
+import type { InstanceLike } from '~/utils/today'
+import type { PlannedStop } from '~/utils/liveTrip'
+import type { PatternRow, TripRow } from '~/composables/useScheduleData'
+import { fetchAllPages } from '~/utils/paging'
+import { missingIds, nothingLoaded, POLL_MS, refreshPlan, shouldPoll, todayKey } from '~/utils/todayRefresh'
+
+type T = Database['public']['Tables']
+type InstanceColumns = 'id' | 'kind' | 'status' | 'service_date' | 'trip_id' | 'pattern_id' | 'route_id' | 'vehicle_id'
+  | 'title' | 'visible_until' | 'not_before' | 'started_at' | 'ended_at' | 'off_route_since' | 'last_confirmed_stop_sequence'
+export type TodayInstanceRow = Pick<T['trip_instance']['Row'], InstanceColumns> & {
+  trip: Pick<T['trip']['Row'], 'start_time'> | null
+  route: Pick<T['route']['Row'], 'name' | 'short_name' | 'color' | 'text_color'> | null
+  stop_events: InstanceLike['stop_events']
+}
+export type PatternStopRow = Pick<T['pattern_stop']['Row'], 'pattern_id' | 'stop_sequence' | 'arrival_offset'> & {
+  stop: { name: unknown } | null
+}
+export type PlannedStopRow = PlannedStop & { trip_instance_id: string }
+type PatternRowRoute = { name: unknown, short_name: string | null, color: string | null, text_color: string | null }
+export interface PlannedOnlyTrip { id: string, start_time: number, pattern: string, route: PatternRowRoute | null }
+
+// Only the columns the page shows (office#115). A plain string keeps the type
+// checker from expanding the nested select. Read through the staff view:
+// riders may not read a trip's vehicle or progress, so the API roles cannot
+// select them on trip_instance (buspilot-org/server#87). The view has the
+// same columns, for staff only.
+export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
+  + 'trip(start_time), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta)'
+
+/** Live trips planned this many days ahead are listed with today's. */
+export const UPCOMING_DAYS = 60
+
+/**
+ * Data of the Today page (office#115): polls today's trip instances and the
+ * vehicles' positions every 30 s while the tab is visible, live trips on
+ * later days every 10 minutes, and everything else once per operator and
+ * service date (see utils/todayRefresh). `paused` holds the poll, for example
+ * while a dialog is open.
+ */
+export function useTodayData(options: { paused: () => boolean }) {
+  const supabase = useSupabaseClient<Database>()
+  const user = useSupabaseUser()
+  const op = useOperator()
+  const text = useText()
+  const { loadSchedule, calendarsRunningOn } = useScheduleData()
+  const { loadHolidays } = useNationalHolidays()
+
+  const today = ref('')
+  const now = ref(new Date())
+  const instances = shallowRef<TodayInstanceRow[]>([])
+  // Live trips planned for later days (tours planned ahead), listed with today's.
+  const upcomingLive = shallowRef<TodayInstanceRow[]>([])
+  const vehicles = shallowRef<Pick<T['vehicle']['Row'], 'id' | 'name' | 'active'>[]>([])
+  const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh'>[]>([])
+  const patternStops = shallowRef<PatternStopRow[]>([])
+  const plannedStops = shallowRef<PlannedStopRow[]>([])
+  const routes = shallowRef<{ id: string, name: unknown, visibility: string | null }[]>([])
+  const stops = shallowRef<{ id: string, name: unknown }[]>([])
+  const audiences = shallowRef<{ id: string, name: unknown }[] | null>(null)
+  const ownVehicleIds = shallowRef<string[] | null>(null)
+  const schedule = shallowRef<{ patterns: PatternRow[], trips: TripRow[] }>({ patterns: [], trips: [] })
+  const running = shallowRef<ReadonlySet<string>>(new Set())
+
+  let loaded = nothingLoaded()
+  // Pattern stops and live trips' planned stops read so far, by pattern or
+  // trip instance id (a pattern without stops counts as read).
+  let patternStopsRead = new Set<string>()
+  let plannedStopsRead = new Set<string>()
+
+  const isDriver = computed(() => op.role.value === 'driver')
+
+  function todayInstances(operatorId: string, date: string) {
+    return supabase
+      .from('staff_trip_instance')
+      .select(INSTANCE_SELECT)
+      .eq('operator_id', operatorId)
+      // Trips past midnight belong to yesterday's service date; keep those
+      // still running.
+      .or(`service_date.eq.${date},and(service_date.eq.${addDays(date, -1)},status.eq.active)`)
+  }
+
+  async function loadStatic(operatorId: string, date: string, driver: boolean) {
+    const [sch, run, veh, rt, sp, au, dv] = await Promise.all([
+      loadSchedule(operatorId),
+      calendarsRunningOn(operatorId, date),
+      supabase.from('vehicle').select('id, name, active').eq('operator_id', operatorId).order('name'),
+      supabase.from('route').select('id, name, visibility').eq('operator_id', operatorId).order('sort_order'),
+      // Paged: PostgREST returns at most 1000 rows (office#116).
+      fetchAllPages<{ id: string, name: unknown }>((from, to) => supabase.from('stop').select('id, name').eq('operator_id', operatorId).order('id').range(from, to)),
+      // Drivers may not read audiences (RLS), so they cannot choose them.
+      driver ? null : supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
+      driver && user.value?.sub
+        ? supabase.from('driver_vehicle').select('vehicle_id').eq('operator_id', operatorId).eq('user_id', user.value.sub)
+        : null,
+      loadHolidays(),
+    ])
+    for (const res of [veh, rt, au, dv]) if (res?.error) throw res.error
+    return {
+      apply() {
+        schedule.value = { patterns: sch.patterns, trips: sch.trips }
+        running.value = run
+        vehicles.value = veh.data ?? []
+        routes.value = rt.data ?? []
+        stops.value = [...sp.rows].sort((a, b) => text(a.name).localeCompare(text(b.name)))
+        audiences.value = au ? au.data ?? [] : null
+        ownVehicleIds.value = driver ? (dv?.data ?? []).map(x => x.vehicle_id) : null
+      },
+    }
+  }
+
+  async function loadUpcoming(operatorId: string, date: string) {
+    const { data, error } = await supabase
+      .from('staff_trip_instance')
+      .select(INSTANCE_SELECT)
+      .eq('operator_id', operatorId)
+      .eq('kind', 'live')
+      .gt('service_date', date)
+      .lte('service_date', addDays(date, UPCOMING_DAYS))
+      .in('status', ['planned', 'active'])
+      .order('service_date')
+    if (error) throw error
+    return data as unknown as TodayInstanceRow[]
+  }
+
+  const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+    now.value = new Date()
+    const date = dateInTimeZone(now.value, op.timezone.value)
+    today.value = date
+    const driver = isDriver.value
+    const key = todayKey(operatorId, date, driver, user.value?.sub)
+    const plan = refreshPlan(loaded, key, now.value.getTime())
+
+    const [inst, st, stat, upc] = await Promise.all([
+      todayInstances(operatorId, date),
+      supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh').eq('operator_id', operatorId),
+      plan.static ? loadStatic(operatorId, date, driver) : null,
+      plan.upcoming ? loadUpcoming(operatorId, date) : null,
+    ])
+    if (isStale()) return
+    if (inst.error) throw inst.error
+    if (st.error) throw st.error
+    // Yesterday's trips that still run come first, then by start time.
+    const todayRows = (inst.data as unknown as TodayInstanceRow[]).sort(
+      (a, b) => a.service_date.localeCompare(b.service_date) || (a.trip?.start_time ?? 0) - (b.trip?.start_time ?? 0),
+    )
+    // Without a new read of later days, the list read last is still current.
+    const upcomingRows = upc ?? upcomingLive.value
+
+    // Stops of the patterns and live trips listed. A full read starts over
+    // (a pattern or a live trip may have been edited); otherwise only those
+    // not read yet, such as a trip instance the engine just created.
+    const listed = [...todayRows, ...upcomingRows]
+    const liveIds = listed.filter(i => i.kind === 'live').map(i => i.id)
+    const patternsKnown = plan.static ? new Set<string>() : patternStopsRead
+    const plannedKnown = plan.upcoming ? new Set<string>() : plannedStopsRead
+    const newPatterns = missingIds(listed.map(i => i.pattern_id), patternsKnown)
+    const newLive = missingIds(liveIds, plannedKnown)
+    const [ps, ls] = await Promise.all([
+      newPatterns.length > 0
+        ? fetchAllPages<PatternStopRow>((from, to) => supabase
+            .from('pattern_stop')
+            .select('pattern_id, stop_sequence, arrival_offset, stop(name)')
+            .in('pattern_id', newPatterns)
+            .order('pattern_id')
+            .order('stop_sequence')
+            .range(from, to) as unknown as PromiseLike<{ data: PatternStopRow[] | null, error: unknown }>)
+        : null,
+      newLive.length > 0
+        ? supabase.from('trip_instance_stop').select('trip_instance_id, stop_sequence, stop_id, planned_arrival, planned_departure').in('trip_instance_id', newLive).order('stop_sequence')
+        : null,
+    ])
+    if (isStale()) return
+    if (ls?.error) throw ls.error
+
+    stat?.apply()
+    instances.value = todayRows
+    upcomingLive.value = upcomingRows
+    states.value = st.data ?? []
+    const fetchedPatterns = new Set(newPatterns)
+    patternStops.value = [
+      ...(plan.static ? [] : patternStops.value.filter(p => !fetchedPatterns.has(p.pattern_id))),
+      ...(ps?.rows ?? []),
+    ]
+    const fetchedLive = new Set(newLive)
+    plannedStops.value = [
+      ...(plan.upcoming ? [] : plannedStops.value.filter(p => !fetchedLive.has(p.trip_instance_id))),
+      ...(ls?.data ?? []),
+    ]
+    patternStopsRead = new Set([...patternsKnown, ...newPatterns])
+    plannedStopsRead = new Set([...plannedKnown, ...newLive])
+    loaded = {
+      staticKey: key,
+      upcomingKey: plan.upcoming ? key : loaded.upcomingKey,
+      upcomingAt: plan.upcoming ? now.value.getTime() : loaded.upcomingAt,
+    }
+  })
+
+  /** Reads everything again: after a save, or when the person asks. */
+  function reloadAll() {
+    loaded = nothingLoaded()
+    return reload()
+  }
+
+  // Scheduled trips the engine has not created an instance for (yet). The
+  // server says which calendars run today (national holidays included).
+  const plannedOnly = computed<PlannedOnlyTrip[]>(() => {
+    const created = new Set(instances.value.filter(i => i.service_date === today.value).map(i => i.trip_id))
+    const own = ownVehicleIds.value
+    const patternById = new Map(schedule.value.patterns.map(p => [p.id, p]))
+    return tripsOnDate(schedule.value.trips, running.value)
+      .filter(trip => !created.has(trip.id))
+      .filter(trip => !own || !trip.vehicle_id || own.includes(trip.vehicle_id))
+      .map(trip => ({
+        id: trip.id,
+        start_time: trip.start_time,
+        pattern: patternById.get(trip.pattern_id)?.name ?? '',
+        route: patternById.get(trip.pattern_id)?.route ?? null,
+      }))
+  })
+
+  // Poll only in a visible tab (a hidden one is throttled, not stopped); read
+  // once when the tab comes back, as the Status page does.
+  const visible = () => document.visibilityState === 'visible'
+  let timer: ReturnType<typeof setInterval> | undefined
+  function onVisibility() {
+    if (shouldPoll({ visible: visible(), loading: loading.value, paused: options.paused() })) void reload()
+  }
+  onMounted(() => {
+    timer = setInterval(onVisibility, POLL_MS)
+    document.addEventListener('visibilitychange', onVisibility)
+  })
+  onBeforeUnmount(() => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', onVisibility)
+  })
+
+  return {
+    today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
+    routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll,
+  }
+}
