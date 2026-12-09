@@ -1,4 +1,5 @@
 import type { Database } from '~/types/database.types'
+import { fetchAllPages } from '~/utils/paging'
 
 type T = Database['public']['Tables']
 export type CalendarRow = T['service_calendar']['Row'] & { calendar_exception: T['calendar_exception']['Row'][] }
@@ -19,12 +20,15 @@ export function useScheduleData() {
         .eq('operator_id', operatorId)
         .order('name'),
       // The usual vehicle of a trip is for staff only: read through the staff
-      // view (buspilot-org/server#87), never `select *` on trip.
-      supabase
+      // view (buspilot-org/server#87), never `select *` on trip. Paged:
+      // PostgREST returns at most 1000 rows (office#116).
+      fetchAllPages<TripRow>((from, to) => supabase
         .from('staff_trip')
         .select('*')
         .eq('operator_id', operatorId)
-        .order('start_time'),
+        .order('start_time')
+        .order('id')
+        .range(from, to) as unknown as PromiseLike<{ data: TripRow[] | null, error: unknown }>),
       supabase
         .from('service_calendar')
         .select('*, calendar_exception(*)')
@@ -32,11 +36,10 @@ export function useScheduleData() {
         .order('name'),
     ])
     if (patterns.error) throw patterns.error
-    if (trips.error) throw trips.error
     if (calendars.error) throw calendars.error
     return {
       patterns: patterns.data as unknown as PatternRow[],
-      trips: trips.data,
+      trips: trips.rows,
       calendars: (calendars.data as unknown as CalendarRow[]).map(c => ({
         ...c,
         calendar_exception: [...c.calendar_exception].sort((a, b) => a.start_date.localeCompare(b.start_date)),
