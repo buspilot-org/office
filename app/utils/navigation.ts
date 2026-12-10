@@ -39,6 +39,14 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/settings', icon: 'mdi-cog', label: 'nav.settings', roles: ['owner'] },
 ]
 
-export function navFor(role: StaffRole | null, support = false): NavItem[] {
-  return role ? NAV_ITEMS.filter(item => item.roles.includes(role) && !(support && item.notForSupport)) : []
+/**
+ * The menu for a role. `extra` are the entries a layer adds through the app
+ * config (`office.extraNav`, office#125): they come after "Plan" and are
+ * filtered like Office's own.
+ */
+export function navFor(role: StaffRole | null, support = false, extra: readonly NavItem[] = []): NavItem[] {
+  if (!role) return []
+  const plan = NAV_ITEMS.findIndex(item => item.to === '/plan') + 1
+  const items = [...NAV_ITEMS.slice(0, plan), ...extra, ...NAV_ITEMS.slice(plan)]
+  return items.filter(item => item.roles.includes(role) && !(support && item.notForSupport))
 }

@@ -69,7 +69,9 @@ function promptClosed(isOpen: boolean) {
   if (!isOpen && !myName.value && uid && import.meta.client) sessionStorage.setItem(PROMPT_LATER_KEY, uid)
 }
 
-const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value))
+// Menu entries a layer adds (office#125); none in Office itself.
+const appConfig = useAppConfig()
+const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value, appConfig.office.extraNav))
 
 // Support accounts: an owner may end or renew the grant while Office is open
 // (office#96). Re-read on focus and every few minutes.

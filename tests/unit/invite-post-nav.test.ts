@@ -118,4 +118,18 @@ describe('navigation by role', () => {
     expect(navFor('owner')).toHaveLength(NAV_ITEMS.length)
     expect(navFor(null)).toEqual([])
   })
+
+  it('adds a layer\'s entries after the plan, filtered the same way (office#125)', () => {
+    const extra = [
+      { to: '/billing', icon: 'mdi-credit-card-outline', label: 'nav.billing', roles: ['owner' as const], notForSupport: true },
+      { to: '/usage', icon: 'mdi-chart-bar', label: 'nav.usage', roles: ['owner' as const, 'editor' as const] },
+    ]
+    const owner = navFor('owner', false, extra).map(i => i.to)
+    expect(owner.slice(owner.indexOf('/plan'), owner.indexOf('/plan') + 3)).toEqual(['/plan', '/billing', '/usage'])
+    expect(navFor('editor', false, extra).map(i => i.to)).not.toContain('/billing')
+    expect(navFor('editor', false, extra).map(i => i.to)).toContain('/usage')
+    expect(navFor('owner', true, extra).map(i => i.to)).not.toContain('/billing')
+    expect(navFor('driver', false, extra).map(i => i.to)).toEqual(['/', '/bookings'])
+    expect(navFor(null, false, extra)).toEqual([])
+  })
 })
