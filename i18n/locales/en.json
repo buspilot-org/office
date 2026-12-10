@@ -448,6 +448,7 @@
     "publishedAt": "Published",
     "expires": "Hide after",
     "expiryBeforePublish": "Must be after the publish time.",
+    "keptAsDraft": "Saved as a draft. Please publish again.",
     "sendPush": "Send a notification",
     "sendPushHint": "Everyone who can see this post and allows notifications gets one notification when it is published. Editing it later doesn't send it again.",
     "pushSent": "No phone could get this notification. It won't be sent again. | Sent to {n} phone. It won't be sent again. | Sent to {n} phones. It won't be sent again.",

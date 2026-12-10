@@ -2111,6 +2111,28 @@ isOneToOne: false
 "pause_vehicle":
 { Args: { "p_paused_from": string,"p_paused_until"?: string,"p_vehicle_id": string }; Returns: string
                            },
+"publish_post_now":
+{ Args: { "p_post": string }; Returns: {
+              "audience_id": string | null,
+"body": NonNullable<Json>,
+"category": Database["public"]['Enums']["post_category"],
+"created_at": string,
+"created_by": string | null,
+"expires_at": string | null,
+"id": string,
+"operator_id": string,
+"published_at": string | null,
+"route_id": string | null,
+"send_push": boolean,
+"title": NonNullable<Json>,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "post"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "record_shift_check":
 { Args: { "p_result": Json,"p_shift_id": string }; Returns: Json
                            },
