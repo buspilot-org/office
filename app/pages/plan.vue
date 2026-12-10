@@ -46,6 +46,7 @@ const { loading, error } = useOperatorLoader(async (operatorId, isStale) => {
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
     <PausedRunNotice v-if="current" :rows="monthUsage" :month="current.today" link />
     <PlanCard v-if="current" :usage="current" :plan-name="planName" />
+    <PlanExtras v-if="current" :usage="current" />
     <v-progress-linear v-else-if="loading" indeterminate />
   </div>
 </template>
