@@ -38,8 +38,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (roles && (!op.role.value || !roles.includes(op.role.value))) {
     return navigateTo('/')
   }
-  // Pages closed to Buspilot support (the staff list, server#189).
-  if (op.supportUntil.value && NAV_ITEMS.some(i => i.notForSupport && to.path.startsWith(i.to))) {
+  // Pages closed to Buspilot support (the staff list, server#189), also a
+  // layer's (office#125).
+  const items = [...NAV_ITEMS, ...useAppConfig().office.extraNav]
+  if (op.supportUntil.value && items.some(i => i.notForSupport && to.path.startsWith(i.to))) {
     return navigateTo('/')
   }
 })
