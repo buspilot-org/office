@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import LiveTripDialog from '~/components/LiveTripDialog.vue'
@@ -505,9 +505,10 @@ describe('PostDialog', () => {
       await clickRadio('now')
       saveButton().click()
       await flushPromises()
-      expect(notices().at(-1)).toMatchObject({ color: 'error' })
-      expect(notices().at(-1)!.text).toContain('boom')
+      expect(notices().every(n => n.color === 'error')).toBe(true)
+      expect(notices().map(n => n.text).join()).toContain('boom')
       expect(notices().map(n => n.text)).not.toContain('Saved')
+      expect(notices().map(n => n.text)).toContain('Saved as a draft. Please publish again.')
       // The list reloads to show the draft; the dialog stays open.
       expect(wrapper.emitted('saved')).toHaveLength(1)
       expect(wrapper.emitted('update:modelValue')).toBeUndefined()
@@ -517,6 +518,99 @@ describe('PostDialog', () => {
       expect(fake.calls.some(c => c.table === 'post' && c.op === 'eq' && c.args[1] === 'new1')).toBe(true)
       expect(fake.client.rpc).toHaveBeenLastCalledWith('publish_post_now', { p_post: 'new1' })
       expect(notices().map(n => n.text)).toContain('Saved')
+    })
+
+    const scheduled = (at: string, extra: Record<string, unknown> = {}) => ({ ...(post as object), published_at: at, send_push: false, ...extra }) as never
+
+    it('keeps the time of a scheduled post switched to "now" (the database publishes it)', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: scheduled('2099-01-01T00:00:00Z'), audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect('published_at' in (writes()[0]!.args[0] as Record<string, unknown>)).toBe(false)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+    })
+
+    it('never turns a just-published post into a draft, whatever the browser clock says', async () => {
+      operatorState(['en'])
+      // Published a moment ago by the database, but a minute ahead of a slow browser clock.
+      const justNow = new Date(Date.now() + 60_000).toISOString()
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: scheduled(justNow), audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect('published_at' in (writes()[0]!.args[0] as Record<string, unknown>)).toBe(false)
+    })
+
+    it('saves as a draft first when the new expiry is before the stored time', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: scheduled('2099-01-05T00:00:00Z', { expires_at: '2099-01-02T00:00:00Z' }), audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect((writes()[0]!.args[0] as Record<string, unknown>).published_at).toBeNull()
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+    })
+
+    it('says nothing about a draft when a scheduled post could not be published (it keeps its time)', async () => {
+      operatorState(['en'])
+      fake.client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'boom' } } as never)
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: scheduled('2099-01-01T00:00:00Z'), audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect(notices().map(n => n.text).join()).toContain('boom')
+      expect(notices().map(n => n.text)).not.toContain('Saved as a draft. Please publish again.')
+    })
+
+    it('shows the expiry rule in plain words when the database refuses the times', async () => {
+      operatorState(['en'])
+      fake = fakeSupabase([], { post: { code: '23514', message: 'new row for relation "post" violates check constraint "post_check"' } as never })
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: draft, audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect(notices().map(n => n.text)).toEqual(['Must be after the publish time.'])
+      expect(fake.client.rpc).not.toHaveBeenCalled()
+    })
+
+    it('checks the expiry again at save time, not only when it was typed', async () => {
+      operatorState(['en'])
+      vi.useFakeTimers({ toFake: ['Date'] })
+      try {
+        vi.setSystemTime(new Date('2098-12-31T23:58:00Z'))
+        await mountSuspended(PostDialog, { props: { modelValue: true, post: { ...(draft as object), expires_at: '2098-12-31T23:59:00Z' } as never, audiences: [], routes: [] } })
+        await flushPromises()
+        await clickRadio('now')
+        expect(saveButton().disabled).toBe(false)
+        // Two minutes later the form still shows no error, but the expiry has passed.
+        vi.setSystemTime(new Date('2099-01-01T00:00:00Z'))
+        saveButton().click()
+        await flushPromises()
+        expect(notices().map(n => n.text)).toEqual(['Must be after the publish time.'])
+        expect(writes()).toEqual([])
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('saves once when Save is pressed twice', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: draft, audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      saveButton().click()
+      await flushPromises()
+      expect(writes()).toHaveLength(1)
+      expect(fake.client.rpc).toHaveBeenCalledTimes(1)
     })
 
     it('sends the chosen time for "at" and does not call the RPC', async () => {

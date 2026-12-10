@@ -131,25 +131,39 @@ const valid = computed(() =>
   && !expiryError.value,
 )
 
-// For "now": a post already published keeps its time; any other is saved as
-// a draft and then published.
+// For "now", no clock is read here: the RPC decides from the database's
+// time. A draft (or a new post) is saved as a draft. A post with a time,
+// published or scheduled, keeps it, so a live post never drops out; the RPC
+// then publishes a scheduled one and leaves a published one as it is. Only
+// when the new expiry is not after the stored time (the table would refuse
+// the update) is it saved as a draft first.
 function publishedForSave(): { published_at?: string | null } {
   if (publish.value === 'draft') return { published_at: null }
   if (publish.value === 'at') return { published_at: scheduledIso.value }
-  const was = props.post?.published_at
-  return was && new Date(was) <= new Date() ? {} : { published_at: null }
+  const stored = props.post?.published_at
+  if (!stored) return { published_at: null }
+  if (expiresIso.value && new Date(expiresIso.value) <= new Date(stored)) return { published_at: null }
+  return {}
+}
+
+// The table's own check (expiry after the publish time) in plain words;
+// other errors as they come.
+function saveError(error: { code?: string, message?: string }) {
+  if (error.code === '23514' && error.message?.includes('post_check')) return notify.problem(t('news.expiryBeforePublish'))
+  notify.error(error)
 }
 
 async function save() {
-  if (!valid.value || !op.currentId.value) return
+  if (busy.value || !valid.value || !op.currentId.value) return
   if (publish.value === 'now' && expiresTooEarly(new Date())) return notify.problem(t('news.expiryBeforePublish'))
   busy.value = true
+  const published = publishedForSave()
   const values = {
     title: cleanI18nText(title.value)!,
     body: cleanI18nText(body.value)!,
     audience_id: audienceId.value,
     route_id: routeId.value,
-    ...publishedForSave(),
+    ...published,
     expires_at: expiresIso.value,
     send_push: sendPush.value,
     category: category.value,
@@ -160,26 +174,30 @@ async function save() {
     const { error } = await supabase.from('post').update(values).eq('id', existingId)
     if (error) {
       busy.value = false
-      return notify.error(error)
+      return saveError(error)
     }
   }
   else {
     const { data, error } = await supabase.from('post').insert({ ...values, operator_id: op.currentId.value }).select('id').single()
     if (error) {
       busy.value = false
-      return notify.error(error)
+      return saveError(error)
     }
     postId = data.id
   }
   if (publish.value === 'now' && postId) {
     const { error } = await supabase.rpc('publish_post_now', { p_post: postId })
     if (error) {
-      // Saved, not published: the post stays a draft. The list shows it, and
-      // saving again from this dialog updates the same post.
+      // Saved, not published. The list shows the saved state, and saving
+      // again from this dialog updates the same post.
       busy.value = false
       if (!props.post) createdId.value = postId
       emit('saved')
-      return notify.error(error)
+      saveError(error)
+      // Saved as a draft (new posts, drafts, or an expiry before the stored
+      // time); a scheduled post keeps its time.
+      if (published.published_at === null) notify.problem(t('news.keptAsDraft'))
+      return
     }
   }
   busy.value = false
