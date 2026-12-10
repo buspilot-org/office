@@ -1,8 +1,10 @@
-// Cloudflare Worker for the admin console at https://office.buspilot.org.
-// Static assets only: there is no Worker script, so every request is served
-// straight from the asset store without running code. Workers Builds builds
-// it from this repository (build: `pnpm generate`, deploy:
-// `pnpm exec wrangler deploy`); see the README, "Hosting".
+// Cloudflare Worker for the admin console. office.buspilot.org is built from
+// a separate repository with Office as a layer and the same settings
+// (office#121); this file is the setup for a self-hosted copy. Change the
+// name and the custom domain to yours. Static assets only: there is no Worker
+// script, so every request is served straight from the asset store without
+// running code. Build: `pnpm generate`, deploy: `pnpm exec wrangler deploy`,
+// previews: `pnpm exec wrangler versions upload`; see the README, "Hosting".
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "buspilot-office",
@@ -22,8 +24,9 @@
   // URLs of other branches still work (they don't need the workers.dev route).
   "workers_dev": false,
   "preview_urls": true,
-  // Builds of branches other than main run `wrangler preview`, which stops
-  // unless this block exists. Empty: previews inherit the settings above.
+  // Only for `wrangler preview` (open beta), which stops unless this block
+  // exists; harmless otherwise. That command leaves out the asset settings,
+  // so use `wrangler versions upload` for previews instead (README, "Hosting").
   "previews": {},
   "routes": [{ "pattern": "office.buspilot.org", "custom_domain": true }]
 }

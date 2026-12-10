@@ -40,5 +40,6 @@ must do (§1.13).
 
 ## Supported versions
 
-The hosted console at office.buspilot.org runs `main`. There are no releases
-yet; fixes go to `main`.
+The hosted console at office.buspilot.org runs a commit from `main`, pinned
+and moved forward by the maintainers, so a fix on `main` can take a little
+while to reach it. There are no releases yet; fixes go to `main`.
