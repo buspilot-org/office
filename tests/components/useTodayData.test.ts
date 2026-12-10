@@ -7,8 +7,16 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { fakeSupabase } from './fakeSupabase'
 
+import type { Call } from './fakeSupabase'
+
 let instanceRows: unknown[] = []
-let fake = fakeSupabase(table => (table === 'staff_trip_instance' ? instanceRows : []))
+let upcomingRows: unknown[] = []
+// Today's instances, or live trips on later days (the read with `gt`).
+const dataFor = (table: string, ops: Call[]) => {
+  if (table !== 'staff_trip_instance') return []
+  return ops.some(o => o.op === 'gt') ? upcomingRows : instanceRows
+}
+let fake = fakeSupabase(dataFor)
 mockNuxtImport('useSupabaseClient', () => () => fake.client)
 mockNuxtImport('useSupabaseUser', () => () => ref({ sub: 'me' }))
 
@@ -20,9 +28,9 @@ function operatorState() {
   useState('operator-memberships').value = [{ role: 'owner', operator: { id: 'op1', slug: 'demo', name: { ja: 'デモ' }, timezone: 'Asia/Tokyo', languages: ['ja', 'en'], branding: {}, default_visibility: 'invited_eta', updated_at: '2026-11-26T00:00:00+00:00' } }]
 }
 
-function instance(id: string, patternId: string | null, kind = 'scheduled') {
+function instance(id: string, patternId: string | null, kind = 'scheduled', serviceDate = '2026-12-10') {
   return {
-    id, kind, status: 'planned', service_date: '2026-12-10', trip_id: null, pattern_id: patternId, route_id: null, vehicle_id: null,
+    id, kind, status: 'planned', service_date: serviceDate, trip_id: null, pattern_id: patternId, route_id: null, vehicle_id: null,
     title: null, visible_until: null, not_before: null, started_at: null, ended_at: null, off_route_since: null,
     last_confirmed_stop_sequence: null, trip: null, route: null, stop_events: [],
   }
@@ -75,7 +83,8 @@ describe('useTodayData', () => {
     visibility = 'visible'
     paused = false
     instanceRows = []
-    fake = fakeSupabase(table => (table === 'staff_trip_instance' ? instanceRows : []))
+    upcomingRows = []
+    fake = fakeSupabase(dataFor)
     useState<string | null>('operator-current').value = null
   })
 
@@ -113,6 +122,11 @@ describe('useTodayData', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(reads()).toEqual(POLL)
+    // The next poll comes a full 30 s after the read on return.
+    await after(29_000)
+    expect(reads()).toEqual({})
+    await after(1_000)
+    expect(reads()).toEqual(POLL)
   })
 
   it('holds the poll while a dialog is open', async () => {
@@ -148,12 +162,86 @@ describe('useTodayData', () => {
     instanceRows = [instance('i1', 'p1'), instance('i2', 'p2'), instance('l1', null, 'live')]
     await after(30_000)
     const calls = [...fake.calls]
-    expect(reads()).toEqual({ ...POLL, pattern_stop: 1, trip_instance_stop: 1 })
+    // A new live trip today also reads the later days again (it may have moved from there).
+    expect(reads()).toEqual({ staff_trip_instance: 2, vehicle_state: 1, pattern_stop: 1, trip_instance_stop: 1 })
     expect(calls.find(c => c.table === 'pattern_stop' && c.op === 'in')?.args).toEqual(['pattern_id', ['p2']])
     expect(calls.find(c => c.table === 'trip_instance_stop' && c.op === 'in')?.args).toEqual(['trip_instance_id', ['l1']])
 
     await after(30_000)
     expect(reads()).toEqual(POLL)
     expect(data.instances.value.map(i => i.id)).toEqual(['i1', 'i2', 'l1'])
+  })
+  it('lists a live trip moved from tomorrow to today once, and one moved back at once', async () => {
+    upcomingRows = [instance('l1', null, 'live', '2026-12-11'), instance('l2', null, 'live', '2026-12-11')]
+    const data = await mountToday()
+    reads()
+    const listed = () => [...data.instances.value, ...data.upcomingLive.value].map(i => `${i.id}@${i.service_date}`)
+    expect(listed()).toEqual(['l1@2026-12-11', 'l2@2026-12-11'])
+
+    // Someone moves l1 to today.
+    instanceRows = [instance('l1', null, 'live')]
+    upcomingRows = [instance('l2', null, 'live', '2026-12-11')]
+    await after(30_000)
+    expect(listed()).toEqual(['l1@2026-12-10', 'l2@2026-12-11'])
+    expect(reads().staff_trip_instance).toBe(2)
+
+    // And back to tomorrow: listed again at once, not after 10 minutes.
+    instanceRows = []
+    upcomingRows = [instance('l1', null, 'live', '2026-12-11'), instance('l2', null, 'live', '2026-12-11')]
+    await after(30_000)
+    expect(listed()).toEqual(['l1@2026-12-11', 'l2@2026-12-11'])
+  })
+
+  it('drops a cached later trip that shows up today even before the list is read again', async () => {
+    upcomingRows = [instance('l1', null, 'live', '2026-12-11')]
+    const data = await mountToday()
+    // The list of later days fails to read; today's poll already has l1.
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      const gt = b.gt as (...a: unknown[]) => unknown
+      b.gt = (...a: unknown[]) => {
+        b.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'offline' } }).then(resolve)
+        return gt(...a)
+      }
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    instanceRows = [instance('l1', null, 'live')]
+    await after(30_000)
+    expect([...data.instances.value, ...data.upcomingLive.value].map(i => i.id)).toEqual(['l1'])
+    expect(data.error.value).toBe('offline')
+  })
+
+  it('polls again when a request hangs', async () => {
+    const data = await mountToday()
+    reads()
+    let hang = true
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      if (hang && table === 'vehicle_state') b.then = () => new Promise(() => {})
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    await after(30_000)
+    expect(reads()).toEqual(POLL)
+    expect(data.loading.value).toBe(true)
+
+    hang = false
+    // Still loading after 30 s: wait; after 60 s it counts as hung.
+    await after(30_000)
+    expect(reads()).toEqual({})
+    await after(30_000)
+    expect(reads()).toEqual(POLL)
+    expect(data.loading.value).toBe(false)
+  })
+  it('keeps what was read when another part fails', async () => {
+    fake = fakeSupabase(dataFor, { pattern_stop: { message: 'boom' } })
+    instanceRows = [instance('i1', 'p1')]
+    const data = await mountToday()
+    expect(reads()).toEqual({ ...FIRST, pattern_stop: 1 })
+    expect(data.error.value).toBe('boom')
+
+    // Only the part that failed is tried again, not the schedule.
+    await after(30_000)
+    expect(reads()).toEqual({ ...POLL, pattern_stop: 1 })
+    expect(data.instances.value.map(i => i.id)).toEqual(['i1'])
   })
 })

@@ -13,6 +13,12 @@
 
 export const POLL_MS = 30_000
 export const UPCOMING_REFRESH_MS = 10 * 60_000
+/**
+ * A load running this long is taken as hung (supabase-js has no timeout, and
+ * a request can hang after sleep or a network change): the next poll starts
+ * a new one, which makes the hung one stale.
+ */
+export const STUCK_MS = 2 * POLL_MS
 
 /** What was read last, so the next refresh knows what it can skip. */
 export interface TodayLoaded {
@@ -48,9 +54,27 @@ export function refreshPlan(loaded: TodayLoaded, key: string, nowMs: number): Re
   return { static: all, upcoming }
 }
 
-/** Whether the 30 s timer reads now: only in a visible tab, not during a load or while a dialog is open. */
-export function shouldPoll(state: { visible: boolean, loading: boolean, paused: boolean }): boolean {
-  return state.visible && !state.loading && !state.paused
+/**
+ * Whether the 30 s timer reads now: only in a visible tab, while no dialog is
+ * open, and not during a load, unless that load has hung (STUCK_MS).
+ */
+export function shouldPoll(state: { visible: boolean, loading: boolean, loadingForMs: number, paused: boolean }): boolean {
+  return state.visible && !state.paused && (!state.loading || state.loadingForMs >= STUCK_MS)
+}
+
+/** Today's live trips as one value, to notice one that appears or goes away. */
+export function liveIdsKey(rows: readonly { id: string, kind: string }[]): string {
+  return rows.filter(r => r.kind === 'live').map(r => r.id).sort().join(',')
+}
+
+/**
+ * The live trips on later days read last, still valid between reads: only
+ * those after today that are not among today's trips (a trip moved to today
+ * shows once).
+ */
+export function keptUpcoming<R extends { id: string, service_date: string }>(cached: readonly R[], todayRows: readonly { id: string }[], date: string): R[] {
+  const todayIds = new Set(todayRows.map(r => r.id))
+  return cached.filter(r => r.service_date > date && !todayIds.has(r.id))
 }
 
 /** The ids not read yet, without duplicates or empty values. */

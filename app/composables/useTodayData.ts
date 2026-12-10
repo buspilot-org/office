@@ -3,7 +3,7 @@ import type { InstanceLike } from '~/utils/today'
 import type { PlannedStop } from '~/utils/liveTrip'
 import type { PatternRow, TripRow } from '~/composables/useScheduleData'
 import { fetchAllPages } from '~/utils/paging'
-import { missingIds, nothingLoaded, POLL_MS, refreshPlan, shouldPoll, todayKey } from '~/utils/todayRefresh'
+import { keptUpcoming, liveIdsKey, missingIds, nothingLoaded, POLL_MS, refreshPlan, shouldPoll, todayKey } from '~/utils/todayRefresh'
 
 type T = Database['public']['Tables']
 type InstanceColumns = 'id' | 'kind' | 'status' | 'service_date' | 'trip_id' | 'pattern_id' | 'route_id' | 'vehicle_id'
@@ -67,6 +67,8 @@ export function useTodayData(options: { paused: () => boolean }) {
   // trip instance id (a pattern without stops counts as read).
   let patternStopsRead = new Set<string>()
   let plannedStopsRead = new Set<string>()
+  // liveIdsKey() of today's instances at the last poll.
+  let lastTodayLive: string | null = null
 
   const isDriver = computed(() => op.role.value === 'driver')
 
@@ -130,12 +132,13 @@ export function useTodayData(options: { paused: () => boolean }) {
     const driver = isDriver.value
     const key = todayKey(operatorId, date, driver, user.value?.sub)
     const plan = refreshPlan(loaded, key, now.value.getTime())
+    const settle = <V>(p: Promise<V>) => p.then(value => ({ value, err: null }), (err: unknown) => ({ value: null, err }))
 
     const [inst, st, stat, upc] = await Promise.all([
       todayInstances(operatorId, date),
       supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh').eq('operator_id', operatorId),
       plan.static ? loadStatic(operatorId, date, driver) : null,
-      plan.upcoming ? loadUpcoming(operatorId, date) : null,
+      plan.upcoming ? settle(loadUpcoming(operatorId, date)) : null,
     ])
     if (isStale()) return
     if (inst.error) throw inst.error
@@ -144,56 +147,76 @@ export function useTodayData(options: { paused: () => boolean }) {
     const todayRows = (inst.data as unknown as TodayInstanceRow[]).sort(
       (a, b) => a.service_date.localeCompare(b.service_date) || (a.trip?.start_time ?? 0) - (b.trip?.start_time ?? 0),
     )
-    // Without a new read of later days, the list read last is still current.
-    const upcomingRows = upc ?? upcomingLive.value
 
-    // Stops of the patterns and live trips listed. A full read starts over
-    // (a pattern or a live trip may have been edited); otherwise only those
-    // not read yet, such as a trip instance the engine just created.
+    // A live trip that appears among today's or leaves them (moved to or
+    // from another day) changes the list of later days too: read it again.
+    const liveKey = liveIdsKey(todayRows)
+    let later = upc
+    if (!later && liveKey !== lastTodayLive) {
+      later = await settle(loadUpcoming(operatorId, date))
+      if (isStale()) return
+    }
+    const errors: unknown[] = []
+    if (later?.err) errors.push(later.err)
+    const upcomingRows = later?.value
+      ?? (loaded.upcomingKey === key ? keptUpcoming(upcomingLive.value, todayRows, date) : [])
+
+    // Stops of the patterns and live trips listed that were not read yet,
+    // such as a trip instance the engine just created. After a new read of
+    // the schedule or of live trips, all of them (they may have been edited).
+    let patternRead = stat ? new Set<string>() : patternStopsRead
+    let plannedRead = later?.value ? new Set<string>() : plannedStopsRead
     const listed = [...todayRows, ...upcomingRows]
-    const liveIds = listed.filter(i => i.kind === 'live').map(i => i.id)
-    const patternsKnown = plan.static ? new Set<string>() : patternStopsRead
-    const plannedKnown = plan.upcoming ? new Set<string>() : plannedStopsRead
-    const newPatterns = missingIds(listed.map(i => i.pattern_id), patternsKnown)
-    const newLive = missingIds(liveIds, plannedKnown)
+    const newPatterns = missingIds(listed.map(i => i.pattern_id), patternRead)
+    const newLive = missingIds(listed.filter(i => i.kind === 'live').map(i => i.id), plannedRead)
+    // Paged: PostgREST returns at most 1000 rows (office#116).
     const [ps, ls] = await Promise.all([
       newPatterns.length > 0
-        ? fetchAllPages<PatternStopRow>((from, to) => supabase
+        ? settle(fetchAllPages<PatternStopRow>((from, to) => supabase
             .from('pattern_stop')
             .select('pattern_id, stop_sequence, arrival_offset, stop(name)')
             .in('pattern_id', newPatterns)
             .order('pattern_id')
             .order('stop_sequence')
-            .range(from, to) as unknown as PromiseLike<{ data: PatternStopRow[] | null, error: unknown }>)
+            .range(from, to) as unknown as PromiseLike<{ data: PatternStopRow[] | null, error: unknown }>))
         : null,
       newLive.length > 0
-        ? supabase.from('trip_instance_stop').select('trip_instance_id, stop_sequence, stop_id, planned_arrival, planned_departure').in('trip_instance_id', newLive).order('stop_sequence')
+        ? settle(fetchAllPages<PlannedStopRow>((from, to) => supabase
+            .from('trip_instance_stop')
+            .select('trip_instance_id, stop_sequence, stop_id, planned_arrival, planned_departure')
+            .in('trip_instance_id', newLive)
+            .order('trip_instance_id')
+            .order('stop_sequence')
+            .range(from, to)))
         : null,
     ])
     if (isStale()) return
-    if (ls?.error) throw ls.error
 
+    // Each part that was read is kept even if another one failed, so a part
+    // that keeps failing does not make every poll read everything.
     stat?.apply()
     instances.value = todayRows
-    upcomingLive.value = upcomingRows
     states.value = st.data ?? []
-    const fetchedPatterns = new Set(newPatterns)
-    patternStops.value = [
-      ...(plan.static ? [] : patternStops.value.filter(p => !fetchedPatterns.has(p.pattern_id))),
-      ...(ps?.rows ?? []),
-    ]
-    const fetchedLive = new Set(newLive)
-    plannedStops.value = [
-      ...(plan.upcoming ? [] : plannedStops.value.filter(p => !fetchedLive.has(p.trip_instance_id))),
-      ...(ls?.data ?? []),
-    ]
-    patternStopsRead = new Set([...patternsKnown, ...newPatterns])
-    plannedStopsRead = new Set([...plannedKnown, ...newLive])
-    loaded = {
-      staticKey: key,
-      upcomingKey: plan.upcoming ? key : loaded.upcomingKey,
-      upcomingAt: plan.upcoming ? now.value.getTime() : loaded.upcomingAt,
+    upcomingLive.value = upcomingRows
+    // After a failed read, try again at the next poll.
+    if (!later?.err) lastTodayLive = liveKey
+    loaded = { ...loaded, staticKey: key }
+    if (later?.value) loaded = { ...loaded, upcomingKey: key, upcomingAt: now.value.getTime() }
+    if (ps?.value) {
+      const fetched = new Set(newPatterns)
+      patternStops.value = [...patternStops.value.filter(p => !fetched.has(p.pattern_id)), ...ps.value.rows]
+      patternRead = new Set([...patternRead, ...newPatterns])
     }
+    else if (ps?.err) errors.push(ps.err)
+    if (ls?.value) {
+      const fetched = new Set(newLive)
+      plannedStops.value = [...plannedStops.value.filter(p => !fetched.has(p.trip_instance_id)), ...ls.value.rows]
+      plannedRead = new Set([...plannedRead, ...newLive])
+    }
+    else if (ls?.err) errors.push(ls.err)
+    patternStopsRead = patternRead
+    plannedStopsRead = plannedRead
+    if (errors.length > 0) throw errors[0]
   })
 
   /** Reads everything again: after a save, or when the person asks. */
@@ -220,14 +243,31 @@ export function useTodayData(options: { paused: () => boolean }) {
   })
 
   // Poll only in a visible tab (a hidden one is throttled, not stopped); read
-  // once when the tab comes back, as the Status page does.
+  // once when the tab comes back, as the Status page does, and count the
+  // next 30 s from there.
   const visible = () => document.visibilityState === 'visible'
+  // When the running load started (see STUCK_MS).
+  let loadingSince = Date.now()
+  watch(loading, (on) => {
+    if (on) loadingSince = Date.now()
+  })
   let timer: ReturnType<typeof setInterval> | undefined
+  function poll() {
+    if (!shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })) return
+    loadingSince = Date.now()
+    void reload()
+  }
+  function startTimer() {
+    clearInterval(timer)
+    timer = setInterval(poll, POLL_MS)
+  }
   function onVisibility() {
-    if (shouldPoll({ visible: visible(), loading: loading.value, paused: options.paused() })) void reload()
+    if (!visible()) return
+    startTimer()
+    poll()
   }
   onMounted(() => {
-    timer = setInterval(onVisibility, POLL_MS)
+    startTimer()
     document.addEventListener('visibilitychange', onVisibility)
   })
   onBeforeUnmount(() => {
