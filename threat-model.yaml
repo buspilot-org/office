@@ -1,12 +1,12 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:0473d7b4221dccc0ed0d798363ede746f420381aad3ae8fdd5b0ad32a116bc82
+prose_version: threat-model.md@sha256:8ece1ec552ad5dfbe01bf58f3b0d881687ef1a2dddba889a12e9eea658fb7346
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 155
-  maintainer: 53
+  documented: 160
+  maintainer: 51
   inferred: 0
   assumption: 0
 generation:
@@ -55,10 +55,10 @@ components:
     source: wrangler.jsonc header
 - name: build-deploy
   scope: in
-  reachability_precondition: whoever can push to a branch or to main, or change the Worker build settings
+  reachability_precondition: whoever opens a pull request (the check, read-only token, no secrets), whoever can push to main, move the hosting repository's pin or change the Worker build settings
   provenance:
     kind: documented
-    source: README "Deploys"
+    source: README "Hosting"; .github/workflows/check.yml header
 - name: tests-and-tooling
   scope: out
   reason: not shipped, per §1.3
@@ -410,7 +410,7 @@ entry_points:
     attacker_controllable: false
     control_kinds:
     - collaborator-implementation
-    caller_must_enforce: trusted (§1.9); Workers Builds installs from the lockfile
+    caller_must_enforce: trusted (§1.9); the check and the deployment's build install from the lockfile
     provenance:
       kind: maintainer
       date: 2026-12
@@ -418,26 +418,26 @@ entry_points:
 - id: 'build: source'
   component: build-deploy
   parameters:
-  - name: the commit Workers Builds checks out
+  - name: the commit the hosting repository pins, from main
     attacker_controllable: false
     control_kinds:
     - data
-    caller_must_enforce: trusted (D-MERGE-IS-DEPLOY)
+    caller_must_enforce: trusted (D-PIN-IS-DEPLOY)
     provenance:
       kind: documented
-      source: README "Deploys"
-    obligation_id: ob-trusted-d-merge-is-deploy
+      source: README "Hosting"
+    obligation_id: ob-trusted-d-pin-is-deploy
 - id: 'build: pull requests from forks'
   component: build-deploy
   parameters:
   - name: the fork's code
-    attacker_controllable: false
+    attacker_controllable: true
     control_kinds:
     - data
-    caller_must_enforce: none — the contributor without write access runs no code in a build
+    caller_must_enforce: none — the contributor without write access runs no code in a deployment's build
     provenance:
-      kind: maintainer
-      date: 2026-12
+      kind: documented
+      source: '.github/workflows/check.yml header: "No secrets; read-only token"; README "Hosting"'
     obligation_id: ob-none-the-contributor-without-write-access-runs-n
 contract_dimensions:
 - component: spa
@@ -811,12 +811,12 @@ contract_dimensions:
 - component: build-deploy
   dimension: callback-execution
   status: disclaimed
-  conditions: whatever is pushed to main runs in every staff browser after the next build; install scripts of dependencies
-    run in the build
-  property_id: D-MERGE-IS-DEPLOY
+  conditions: whatever is on main runs in every staff browser once the pin reaches it; install scripts of dependencies run
+    in the build
+  property_id: D-PIN-IS-DEPLOY
   provenance:
     kind: documented
-    source: README "Deploys"
+    source: README "Hosting"
 - component: build-deploy
   dimension: serialization-reconstruction
   status: claimed
@@ -1071,26 +1071,28 @@ adversaries:
 - name: collaborator-with-write-access-who-pushes-a-branch
   scope: out
   capabilities:
-  - deploy a preview
+  - run the check
   excluded_capabilities:
-  - changing production without main
+  - changing production without main and the pin
   goals: []
   provenance:
     kind: documented
-    source: README "Deploys"
+    source: README "Hosting"
 - name: contributor-without-write-access
   scope: out
   capabilities:
   - open a pull request
+  - run code in the check
   excluded_capabilities:
   - merging
+  - the pin
   - build settings
   goals:
-  - run code in a build
+  - run code in a deployment's build
   provenance:
-    kind: maintainer
-    date: 2026-12
-- name: operator-of-the-deployment-merge-rights-on-main-the-cloudfla
+    kind: documented
+    source: '.github/workflows/check.yml header'
+- name: operator-of-the-deployment-merge-rights-on-main-the-hosting-r
   scope: out
   capabilities:
   - everything
@@ -1168,6 +1170,17 @@ dependencies:
   provenance:
     kind: documented
     source: README "Deploys"
+- name: github-actions
+  relied_on_for: running this repository's check with the read-only token the workflow asks for
+  relied_on_properties: []
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: .github/workflows/check.yml header
 - name: maplibre-gl
   relied_on_for: drawing the style without running code from it
   relied_on_properties: []
@@ -1309,7 +1322,7 @@ build_flags:
   security_relevant: true
   maintainer_stance: supported
   affects_properties:
-  - property_id: P-PROD-FROM-MAIN
+  - property_id: P-PROD-FROM-PINNED-MAIN
     effect: preserves
   provenance:
     kind: documented
@@ -1319,11 +1332,12 @@ build_flags:
   security_relevant: true
   maintainer_stance: supported
   affects_properties:
-  - property_id: P-PROD-FROM-MAIN
+  - property_id: P-PROD-FROM-PINNED-MAIN
     effect: preserves
   provenance:
     kind: documented
     source: 'README "Deploys", "Build variables": "preview URLs are public; put them behind Cloudflare Access if that matters"'
+  notes: on in wrangler.jsonc; this repository has no preview command; a deployment with previews uses wrangler versions upload
 - name: not_found_handling, html_handling
   default: single-page-application, none
   security_relevant: true
@@ -1479,19 +1493,19 @@ properties_claimed:
     kind: documented
     source: 'README "Configuration", NUXT_PUBLIC_RIDER_JOIN_URL: "the code sits in the fragment, so it does not reach server
       logs"; nuxt.config.ts comment on riderJoinUrl'
-- id: P-PROD-FROM-MAIN
+- id: P-PROD-FROM-PINNED-MAIN
   kind: integrity
   components:
   - build-deploy
   - edge-assets
   tier: correctness-only
-  conditions: production serves the build of main; previews never change the custom domain
+  conditions: production serves a build of a commit from main that the hosting repository pins; this repository's branches
+    get no preview; production not also on workers.dev
   violation_symptoms:
   - wrong-output
   provenance:
     kind: documented
-    source: 'README "Deploys": "A push to main deploys to production at office.buspilot.org only"; "Previews never change
-      the custom domain"; wrangler.jsonc workers_dev'
+    source: README "Hosting"; wrangler.jsonc workers_dev
 properties_disclaimed:
 - id: D-UI-NOT-A-CONTROL
   components:
@@ -1623,7 +1637,8 @@ properties_disclaimed:
   components:
   - edge-assets
   - build-deploy
-  statement: 'private previews: every branch gets a public workers.dev URL built with the production variables, so it talks
+  statement: 'private previews, in a deployment that has them (the README setup, which the hosted deployment uses; this repository has none): every branch''s
+    version gets a public workers.dev URL built with the production variables, so it talks
     to the production Supabase project with whatever code the branch holds'
   conditions: 'edge-assets, build-deploy; a staff member must sign in on the preview''s own origin, and whoever does hands
     that session to the branch''s code (R-PREVIEW-ACCESS). Basis: stated'
@@ -1632,13 +1647,13 @@ properties_disclaimed:
   provenance:
     kind: documented
     source: 'README "Build variables": "preview URLs are public; put them behind Cloudflare Access if that matters"'
-- id: D-MERGE-IS-DEPLOY
+- id: D-PIN-IS-DEPLOY
   components:
   - build-deploy
-  statement: 'a gate between a push to main and production: Workers Builds builds and deploys it to office.buspilot.org, and
-    dependencies'' allowed build scripts (esbuild, workerd, per pnpm-workspace.yaml allowBuilds) run in the build; that main
-    has no branch protection or ruleset and the repository runs no checks of its own before a merge is read from GitHub''s
-    settings, not stated'
+  statement: 'a gate between main and production other than the pin: whatever is on main reaches office.buspilot.org when
+    the operator moves the hosting repository''s pin to it, and dependencies'' allowed build scripts (esbuild, workerd, per
+    pnpm-workspace.yaml allowBuilds) run in the build. main has no branch protection or ruleset, so this repository''s
+    check runs on pull requests but no merge waits for it; that is read from GitHub''s settings (2026-12-10), not stated'
   conditions: 'build-deploy. Basis: a maintainer ruling: a stated limit'
   tier: security-critical
   false_friend: false
@@ -1661,7 +1676,7 @@ downstream_responsibilities:
 - id: R-BUILD-WITH-GENERATE
   component: build-deploy
   statement: deploy only the output of pnpm generate, which writes _headers; after a change to hosting, check that curl -I
-    https://office.buspilot.org/routes shows the content-security-policy header .
+    https://<the deployment's host>/routes shows the content-security-policy header .
   enforces: []
   provenance:
     kind: documented
@@ -1676,12 +1691,13 @@ downstream_responsibilities:
     source: README "Build variables", "Configuration"
 - id: R-MAIN-IS-PRODUCTION
   component: build-deploy
-  statement: treat a push to main as a deployment of the console to every staff browser; who may push to main and change the
-    Worker's build settings is operator configuration .
+  statement: treat a push to main as what the next pin deploys to every staff browser, and moving the pin (or, for a self-hosted
+    copy, a push to its production branch) as the deployment; who may push to main, move the pin and change the Worker's
+    build settings is operator configuration .
   enforces: []
   provenance:
     kind: documented
-    source: "README\n  \"Deploys\""
+    source: README "Hosting", "Deploys"
 - id: R-HTTPS-ONLY
   component: edge-assets
   statement: keep the site HTTPS-only at the edge (redirect http to https, HSTS); the HSTS max-age is deliberately short (one
@@ -1692,7 +1708,7 @@ downstream_responsibilities:
     date: 2026-12
 - id: R-PREVIEW-ACCESS
   component: edge-assets
-  statement: put preview URLs behind Cloudflare Access when a branch must not be public .
+  statement: in a deployment with previews, put preview URLs behind Cloudflare Access when a branch must not be public .
   enforces: []
   provenance:
     kind: documented

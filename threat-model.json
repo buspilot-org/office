@@ -2,11 +2,11 @@
   "spec_version": 1,
   "repository": "https://github.com/buspilot-org/office",
   "commit": "6881d18b4ab529badfe729c1566092085419197f",
-  "date": "2026-12-02",
+  "date": "2026-12-10",
   "scope_subpath": null,
-  "description": "Buspilot Office, the operators' web console: a Nuxt single-page app built to static files and served by a Cloudflare Worker with static assets, with its Content Security Policy in _headers and its build and deploy on merge by Cloudflare Workers Builds. Staff sign in with an email code; every request to Supabase runs with the staff member's own session, so the server's row-level security decides what they may read and change.",
+  "description": "Buspilot Office, the operators' web console: a Nuxt single-page app built to static files and served by a Cloudflare Worker with static assets, with its Content Security Policy in _headers. office.buspilot.org is built from a separate repository that uses Office as a Nuxt layer and pins a commit from main; this repository no longer deploys. Staff sign in with an email code; every request to Supabase runs with the staff member's own session, so the server's row-level security decides what they may read and change.",
   "confidence": {
-    "documented": 208,
+    "documented": 211,
     "inferred": 0
   },
   "components": [
@@ -89,7 +89,7 @@
       "touches": [],
       "in_scope": true,
       "provenance": "documented",
-      "source": "README \"Deploys\""
+      "source": "README \"Hosting\"; .github/workflows/check.yml header"
     }
   ],
   "out_of_scope": [
@@ -133,9 +133,9 @@
     },
     {
       "component": "build-deploy",
-      "boundary": "GitHub to production: Workers Builds builds every pushed branch and deploys main to office.buspilot.org; the build reads the npm registry and the map styles.",
+      "boundary": "GitHub to production: a commit on main reaches office.buspilot.org when the operator moves the hosting repository's pin to it, and Workers Builds builds and deploys that repository; this repository's own check runs pnpm generate on pull requests with a read-only token and no secrets; the builds read the npm registry and the map styles.",
       "provenance": "documented",
-      "reachability_precondition": "whoever can push to a branch or to main, or change the Worker build settings"
+      "reachability_precondition": "whoever opens a pull request (the check, read-only token, no secrets), whoever can push to main, move the hosting repository's pin or change the Worker build settings"
     }
   ],
   "entry_points": [
@@ -360,27 +360,27 @@
       "parameter": "packages from the npm registry per pnpm-lock.yaml; only esbuild and workerd may run install scripts",
       "attacker_controllable": "no",
       "component": "build-deploy",
-      "caller_must_enforce": "trusted (§1.9); Workers Builds installs from the lockfile",
+      "caller_must_enforce": "trusted (§1.9); the check and the deployment's build install from the lockfile",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "build: source",
-      "parameter": "the commit Workers Builds checks out",
+      "parameter": "the commit the hosting repository pins, from main",
       "attacker_controllable": "no",
       "component": "build-deploy",
-      "caller_must_enforce": "trusted (D-MERGE-IS-DEPLOY)",
+      "caller_must_enforce": "trusted (D-PIN-IS-DEPLOY)",
       "provenance": "documented",
-      "source": "README \"Deploys\""
+      "source": "README \"Hosting\""
     },
     {
       "entry_point": "build: pull requests from forks",
       "parameter": "the fork's code",
-      "attacker_controllable": "no",
+      "attacker_controllable": "yes",
       "component": "build-deploy",
-      "caller_must_enforce": "none — the contributor without write access runs no code in a build",
+      "caller_must_enforce": "none — the contributor without write access runs no code in a deployment's build",
       "provenance": "documented",
-      "source": "maintainer ruling, 2026-12"
+      "source": ".github/workflows/check.yml header: \"No secrets; read-only token\"; README \"Hosting\""
     }
   ],
   "environment": {
@@ -396,7 +396,7 @@
     ],
     "does_not": [
       "**Runtime**: a current desktop or mobile browser with JavaScript, ES modules, `localStorage` and the Canvas API. No server code: no Worker script, no server rendering (`ssr: false`), Nitro's `static` preset. The one Nitro plugin (`server/plugins/theme-color.ts`) runs at build time only, writing tags into the generated HTML.",
-      "**Origin**: production is served only on the custom domain `office.buspilot.org`, not on `workers.dev`; every other branch gets a preview URL on `workers.dev`, sent with `X-Robots-Tag: noindex`, built with the same build variables and so talking to the same Supabase project.",
+      "**Origin**: production is served only on the custom domain `office.buspilot.org`, not on `workers.dev`. This repository's branches get no preview. In the README's setup for a deployment, which the hosted one uses with its own branches, a branch's version uploaded with `wrangler versions upload` gets a preview URL on `workers.dev`, sent with `X-Robots-Tag: noindex`, built with the same build variables and so talking to the same Supabase project.",
       "**Outbound network, in the browser**: the Supabase project (Data API, Auth, Storage, Functions) through `@supabase/supabase-js`; the Engine's status endpoint (`app/pages/status.vue:40`); the map style and the hosts it names, through MapLibre; on the sign-in page only, when the build has a Turnstile site key, Cloudflare Turnstile's script and frame (office#70); nothing else: no analytics, no error reporting, no other third-party scripts, and the fonts are served from this site. Search: `grep -rn \"fetch(\\|\\$fetch\\|XMLHttpRequest\\|WebSocket\\|sendBeacon\" app server` — one `fetch` (the Status page); `grep -rn \"analytics\\|gtag\\|sentry\" app nuxt.config.ts` — 0 hits. The CSP also allows the Supabase Realtime (`wss:`) origin, which the code does not use: `grep -rn \"\\.channel(\" app` — 0 hits.",
       "**Files**: Office writes no file itself; the browser saves the PDF, PNG and CSV files staff ask for (`saveBlob` at `app/utils/sheetCanvas.ts:229`; the CSV download in `app/pages/shifts.vue`).",
       "**Child processes, server code, scheduled jobs**: none in the app. The build runs Nuxt, `write-headers.mjs` and `map-origins.mjs`."
@@ -479,7 +479,7 @@
     {
       "name": "workers_dev",
       "default": "false",
-      "effect": "preserves P-PROD-FROM-MAIN",
+      "effect": "preserves P-PROD-FROM-PINNED-MAIN",
       "discouraged": false,
       "provenance": "documented",
       "source": "wrangler.jsonc comment: \"Production only on the custom domain, not also on workers.dev\""
@@ -487,7 +487,7 @@
     {
       "name": "preview_urls, preview command",
       "default": "on",
-      "effect": "preserves P-PROD-FROM-MAIN",
+      "effect": "preserves P-PROD-FROM-PINNED-MAIN",
       "discouraged": false,
       "provenance": "documented",
       "source": "README \"Deploys\", \"Build variables\": \"preview URLs are public; put them behind Cloudflare Access if that matters\""
@@ -531,7 +531,7 @@
       "script-running-in-the-office-origin",
       "collaborator-with-write-access-who-pushes-a-branch",
       "contributor-without-write-access",
-      "operator-of-the-deployment-merge-rights-on-main-the-cloudfla",
+      "operator-of-the-deployment-merge-rights-on-main-the-hosting-r",
       "cloudflare-supabase-the-npm-registry-the-map-style-and-tile-"
     ],
     "provenance": "documented"
@@ -618,12 +618,12 @@
       "source": "README \"Configuration\", NUXT_PUBLIC_RIDER_JOIN_URL: \"the code sits in the fragment, so it does not reach server logs\"; nuxt.config.ts comment on riderJoinUrl"
     },
     {
-      "property": "P-PROD-FROM-MAIN",
+      "property": "P-PROD-FROM-PINNED-MAIN",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "production serves the build of main; previews never change the custom domain",
+      "conditions": "production serves a build of a commit from main that the hosting repository pins; this repository's branches get no preview; production not also on workers.dev",
       "provenance": "documented",
-      "source": "README \"Deploys\": \"A push to main deploys to production at office.buspilot.org only\"; \"Previews never change the custom domain\"; wrangler.jsonc workers_dev"
+      "source": "README \"Hosting\"; wrangler.jsonc workers_dev"
     }
   ],
   "properties_not_provided": [
@@ -712,7 +712,7 @@
       "source": "README \"Build variables\": \"preview URLs are public; put them behind Cloudflare Access if that matters\""
     },
     {
-      "property": "D-MERGE-IS-DEPLOY",
+      "property": "D-PIN-IS-DEPLOY",
       "reason": "build-deploy. Basis: a maintainer ruling: a stated limit",
       "false_friend": false,
       "provenance": "documented",
@@ -738,11 +738,11 @@
     "track a bus, join an audience, learn more about the operator"
   ],
   "downstream_responsibilities": [
-    "deploy only the output of pnpm generate, which writes _headers; after a change to hosting, check that curl -I https://office.buspilot.org/routes shows the content-security-policy header .",
+    "deploy only the output of pnpm generate, which writes _headers; after a change to hosting, check that curl -I https://<the deployment's host>/routes shows the content-security-policy header .",
     "set SUPABASE_URL and the publishable SUPABASE_KEY of the hosted project as build variables, never a secret key; set NUXT_PUBLIC_POSITIONS_URL and NUXT_PUBLIC_ENGINE_URL to the Engine's HTTPS URLs .",
-    "treat a push to main as a deployment of the console to every staff browser; who may push to main and change the Worker's build settings is operator configuration .",
+    "treat a push to main as what the next pin deploys to every staff browser, and moving the pin (or, for a self-hosted copy, a push to its production branch) as the deployment; who may push to main, move the pin and change the Worker's build settings is operator configuration .",
     "keep the site HTTPS-only at the edge (redirect http to https, HSTS); the HSTS max-age is deliberately short (one month) and may be raised .",
-    "put preview URLs behind Cloudflare Access when a branch must not be public .",
+    "in a deployment with previews, put preview URLs behind Cloudflare Access when a branch must not be public .",
     "build Office again when the map style moves to another tile host .",
     "treat a bus phone's QR code as the bus's credential: show it only to the person setting up that phone, and use \"replace code\" when it leaked .",
     "set public only on routes whose stops may be public; a public route's printed sheet shows it to anyone .",

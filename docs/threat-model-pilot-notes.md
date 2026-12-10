@@ -215,3 +215,28 @@ The synthesized backtest case for plain HTTP moved accordingly (5
 `BY-DESIGN`, 3 `adversary-not-in-scope`). The companions were regenerated
 with the same scripts and hand completion as before; the validator still
 reports 90 passed, 0 errors and the one length warning.
+
+## Revision 2026-12-10: the hosted deployment moved (office#121)
+
+`office.buspilot.org` is now built from a separate repository that uses
+Office as a Nuxt layer and pins a commit from `main`; this repository no
+longer deploys or gets previews, and its check runs `pnpm generate`
+(office#122). The model changed where it assumed that a merge here deploys,
+among others: the trust boundary and reachability of `build-deploy`, the build-source and
+fork rows of §1.7, the two adversary rows about branches and forks, the
+preview knob, and `R-MAIN-IS-PRODUCTION`, `R-PREVIEW-ACCESS` and
+`D-PREVIEWS-PUBLIC` (now for a deployment that has previews).
+`D-MERGE-IS-DEPLOY` became `D-PIN-IS-DEPLOY` and `P-PROD-FROM-MAIN` became
+`P-PROD-FROM-PINNED-MAIN`; GitHub Actions joined §1.9; §1.3 now excludes the
+hosting repository's own additions. The backtest was not re-run: its routing
+table is producer-side scratch, not in the repository, and no worked example
+in §1.11 cites the renamed IDs. One synthesized case that closed on a wave-1
+answer, a pull request from a fork, changed its premise: the fork's code now
+runs in the check. It still closes, now on the documented check (read-only
+token, no secrets, nothing deployed) instead of that answer. Before this
+revision the validator already failed two checks on `main` (the confidence
+counts were one tag off, and the prose digest was stale); both are fixed, and
+it reports 90 passed, 0 errors and the length warning. The companions were
+regenerated with the exporter, and the hand-completed `description` and
+`trust_boundaries` were carried over from the previous JSON, with the
+`build-deploy` boundary rewritten.
