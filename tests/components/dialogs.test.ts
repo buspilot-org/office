@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import LiveTripDialog from '~/components/LiveTripDialog.vue'
@@ -429,6 +429,118 @@ describe('PostDialog', () => {
     await mountSuspended(PostDialog, { props: { modelValue: true, post: { ...(post as object), send_push: true } as never, audiences: [], routes: [] } })
     await flushPromises()
     expect((byTestId('post-send-push')[0]!.querySelector('input') as HTMLInputElement).disabled).toBe(false)
+  })
+
+  describe('publish now (office#124)', () => {
+    const draft = { ...(post as object), published_at: null, send_push: false } as never
+    const clickRadio = async (value: string) => {
+      ;(body().querySelector(`input[type="radio"][value="${value}"]`) as HTMLInputElement).click()
+      await flushPromises()
+    }
+    const saveButton = () => [...body().querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save') as HTMLButtonElement
+    const writes = () => fake.calls.filter(c => c.table === 'post' && (c.op === 'insert' || c.op === 'update'))
+    const notices = () => useState<{ text: string, color: string }[]>('notices').value
+    beforeEach(() => {
+      useState('notices').value = []
+    })
+    const typeInto = async (el: Element, value: string) => {
+      ;(el as HTMLInputElement).value = value
+      el.dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+
+    it('saves a new post as a draft, then lets the database publish it', async () => {
+      operatorState(['en'])
+      fake = fakeSupabase(table => (table === 'post' ? { id: 'new1' } : []))
+      const wrapper = await mountSuspended(PostDialog, { props: { modelValue: true, post: null, audiences: [], routes: [] } })
+      await flushPromises()
+      const fields = body().querySelectorAll('[data-testid="i18n-en"] input, [data-testid="i18n-en"] textarea')
+      await typeInto(fields[0]!, 'Snow')
+      await typeInto(fields[1]!, 'No bus today')
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      const insert = fake.calls.find(c => c.table === 'post' && c.op === 'insert')!
+      expect((insert.args[0] as Record<string, unknown>).published_at).toBeNull()
+      expect(fake.calls.some(c => c.table === 'post' && c.op === 'select' && c.args[0] === 'id')).toBe(true)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'new1' })
+      expect(notices().map(n => n.text)).toContain('Saved')
+      expect(wrapper.emitted('saved')).toHaveLength(1)
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
+    })
+
+    it('publishes an existing draft: update without a browser time, then the RPC', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: draft, audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect(writes().map(c => c.op)).toEqual(['update'])
+      expect((writes()[0]!.args[0] as Record<string, unknown>).published_at).toBeNull()
+      expect(fake.calls.some(c => c.table === 'post' && c.op === 'eq' && c.args[1] === 'p1')).toBe(true)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+    })
+
+    it('keeps the time of a post that is already published', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post, audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect('published_at' in (writes()[0]!.args[0] as Record<string, unknown>)).toBe(false)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+    })
+
+    it('leaves the post a draft when publishing fails, and saving again updates the same post', async () => {
+      operatorState(['en'])
+      fake = fakeSupabase(table => (table === 'post' ? { id: 'new1' } : []))
+      fake.client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'boom' } } as never)
+      const wrapper = await mountSuspended(PostDialog, { props: { modelValue: true, post: null, audiences: [], routes: [] } })
+      await flushPromises()
+      const fields = body().querySelectorAll('[data-testid="i18n-en"] input, [data-testid="i18n-en"] textarea')
+      await typeInto(fields[0]!, 'Snow')
+      await typeInto(fields[1]!, 'No bus today')
+      await clickRadio('now')
+      saveButton().click()
+      await flushPromises()
+      expect(notices().at(-1)).toMatchObject({ color: 'error' })
+      expect(notices().at(-1)!.text).toContain('boom')
+      expect(notices().map(n => n.text)).not.toContain('Saved')
+      // The list reloads to show the draft; the dialog stays open.
+      expect(wrapper.emitted('saved')).toHaveLength(1)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      saveButton().click()
+      await flushPromises()
+      expect(writes().map(c => c.op)).toEqual(['insert', 'update'])
+      expect(fake.calls.some(c => c.table === 'post' && c.op === 'eq' && c.args[1] === 'new1')).toBe(true)
+      expect(fake.client.rpc).toHaveBeenLastCalledWith('publish_post_now', { p_post: 'new1' })
+      expect(notices().map(n => n.text)).toContain('Saved')
+    })
+
+    it('sends the chosen time for "at" and does not call the RPC', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: draft, audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('at')
+      const at = body().querySelector('input[type="datetime-local"]')!
+      await typeInto(at, '2099-01-02T09:30')
+      saveButton().click()
+      await flushPromises()
+      expect((writes()[0]!.args[0] as Record<string, unknown>).published_at).toBe('2099-01-02T00:30:00.000Z')
+      expect(fake.client.rpc).not.toHaveBeenCalled()
+    })
+
+    it('refuses an expiry that has already passed for "now"', async () => {
+      operatorState(['en'])
+      await mountSuspended(PostDialog, { props: { modelValue: true, post: { ...(draft as object), expires_at: '2020-01-01T00:00:00Z' } as never, audiences: [], routes: [] } })
+      await flushPromises()
+      await clickRadio('now')
+      expect(body().textContent).toContain('Must be after the publish time.')
+      expect(saveButton().disabled).toBe(true)
+      expect(writes()).toEqual([])
+    })
   })
 
   it('reads no push for a new post', async () => {
