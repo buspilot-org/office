@@ -1,6 +1,8 @@
 # Checks every pull request (not drafts) and push to main (#72): lint,
-# typecheck and the unit tests (vitest). The Playwright end-to-end tests need
-# a local Supabase and stay local. No secrets; read-only token.
+# typecheck, the unit tests (vitest) and a full `pnpm generate` (#121), with
+# placeholder Supabase values (the build only embeds them; it reads the map
+# styles from the network). The Playwright end-to-end tests need a local
+# Supabase and stay local. No secrets; read-only token.
 
 name: Check
 
@@ -19,7 +21,7 @@ concurrency:
 
 jobs:
   check:
-    name: Lint, typecheck, test
+    name: Lint, typecheck, test, generate
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -39,3 +41,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # The static build with its security headers (scripts/write-headers.mjs).
+      - run: pnpm generate
+        env:
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_KEY: sb_publishable_placeholder
