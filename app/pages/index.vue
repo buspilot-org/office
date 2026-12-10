@@ -6,146 +6,29 @@
 // run): the server filters trip instances; the schedule fallback follows the
 // same rule with the driver's own driver_vehicle rows.
 import type { Database } from '~/types/database.types'
-import type { ChipStatus, InstanceLike, Warning } from '~/utils/today'
-import type { PlannedStop } from '~/utils/liveTrip'
+import type { ChipStatus, Warning } from '~/utils/today'
 import type { LiveTripRow } from '~/components/LiveTripDialog.vue'
-
-type T = Database['public']['Tables']
-type InstanceRow = T['trip_instance']['Row'] & {
-  trip: Pick<T['trip']['Row'], 'start_time' | 'headsign'> | null
-  route: Pick<T['route']['Row'], 'name' | 'short_name' | 'color' | 'text_color'> | null
-  stop_events: InstanceLike['stop_events']
-}
-type PatternStopRow = Pick<T['pattern_stop']['Row'], 'pattern_id' | 'stop_sequence' | 'arrival_offset'> & {
-  stop: { name: unknown } | null
-}
-type PlannedStopRow = PlannedStop & { trip_instance_id: string }
-
-// A plain string keeps the type checker from expanding the nested select.
-// Read through the staff view: riders may not read a trip's vehicle or
-// progress, so the API roles cannot select them on trip_instance
-// (buspilot-org/server#87). The view has the same columns, for staff only.
-const INSTANCE_SELECT: string = '*, trip(start_time, headsign), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta)'
+import type { TodayInstanceRow as InstanceRow } from '~/composables/useTodayData'
 
 const { t } = useI18n()
 const supabase = useSupabaseClient<Database>()
 const config = useRuntimeConfig()
-const user = useSupabaseUser()
 const op = useOperator()
 const text = useText()
 const notify = useNotify()
-const { loadSchedule, calendarsRunningOn } = useScheduleData()
-const { loadHolidays, holidayOn } = useNationalHolidays()
+const { holidayOn } = useNationalHolidays()
 
-const today = ref('')
-const now = ref(new Date())
-const instances = shallowRef<InstanceRow[]>([])
-// Live trips planned for later days (tours planned ahead), listed with today's.
-const upcomingLive = shallowRef<InstanceRow[]>([])
-const vehicles = shallowRef<Pick<T['vehicle']['Row'], 'id' | 'name' | 'active'>[]>([])
-const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh'>[]>([])
-const patternStops = shallowRef<PatternStopRow[]>([])
-const plannedStops = shallowRef<PlannedStopRow[]>([])
-const plannedOnly = shallowRef<{ id: string, start_time: number, pattern: string, route: PatternRowRoute | null }[]>([])
-type PatternRowRoute = { name: unknown, short_name: string | null, color: string | null, text_color: string | null }
-const routes = shallowRef<{ id: string, name: unknown, visibility: string | null }[]>([])
-const stops = shallowRef<{ id: string, name: unknown }[]>([])
-const audiences = shallowRef<{ id: string, name: unknown }[] | null>(null)
-const ownVehicleIds = shallowRef<string[] | null>(null)
+// Live trips (their dialogs hold the refresh while open).
+const liveDialog = ref(false)
+const liveSelected = ref<LiveTripRow | null>(null)
+const cancelling = ref<InstanceRow | null>(null)
+const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
 
-const isDriver = computed(() => op.role.value === 'driver')
-const UPCOMING_DAYS = 60
-
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
-  now.value = new Date()
-  today.value = dateInTimeZone(now.value, op.timezone.value)
-  const yesterday = addDays(today.value, -1)
-  const driver = isDriver.value
-  const [inst, upc, veh, st, schedule, running, rt, sp, au, dv] = await Promise.all([
-    supabase
-      .from('staff_trip_instance')
-      .select(INSTANCE_SELECT)
-      .eq('operator_id', operatorId)
-      // Trips past midnight belong to yesterday's service date; keep those
-      // still running.
-      .or(`service_date.eq.${today.value},and(service_date.eq.${yesterday},status.eq.active)`),
-    supabase
-      .from('staff_trip_instance')
-      .select(INSTANCE_SELECT)
-      .eq('operator_id', operatorId)
-      .eq('kind', 'live')
-      .gt('service_date', today.value)
-      .lte('service_date', addDays(today.value, UPCOMING_DAYS))
-      .in('status', ['planned', 'active'])
-      .order('service_date'),
-    supabase.from('vehicle').select('id, name, active').eq('operator_id', operatorId).order('name'),
-    supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh').eq('operator_id', operatorId),
-    loadSchedule(operatorId),
-    calendarsRunningOn(operatorId, today.value),
-    supabase.from('route').select('id, name, visibility').eq('operator_id', operatorId).order('sort_order'),
-    supabase.from('stop').select('id, name').eq('operator_id', operatorId),
-    // Drivers may not read audiences (RLS), so they cannot choose them.
-    driver ? null : supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
-    driver && user.value?.sub
-      ? supabase.from('driver_vehicle').select('vehicle_id').eq('operator_id', operatorId).eq('user_id', user.value.sub)
-      : null,
-    loadHolidays(),
-  ])
-  if (isStale()) return
-  for (const res of [inst, upc, veh, st, rt, sp, au, dv]) if (res?.error) throw res.error
-  // Yesterday's trips that still run come first, then by start time.
-  instances.value = (inst.data as unknown as InstanceRow[]).sort(
-    (a, b) => a.service_date.localeCompare(b.service_date) || (a.trip?.start_time ?? 0) - (b.trip?.start_time ?? 0),
-  )
-  upcomingLive.value = upc.data as unknown as InstanceRow[]
-  vehicles.value = veh.data ?? []
-  states.value = st.data ?? []
-  routes.value = rt.data ?? []
-  stops.value = [...(sp.data ?? [])].sort((a, b) => text(a.name).localeCompare(text(b.name)))
-  audiences.value = au ? au.data ?? [] : null
-  ownVehicleIds.value = driver ? (dv?.data ?? []).map(x => x.vehicle_id) : null
-
-  // Upcoming live trips that follow a route need their pattern's stops too.
-  const patternIds = [...new Set([...instances.value, ...upcomingLive.value].map(i => i.pattern_id).filter((id): id is string => !!id))]
-  const liveIds = [...instances.value.filter(i => i.kind === 'live'), ...upcomingLive.value].map(i => i.id)
-  const [ps, ls] = await Promise.all([
-    patternIds.length > 0
-      ? supabase.from('pattern_stop').select('pattern_id, stop_sequence, arrival_offset, stop(name)').in('pattern_id', patternIds)
-      : null,
-    liveIds.length > 0
-      ? supabase.from('trip_instance_stop').select('trip_instance_id, stop_sequence, stop_id, planned_arrival, planned_departure').in('trip_instance_id', liveIds).order('stop_sequence')
-      : null,
-  ])
-  if (isStale()) return
-  if (ps?.error) throw ps.error
-  if (ls?.error) throw ls.error
-  patternStops.value = (ps?.data as unknown as PatternStopRow[] | undefined) ?? []
-  plannedStops.value = ls?.data ?? []
-
-  // Scheduled trips the engine has not created an instance for (yet). The
-  // server says which calendars run today (national holidays included).
-  const created = new Set(instances.value.filter(i => i.service_date === today.value).map(i => i.trip_id))
-  const own = ownVehicleIds.value
-  const patternById = new Map(schedule.patterns.map(p => [p.id, p]))
-  plannedOnly.value = tripsOnDate(schedule.trips, running)
-    .filter(trip => !created.has(trip.id))
-    .filter(trip => !own || !trip.vehicle_id || own.includes(trip.vehicle_id))
-    .map(trip => ({
-      id: trip.id,
-      start_time: trip.start_time,
-      pattern: patternById.get(trip.pattern_id)?.name ?? '',
-      route: patternById.get(trip.pattern_id)?.route ?? null,
-    }))
-})
-
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  // Refresh every 30 s. Live updates with Realtime are a follow-up.
-  timer = setInterval(() => {
-    if (!liveDialog.value && !cancelOpen.value) reload()
-  }, 30_000)
-})
-onBeforeUnmount(() => clearInterval(timer))
+// What is read when: see utils/todayRefresh (office#115).
+const {
+  today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
+  routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll,
+} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value })
 
 // The holiday table lists Japanese national holidays.
 const holiday = computed(() => (today.value && op.timezone.value === 'Asia/Tokyo' ? holidayOn(today.value) : null))
@@ -221,14 +104,10 @@ const chip = (inst: { id: string }) => chips.value.get(inst.id) ?? { status: 'pl
 
 // Live trips
 const canCreateLive = computed(() => !isDriver.value || (ownVehicleIds.value?.length ?? 0) > 0)
-const liveDialog = ref(false)
-const liveSelected = ref<LiveTripRow | null>(null)
 function openLive(inst: InstanceRow | null) {
   liveSelected.value = inst
   liveDialog.value = true
 }
-const cancelling = ref<InstanceRow | null>(null)
-const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
 const busy = ref(false)
 async function cancelLive() {
   if (!cancelling.value) return
@@ -238,14 +117,14 @@ async function cancelLive() {
   if (err) return notify.error(err)
   cancelling.value = null
   notify.success(t('live.cancelled'))
-  await reload()
+  await reloadAll()
 }
 </script>
 
 <template>
   <div>
     <PageHeader :title="t('today.title')" :subtitle="today ? t('today.date', { date: today }) : ''">
-      <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" @click="reload">{{ t('common.refresh') }}</v-btn>
+      <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" @click="reloadAll">{{ t('common.refresh') }}</v-btn>
       <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
     </PageHeader>
 
@@ -393,7 +272,7 @@ async function cancelLive() {
       :stops="stops"
       :audiences="audiences"
       :own-vehicle-ids="ownVehicleIds"
-      @saved="reload"
+      @saved="reloadAll"
     />
     <ConfirmDialog
       v-model="cancelOpen"
