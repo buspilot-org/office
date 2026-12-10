@@ -89,7 +89,7 @@
       "touches": [],
       "in_scope": true,
       "provenance": "documented",
-      "source": "README \"Deploys\""
+      "source": "README \"Hosting\"; .github/workflows/check.yml header"
     }
   ],
   "out_of_scope": [
@@ -376,11 +376,11 @@
     {
       "entry_point": "build: pull requests from forks",
       "parameter": "the fork's code",
-      "attacker_controllable": "no",
+      "attacker_controllable": "yes",
       "component": "build-deploy",
       "caller_must_enforce": "none — the contributor without write access runs no code in a deployment's build",
       "provenance": "documented",
-      "source": "maintainer ruling, 2026-12"
+      "source": ".github/workflows/check.yml header: \"No secrets; read-only token\"; README \"Hosting\""
     }
   ],
   "environment": {
@@ -396,7 +396,7 @@
     ],
     "does_not": [
       "**Runtime**: a current desktop or mobile browser with JavaScript, ES modules, `localStorage` and the Canvas API. No server code: no Worker script, no server rendering (`ssr: false`), Nitro's `static` preset. The one Nitro plugin (`server/plugins/theme-color.ts`) runs at build time only, writing tags into the generated HTML.",
-      "**Origin**: production is served only on the custom domain `office.buspilot.org`, not on `workers.dev`. This repository's branches get no preview. In the README's setup for a deployment, a branch's version uploaded with `wrangler versions upload` gets a preview URL on `workers.dev`, sent with `X-Robots-Tag: noindex`, built with the same build variables and so talking to the same Supabase project.",
+      "**Origin**: production is served only on the custom domain `office.buspilot.org`, not on `workers.dev`. This repository's branches get no preview. In the README's setup for a deployment, which the hosted one uses with its own branches, a branch's version uploaded with `wrangler versions upload` gets a preview URL on `workers.dev`, sent with `X-Robots-Tag: noindex`, built with the same build variables and so talking to the same Supabase project.",
       "**Outbound network, in the browser**: the Supabase project (Data API, Auth, Storage, Functions) through `@supabase/supabase-js`; the Engine's status endpoint (`app/pages/status.vue:40`); the map style and the hosts it names, through MapLibre; on the sign-in page only, when the build has a Turnstile site key, Cloudflare Turnstile's script and frame (office#70); nothing else: no analytics, no error reporting, no other third-party scripts, and the fonts are served from this site. Search: `grep -rn \"fetch(\\|\\$fetch\\|XMLHttpRequest\\|WebSocket\\|sendBeacon\" app server` — one `fetch` (the Status page); `grep -rn \"analytics\\|gtag\\|sentry\" app nuxt.config.ts` — 0 hits. The CSP also allows the Supabase Realtime (`wss:`) origin, which the code does not use: `grep -rn \"\\.channel(\" app` — 0 hits.",
       "**Files**: Office writes no file itself; the browser saves the PDF, PNG and CSV files staff ask for (`saveBlob` at `app/utils/sheetCanvas.ts:229`; the CSV download in `app/pages/shifts.vue`).",
       "**Child processes, server code, scheduled jobs**: none in the app. The build runs Nuxt, `write-headers.mjs` and `map-origins.mjs`."
@@ -531,7 +531,7 @@
       "script-running-in-the-office-origin",
       "collaborator-with-write-access-who-pushes-a-branch",
       "contributor-without-write-access",
-      "operator-of-the-deployment-merge-rights-on-main-the-cloudfla",
+      "operator-of-the-deployment-merge-rights-on-main-the-hosting-r",
       "cloudflare-supabase-the-npm-registry-the-map-style-and-tile-"
     ],
     "provenance": "documented"

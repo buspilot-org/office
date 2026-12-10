@@ -27,7 +27,7 @@
   (`geolonia-skills:threat-model-geolonia`), sections A (hosted service, here
   a static app on Cloudflare Workers), C (multi-tenant service, as a client
   of one), E (GitHub Actions, only to record that the repository runs none of
-  its own), F (infrastructure, used for `wrangler.jsonc`, Workers Builds and
+  its own; revised 2026-12-10: its check, §1.9), F (infrastructure, used for `wrangler.jsonc`, Workers Builds and
   the `_headers` file) and G (meta). No MCP servers were used; two fresh
   read-only subagents reviewed the text (before wave 1 and before ready).
 - **Reporting cross-reference**: a finding that violates a §1.11 property
@@ -47,7 +47,8 @@
   repository that pins a commit from `main`; `D-MERGE-IS-DEPLOY` became
   `D-PIN-IS-DEPLOY` and `P-PROD-FROM-MAIN` became `P-PROD-FROM-PINNED-MAIN`;
   previews and the fork row now describe this repository's own check
-  (GitHub Actions, which also runs `pnpm generate` since buspilot-org/office#122).
+  (GitHub Actions, which also runs `pnpm generate` since
+  buspilot-org/office#122).
   The code the model describes is unchanged, so the version binding stays;
   README "Hosting" is cited as it reads after buspilot-org/office#122.
 - **Triage policy**: `strict` (by maintainer ruling, 2026-12). Should an
@@ -185,8 +186,8 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
   account with the Worker and its build settings, and the Supabase project.
   Trusted; has already won.
 - **Platforms**: Cloudflare (Workers static assets, Workers Builds, the
-  edge), GitHub (this repository's check in GitHub Actions), Supabase, the npm registry, the map style and tile hosts. Trusted
-  collaborators (§1.9).
+  edge), GitHub (this repository's check in GitHub Actions), Supabase, the
+  npm registry, the map style and tile hosts. Trusted collaborators (§1.9).
 
 ### Component families
 
@@ -197,7 +198,7 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 | `qr-and-print` | invite QR codes and sheets, public stop and route sheets (PDF, PNG), the phone setup QR, the bus phone QR, all drawn in the browser (`app/utils/brandQr.ts`, `sheetCanvas.ts`) | none (files saved by the browser) | yes |
 | `engine-status` | `app/pages/status.vue`: `GET /v1/staff/operators/:id/status` on the Engine | the Engine origin the build names | yes |
 | `edge-assets` | the Worker `buspilot-office` (`wrangler.jsonc`), the `_headers` file, the SPA fallback, the custom domain, preview URLs | Cloudflare | yes |
-| `build-deploy` | `pnpm generate` with `scripts/write-headers.mjs` and `scripts/map-origins.mjs`; this repository's check (`.github/workflows/check.yml`), which runs it on every pull request; the deployment's build (for the hosted one, in the hosting repository from the pinned commit); build variables | the npm registry, the map style host, Cloudflare | yes |
+| `build-deploy` | `pnpm generate` with `scripts/write-headers.mjs` and `scripts/map-origins.mjs`; this repository's check (`.github/workflows/check.yml`), which runs it on every pull request that is not a draft and every push to `main`; the deployment's build (for the hosted one, in the hosting repository from the pinned commit); build variables | the npm registry, the map style host, Cloudflare | yes |
 | tests and tooling | `tests/`, `playwright.config.ts`, `vitest.config.ts`, `eslint.config.mjs`, `pnpm db:types` | a local Supabase | no (§1.3) |
 
 ## 1.3 Out of scope (explicit non-goals)
@@ -205,9 +206,10 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 - **The hosting repository's own additions.** The pages, settings and build
   steps that the hosting repository adds to the Office layer for
   `office.buspilot.org` (plans and billing) are not this repository's code
-  and are not covered here. Office's properties hold for that deployment as
-  far as it builds with `pnpm generate` and Office's header script
-  *(documented, README "Hosting")*.
+  and are not covered here. That deployment uses the setup this model
+  describes, including `pnpm generate` with Office's header script and
+  preview builds, so Office's properties and disclaimers apply to it
+  *(documented, README "Hosting": "The setup below is what office.buspilot.org uses")*.
 - **The server.** Row-level security, grants, RPCs, the `invite-staff` Edge
   Function, the Storage policy of the `operator-branding` bucket, Supabase
   Auth settings and the Engine are covered by the server model (§1.1). A
@@ -258,7 +260,8 @@ flowchart LR
   end
   EN[Engine\n/v1/staff/…]
   MAP[Map style host\n+ tile hosts]
-  GH[main on GitHub] -- pinned commit --> HR[hosting repository] --> WB --> W
+  GH[main on GitHub] -- pinned commit --> HR[hosting repository]
+  HR --> WB --> W
   NPM[npm registry] --> WB
   MAP -. styles read at build .-> WB
   W -- HTML, JS, CSP --> SPA
@@ -327,7 +330,8 @@ Reachability preconditions:
   `server/plugins/theme-color.ts` header)*.
 - **Origin**: production is served only on the custom domain
   `office.buspilot.org`, not on `workers.dev`. This repository's branches get
-  no preview. In the README's setup for a deployment, a branch's version
+  no preview. In the README's setup for a deployment, which the hosted one
+  uses with its own branches, a branch's version
   uploaded with `wrangler versions upload` gets a preview URL on
   `workers.dev`, sent with `X-Robots-Tag: noindex`, built with the same build
   variables and so talking to the same Supabase project *(documented,
@@ -460,7 +464,7 @@ build's inputs. The server's own inputs are in the server model.
 | build: map style | style JSON and TileJSON read at build time | no: the style host, trusted | collaborator-implementation | trusted: it decides which origins the CSP adds to `img-src` and `connect-src`, never `script-src` | *(documented, `scripts/write-headers.mjs` header; `scripts/map-origins.mjs` header)* |
 | build: dependencies | packages from the npm registry per `pnpm-lock.yaml`; only `esbuild` and `workerd` may run install scripts | no: trusted collaborator | collaborator-implementation | trusted (§1.9); the check and the deployment's build install from the lockfile | *(maintainer, 2026-12)* |
 | build: source | the commit the hosting repository pins, from `main` | push to `main` and moving the pin: no (trusted) | data | trusted (`D-PIN-IS-DEPLOY`) | *(documented, README "Hosting")* |
-| build: pull requests from forks | the fork's code | yes, in this repository's check only: GitHub Actions runs it with a read-only token, no secrets and placeholder Supabase values; nothing built from it is deployed | data | none — the contributor without write access runs no code in a deployment's build | *(documented, `.github/workflows/check.yml` header: "No secrets; read-only token")* |
+| build: pull requests from forks | the fork's code | yes, in this repository's check only: GitHub Actions runs it with a read-only token, no secrets and placeholder Supabase values; nothing built from it is deployed | data | none — the contributor without write access runs no code in a deployment's build | *(documented, `.github/workflows/check.yml` header: "No secrets; read-only token"; README "Hosting")* |
 
 ### Size, shape and rate
 
@@ -607,8 +611,8 @@ operator *(documented, README "Hosting", "Build variables")*.
 | **Network attacker between a browser and Cloudflare** | no — the site is HTTPS-only: for `http://` the edge answers only with a redirect, and browsers that have seen HSTS send no plain HTTP while the one-month `max-age` lasts; a first plain-HTTP request before HSTS is a residual limit of HSTS without preload (preload, which needs `includeSubDomains` and a `max-age` of at least one year, is the operator's choice), out of scope by maintainer ruling, so a report that needs it closes as `OUT-OF-MODEL: adversary-not-in-scope` | read and change plain-HTTP traffic, which carries only the redirect | breaking TLS; rewriting a browser's first plain-HTTP request before it has seen HSTS | serve changed script to a staff member | *(maintainer, 2026-12)* |
 | **Holder of a staff member's mailbox** | no — owns that account's sign-in | receive the sign-in codes | — | — | *(maintainer, 2026-12)* |
 | **Script running in the Office origin** (an injected script, a malicious extension) | no — has already won the session (`D-SESSION-IN-BROWSER`); Office's job is to keep such script out (`P-CSP-SCRIPTS`, `P-NO-RAW-HTML`) | read `localStorage`, call the API as the user | — | — | *(documented, `nuxt.config.ts` comment on the session)* |
-| **Collaborator with write access who pushes a branch** | no — trusted; a branch gets this repository's check, no preview | run the check | changing production without `main` and the pin | — | *(documented, README "Deploys")* |
-| **Contributor without write access** (a pull request from a fork) | no — the fork's code runs only in this repository's check, with a read-only token and no secrets; no deployment builds it | open a pull request; run code in the check | merging; the pin; build settings | run code in a deployment's build | *(documented, `.github/workflows/check.yml` header)* |
+| **Collaborator with write access who pushes a branch** | no — trusted; a branch gets this repository's check, no preview | run the check | changing production without `main` and the pin | — | *(documented, README "Hosting")* |
+| **Contributor without write access** (a pull request from a fork) | no — the fork's code runs only in this repository's check, with a read-only token and no secrets; no deployment builds it | open a pull request; run code in the check | merging; the pin; build settings | run code in a deployment's build | *(documented, `.github/workflows/check.yml` header; README "Hosting")* |
 | **Operator of the deployment: merge rights on `main`, the hosting repository and its pin, the Cloudflare account and its build settings, the Supabase project** | no — has already won; the maintainer's GitHub and Cloudflare accounts use two-factor sign-in, which the GitHub organisation does not require *(maintainer, 2026-12)* | everything | — | — | *(documented, README "Hosting")* |
 | **Cloudflare, Supabase, the npm registry, the map style and tile hosts** | no — trusted platforms | — | — | — | *(documented, README "Hosting", "Configuration")* |
 
@@ -662,8 +666,8 @@ statement. A disclaimer on absence never closes a security-critical report.
 | `D-MAP-REQUESTS` | keeping the map hosts from learning where staff look: loading a map sends the viewer's IP address, the map area and the screen language and theme to the style host and the tile hosts it names | `spa`; the CSP limits the hosts to those the build found. Basis: a maintainer ruling: a stated limit | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-STYLE-INLINE` | a CSP without `'unsafe-inline'` for styles: Vuetify sets its theme with a `<style>` element and style attributes | `edge-assets`. Basis: stated | correctness-only | no | *(documented, `scripts/write-headers.mjs` header: "Inline styles stay allowed")* |
 | `D-CSP-FIXED-AT-BUILD` | a policy that follows the map style: a new tile host behind the style is blocked until Office is built again; an old chunk is answered with `index.html` after a newer deploy | `edge-assets`, `build-deploy`. Basis: stated | correctness-only | no | *(documented, README "Security headers": "When the style moves to another tile host, Office needs a new build")* |
-| `D-PREVIEWS-PUBLIC` | private previews, in a deployment that has them (the README's setup; this repository has none): every branch's version gets a public `workers.dev` URL built with the production variables, so it talks to the production Supabase project with whatever code the branch holds | `edge-assets`, `build-deploy`; a staff member must sign in on the preview's own origin, and whoever does hands that session to the branch's code (`R-PREVIEW-ACCESS`). Basis: stated | security-critical | no | *(documented, README "Build variables": "preview URLs are public; put them behind Cloudflare Access if that matters")* |
-| `D-PIN-IS-DEPLOY` | a gate between `main` and production other than the pin: whatever is on `main` reaches `office.buspilot.org` when the operator moves the hosting repository's pin to it, and dependencies' allowed build scripts (`esbuild`, `workerd`, per `pnpm-workspace.yaml` `allowBuilds`) run in the build; that `main` has no branch protection or ruleset, so this repository's check runs on pull requests but is not required, is read from GitHub's settings (2026-12-10), not stated | `build-deploy`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)*; the pin *(documented, README "Hosting")* |
+| `D-PREVIEWS-PUBLIC` | private previews, in a deployment that has them (the README's setup, which the hosted deployment uses; this repository has none): every branch's version gets a public `workers.dev` URL built with the production variables, so it talks to the production Supabase project with whatever code the branch holds | `edge-assets`, `build-deploy`; a staff member must sign in on the preview's own origin, and whoever does hands that session to the branch's code (`R-PREVIEW-ACCESS`). Basis: stated | security-critical | no | *(documented, README "Build variables": "preview URLs are public; put them behind Cloudflare Access if that matters")* |
+| `D-PIN-IS-DEPLOY` | a gate between `main` and production other than the pin: whatever is on `main` reaches `office.buspilot.org` when the operator moves the hosting repository's pin to it, and dependencies' allowed build scripts (`esbuild`, `workerd`, per `pnpm-workspace.yaml` `allowBuilds`) run in the build. `main` has no branch protection or ruleset, so this repository's check runs on pull requests but no merge waits for it; that is read from GitHub's settings (2026-12-10), not stated | `build-deploy`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)*; the pin *(documented, README "Hosting")* |
 | `D-EXPORTED-FILES` | protection of files and paper once made: shift-log and checklist CSVs (names, alcohol-check results), invite sheets and bus phone codes are as sensitive as their content after the browser saves or prints them | `spa`, `qr-and-print`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)* |
 
 Well-known attack classes the project leaves to others: denial of service
@@ -848,7 +852,8 @@ Not applicable — the repository had no `SECURITY.md` and no document titled th
 | Threat model | The written security contract between a project and the people who run or use it. Not a bug list; it describes the project as it is. |
 | Office | The operators' web console at `office.buspilot.org`. |
 | Operator | A customer of Buspilot: a school, a driving school, a hotel. Its data is one tenant in the shared database. |
-| Operator of the deployment | Whoever runs the Supabase project, the Cloudflare account and the repository (today the Buspilot team). |
+| Operator of the deployment | Whoever runs the Supabase project, the Cloudflare account, this repository, and the hosting repository and its pin (today the Buspilot team). |
+| Pin | The Office commit that the hosting repository builds `office.buspilot.org` from; moving it to a newer commit from `main` is what deploys Office changes. |
 | Triager | Whoever decides whether an incoming report is a real problem, citing the section that justifies the call. |
 | Disposition | The single bucket a report lands in after triage (§1.17). The set is closed. |
 | Provenance tag | Who said so: **documented** (a source in this repository or the server model), **maintainer** (confirmed in a question wave), **assumption** (a cautious default to be ratified), **inferred** (an open question; none in this revision). Only the first two can close a report. |

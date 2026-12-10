@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:b1a21cce4f0815bcb4533e3afb6ad260c4b85d2cbe7e68a9b77c06292fe34066
+prose_version: threat-model.md@sha256:8ece1ec552ad5dfbe01bf58f3b0d881687ef1a2dddba889a12e9eea658fb7346
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -58,7 +58,7 @@ components:
   reachability_precondition: whoever opens a pull request (the check, read-only token, no secrets), whoever can push to main, move the hosting repository's pin or change the Worker build settings
   provenance:
     kind: documented
-    source: README "Deploys"
+    source: README "Hosting"; .github/workflows/check.yml header
 - name: tests-and-tooling
   scope: out
   reason: not shipped, per §1.3
@@ -431,13 +431,13 @@ entry_points:
   component: build-deploy
   parameters:
   - name: the fork's code
-    attacker_controllable: false
+    attacker_controllable: true
     control_kinds:
     - data
     caller_must_enforce: none — the contributor without write access runs no code in a deployment's build
     provenance:
-      kind: maintainer
-      date: 2026-12
+      kind: documented
+      source: '.github/workflows/check.yml header: "No secrets; read-only token"; README "Hosting"'
     obligation_id: ob-none-the-contributor-without-write-access-runs-n
 contract_dimensions:
 - component: spa
@@ -1092,7 +1092,7 @@ adversaries:
   provenance:
     kind: documented
     source: '.github/workflows/check.yml header'
-- name: operator-of-the-deployment-merge-rights-on-main-the-cloudfla
+- name: operator-of-the-deployment-merge-rights-on-main-the-hosting-r
   scope: out
   capabilities:
   - everything
@@ -1637,7 +1637,7 @@ properties_disclaimed:
   components:
   - edge-assets
   - build-deploy
-  statement: 'private previews, in a deployment that has them (the README setup; this repository has none): every branch''s
+  statement: 'private previews, in a deployment that has them (the README setup, which the hosted deployment uses; this repository has none): every branch''s
     version gets a public workers.dev URL built with the production variables, so it talks
     to the production Supabase project with whatever code the branch holds'
   conditions: 'edge-assets, build-deploy; a staff member must sign in on the preview''s own origin, and whoever does hands
@@ -1652,8 +1652,8 @@ properties_disclaimed:
   - build-deploy
   statement: 'a gate between main and production other than the pin: whatever is on main reaches office.buspilot.org when
     the operator moves the hosting repository''s pin to it, and dependencies'' allowed build scripts (esbuild, workerd, per
-    pnpm-workspace.yaml allowBuilds) run in the build; that main has no branch protection or ruleset, so this repository''s
-    check runs on pull requests but is not required, is read from GitHub''s settings (2026-12-10), not stated'
+    pnpm-workspace.yaml allowBuilds) run in the build. main has no branch protection or ruleset, so this repository''s
+    check runs on pull requests but no merge waits for it; that is read from GitHub''s settings (2026-12-10), not stated'
   conditions: 'build-deploy. Basis: a maintainer ruling: a stated limit'
   tier: security-critical
   false_friend: false
