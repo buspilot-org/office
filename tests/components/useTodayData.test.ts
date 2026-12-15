@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { forgetReferences } from '../../app/utils/referenceCache'
 import { fakeSupabase } from './fakeSupabase'
 
 import type { Call } from './fakeSupabase'
@@ -73,6 +74,8 @@ async function after(ms: number) {
 
 describe('useTodayData', () => {
   beforeEach(() => {
+    // Each test reads for itself, not from the cache between pages (office#117).
+    forgetReferences()
     // Only the poll's interval and the clock: Nuxt's own timers stay real.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(new Date('2026-12-10T01:00:00Z'))
@@ -230,6 +233,23 @@ describe('useTodayData', () => {
     expect(reads()).toEqual({})
     await after(30_000)
     expect(reads()).toEqual(POLL)
+    expect(data.loading.value).toBe(false)
+  })
+  it('asks a hung cached read again instead of waiting for the cache (office#117)', async () => {
+    let hang = true
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      if (hang && table === 'vehicle') b.then = () => new Promise(() => {})
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    const data = await mountToday()
+    expect(data.loading.value).toBe(true)
+    reads()
+
+    hang = false
+    await after(30_000)
+    await after(30_000)
+    expect(reads().vehicle).toBe(1)
     expect(data.loading.value).toBe(false)
   })
   it('keeps what was read when another part fails', async () => {

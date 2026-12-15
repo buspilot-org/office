@@ -58,11 +58,12 @@ const monthUsageError = ref('')
 const usageMonth = ref('')
 const today = computed(() => dateInTimeZone(now.value, op.timezone.value))
 
+const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   now.value = new Date()
   const todayThere = dateInTimeZone(now.value, op.timezone.value)
   const [v, s, d, dv, bs, pa, bc, pu, mu] = await Promise.all([
-    supabase.from('vehicle').select('*').eq('operator_id', operatorId).order('name'),
+    reference.vehicles(operatorId),
     supabase.from('vehicle_state').select('*').eq('operator_id', operatorId),
     supabase.from('staff_role').select('user_id').eq('operator_id', operatorId).eq('role', 'driver').order('created_at'),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
@@ -79,8 +80,8 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     staffNames.load(operatorId, isStale, { pastStaff: false }),
   ])
   if (isStale()) return
-  for (const res of [v, s, d, dv, bs, pa, bc]) if (res.error) throw res.error
-  vehicles.value = v.data ?? []
+  for (const res of [s, d, dv, bs, pa, bc]) if (res.error) throw res.error
+  vehicles.value = [...v]
   states.value = s.data ?? []
   screens.value = bs.data ?? []
   const screenUsers = busScreenUsers(screens.value)

@@ -12,7 +12,15 @@ export type TripRow = T['trip']['Row']
 export function useScheduleData() {
   const supabase = useSupabaseClient<Database>()
 
-  async function loadSchedule(operatorId: string) {
+  /**
+   * Kept between pages (office#117, utils/referenceCache): Today and the
+   * schedule page share one read. Do not change what it returns.
+   */
+  function loadSchedule(operatorId: string) {
+    return cachedReference(operatorId, 'schedule', () => readSchedule(operatorId))
+  }
+
+  async function readSchedule(operatorId: string) {
     const [patterns, trips, calendars] = await Promise.all([
       supabase
         .from('trip_pattern')

@@ -29,11 +29,12 @@ const bookings = shallowRef<Booking[]>([])
 const days = computed(() => viewDays(view.value, anchor.value))
 const range = computed(() => daysRange(days.value, tz.value))
 
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+const reference = useReferenceData()
+const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   today.value = dateInTimeZone(new Date(), tz.value)
   const { from, to } = range.value
   const [v, b] = await Promise.all([
-    supabase.from('vehicle').select('id, name, active').eq('operator_id', operatorId).order('name'),
+    reference.vehicles(operatorId),
     supabase
       .from('vehicle_booking')
       .select(BOOKING_COLUMNS)
@@ -45,11 +46,12 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     staffNames.load(operatorId, isStale),
   ])
   if (isStale()) return
-  for (const res of [v, b]) if (res.error) throw res.error
-  vehicles.value = v.data ?? []
+  if (b.error) throw b.error
+  vehicles.value = [...v]
   bookings.value = (b.data ?? []) as Booking[]
 })
-watch(range, () => void reload())
+// Another period changes no reference data.
+watch(range, () => void refresh())
 
 // Vehicles: active ones, and inactive ones with something in this period.
 const shownVehicles = computed(() => vehicles.value.filter(v => v.active || bookings.value.some(b => b.vehicle_id === v.id)))

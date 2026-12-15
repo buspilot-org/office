@@ -32,6 +32,8 @@ const { loading, error } = useOperatorLoader(async (operatorId, isStale) => {
 const effective = (r: RouteRow) => r.visibility ?? op.operator.value?.default_visibility ?? 'invited_eta'
 
 async function created(id: string) {
+  // A new route: other pages read the routes again (office#117).
+  forgetReferences(op.currentId.value)
   await navigateTo(`/routes/${id}`)
 }
 </script>

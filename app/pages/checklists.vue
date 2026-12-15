@@ -23,6 +23,7 @@ const alcoholSetting = shallowRef<AlcoholSetting>({ kind: 'full', hours: ALCOHOL
 // reloads, so a choice not saved yet is not lost.
 const loaded = ref(false)
 
+const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   const [c, v, o] = await Promise.all([
     supabase
@@ -31,15 +32,15 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
       .eq('operator_id', operatorId)
       .order('sort_order')
       .order('created_at'),
-    supabase.from('vehicle').select('id, name').eq('operator_id', operatorId).order('name'),
+    reference.vehicles(operatorId),
     supabase.from('operator').select('alcohol_check_kind, alcohol_check_hours').eq('id', operatorId).single(),
   ])
   if (isStale()) return
-  for (const res of [c, v, o]) if (res.error) throw res.error
+  for (const res of [c, o]) if (res.error) throw res.error
   alcoholSetting.value = { kind: asAlcoholKind(o.data?.alcohol_check_kind), hours: o.data?.alcohol_check_hours ?? ALCOHOL_HOURS_DEFAULT }
   loaded.value = true
   checklists.value = (c.data ?? []) as unknown as ChecklistFull[]
-  vehicles.value = v.data ?? []
+  vehicles.value = [...v]
 })
 
 const byMoment = computed(() => CHECKLIST_MOMENTS

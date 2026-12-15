@@ -27,18 +27,19 @@ const assignments = shallowRef<{ user_id: string, vehicle_id: string }[]>([])
 const canBook = shallowRef<Map<string, boolean>>(new Map())
 const openCrew = shallowRef<{ user_id: string, role: string, shift: { vehicle_name: string, started_at: string } | null }[]>([])
 
+const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   const [, v, dv, crew, roles] = await Promise.all([
     staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),
-    supabase.from('vehicle').select('id, name, active').eq('operator_id', operatorId).order('name'),
+    reference.vehicles(operatorId),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
     supabase.from('shift_crew').select('user_id, role, shift!inner(vehicle_name, started_at, ended_at)').eq('operator_id', operatorId).is('left_at', null).is('shift.ended_at', null),
     supabase.from('staff_role').select('user_id, can_book').eq('operator_id', operatorId),
   ])
   if (isStale()) return
-  for (const res of [v, dv, crew, roles]) if (res.error) throw res.error
+  for (const res of [dv, crew, roles]) if (res.error) throw res.error
   canBook.value = new Map((roles.data ?? []).map(r => [r.user_id, r.can_book]))
-  vehicles.value = v.data ?? []
+  vehicles.value = [...v]
   assignments.value = dv.data ?? []
   openCrew.value = (crew.data ?? []) as unknown as typeof openCrew.value
 })

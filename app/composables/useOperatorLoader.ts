@@ -5,6 +5,12 @@
  * A newer run makes older ones stale: `load` must check `isStale()` after
  * each await and return without touching its refs, so a slow response for
  * the previous operator never overwrites the current one.
+ *
+ * Reference data read through utils/referenceCache (office#117) is kept
+ * between pages. `reload()` is for after a change: it forgets the
+ * operator's reference data first, so the page and the next ones read it
+ * again. `refresh()` is for timers and other reads without a change: it
+ * keeps what is cached.
  */
 export function useOperatorLoader(load: (operatorId: string, isStale: () => boolean) => Promise<void>) {
   const op = useOperator()
@@ -12,7 +18,7 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
   const error = ref<string | null>(null)
   let run = 0
 
-  async function reload() {
+  async function runLoad() {
     const id = op.currentId.value
     if (!id) return
     const mine = ++run
@@ -32,6 +38,11 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
     }
   }
 
-  watch(op.currentId, reload, { immediate: true })
-  return { loading, error, reload }
+  function reload() {
+    forgetReferences(op.currentId.value)
+    return runLoad()
+  }
+
+  watch(op.currentId, runLoad, { immediate: true })
+  return { loading, error, reload, refresh: runLoad }
 }

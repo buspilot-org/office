@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { forgetReferences } from '../../app/utils/referenceCache'
 
 const OP = 'd0000000-0000-4000-8000-000000000001'
 
@@ -43,6 +44,8 @@ afterEach(() => {
 })
 // A refresh applies only while this operator is still selected.
 beforeEach(() => {
+  // Each test reads for itself, not from the cache between pages (office#117).
+  forgetReferences()
   useState<string | null>('operator-current').value = OP
 })
 // The next list_staff call answers when the test says so.
@@ -118,6 +121,8 @@ describe('useStaffNames', () => {
       await n.load(OP)
       staffAnswer = { data: [member('New')], error: null }
       recordsAnswer = { data: null, error: { message: 'offline' } }
+      // The records are read again only once the cache has let them go.
+      forgetReferences(OP, ['staffRecords'])
       useOwnNameSaved().value++
       await flushPromises()
       expect(n.names.value.get('me')).toBe('Old')
@@ -142,7 +147,7 @@ describe('useStaffNames', () => {
       await n.load(OP, () => false, { pastStaff: false })
       rpc.mockClear()
       const answerLoad = holdNextStaffAnswer()
-      const loading = n.load(OP, () => false, { pastStaff: false })
+      const loading = n.load(OP, () => false, { pastStaff: false, fresh: true })
       staffAnswer = { data: [member('New')], error: null }
       useOwnNameSaved().value++
       await flushPromises()
@@ -162,7 +167,8 @@ describe('useStaffNames', () => {
       useOwnNameSaved().value++
       await flushPromises()
       staffAnswer = { data: [member('From the page'), driver], error: null }
-      await n.load(OP, () => false, { pastStaff: false })
+      // After a change the page's reload() reads again (office#117).
+      await n.load(OP, () => false, { pastStaff: false, fresh: true })
       answerRefresh({ data: [member('Late refresh')], error: null })
       await flushPromises()
       expect(n.names.value.get('me')).toBe('From the page')
@@ -205,5 +211,31 @@ describe('useStaffNames', () => {
       await flushPromises()
       expect(rpc).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('useStaffNames between pages (office#117)', () => {
+  it('reads the staff list and records once for two pages', async () => {
+    await names().load(OP)
+    await names().load(OP)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(from).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads again with fresh', async () => {
+    await names().load(OP)
+    await names().load(OP, () => false, { fresh: true })
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(from).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps no failed staff list', async () => {
+    staffAnswer = { data: null, error: { message: 'offline' } }
+    await names().load(OP)
+    staffAnswer = { data: [driver], error: null }
+    const n = names()
+    await n.load(OP)
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(n.names.value.get('u1')).toBe('Aoki')
   })
 })

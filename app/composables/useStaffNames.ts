@@ -6,6 +6,8 @@
 // Saving one's own name in the account menu bumps ownNameSaved (office#29):
 // a page that has loaded names loads them again, so the new name shows
 // without a reload.
+// The staff list and the names from records are kept between pages
+// (office#117, utils/referenceCache); `fresh` reads them again.
 import type { Database } from '~/types/database.types'
 import type { StaffMember } from '~/utils/drivers'
 
@@ -43,18 +45,23 @@ export function useStaffNames() {
    * id labels); with `strict`, a failing staff list throws (pages that list
    * staff). With `pastStaff: false`, it skips the checklist records that name
    * people who have left (office#29): for pages that only show current staff,
-   * such as drivers and vehicles.
+   * such as drivers and vehicles. With `fresh`, it reads them again instead
+   * of taking what another page read in the last minutes (someone new on a
+   * shift may have just joined). Resolves to whether the staff list was read
+   * and applied.
    */
-  async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean, pastStaff?: boolean } = {}) {
-    last = { operatorId, opts }
+  async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean, pastStaff?: boolean, fresh?: boolean } = {}): Promise<boolean> {
+    last = { operatorId, opts: { strict: opts.strict, pastStaff: opts.pastStaff } }
+    if (opts.fresh) forgetReferences(operatorId, ['staff', 'staffRecords'])
     const mine = ++loadSeq
     loadsOnTheWay++
     try {
       const [list, records] = await fetchNames(operatorId, opts)
-      if (isStale() || mine !== loadSeq) return
+      if (isStale() || mine !== loadSeq) return false
       if (list.error && opts.strict) throw list.error
       added = new Map()
       apply(list, records)
+      return !list.error
     }
     finally {
       loadsOnTheWay--
@@ -74,6 +81,9 @@ export function useStaffNames() {
     const { operatorId, opts } = last
     const atLoad = loadSeq
     const mine = ++refreshSeq
+    // The layout forgets the staff lists too; this keeps the composable right
+    // on its own (two pages mounted read twice, which is rare).
+    forgetReferences(operatorId, ['staff'])
     const [list, records] = await fetchNames(operatorId, opts)
     if (op.currentId.value !== operatorId || atLoad !== loadSeq || mine !== refreshSeq) return
     if (list.error || records?.error) return
@@ -82,15 +92,15 @@ export function useStaffNames() {
 
   function fetchNames(operatorId: string, opts: { pastStaff?: boolean }) {
     return Promise.all([
-      supabase.rpc('list_staff', { p_operator_id: operatorId }),
+      cachedAnswer(operatorId, 'staff', () => supabase.rpc('list_staff', { p_operator_id: operatorId })),
       (opts.pastStaff ?? true)
-        ? supabase
+        ? cachedAnswer(operatorId, 'staffRecords', () => supabase
             .from('checklist_record')
             .select('user_id, user_name, checked_at')
             .eq('operator_id', operatorId)
             .not('user_name', 'is', null)
             .order('checked_at', { ascending: false })
-            .limit(1000)
+            .limit(1000))
         : null,
     ])
   }
@@ -124,4 +134,29 @@ export function useStaffNames() {
   })
 
   return { names, staff, load, addFrom, label }
+}
+
+/**
+ * A Supabase answer kept in the reference cache while it has no error. An
+ * answer with an error comes back as it is (callers decide what it means)
+ * and is not kept.
+ */
+async function cachedAnswer<R extends { error: unknown }>(operatorId: string, kind: ReferenceKind, read: () => PromiseLike<R>): Promise<R> {
+  try {
+    return await cachedReference(operatorId, kind, async () => {
+      const answer = await read()
+      if (answer.error) throw new FailedAnswer(answer)
+      return answer
+    })
+  }
+  catch (err) {
+    if (err instanceof FailedAnswer) return err.answer as R
+    throw err
+  }
+}
+
+class FailedAnswer extends Error {
+  constructor(readonly answer: unknown) {
+    super('failed answer')
+  }
 }
