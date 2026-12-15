@@ -255,9 +255,12 @@ export function useTodayData(options: { paused: () => boolean }) {
   let timer: ReturnType<typeof setInterval> | undefined
   function poll() {
     if (!shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })) return
+    // A poll keeps the cached reference data (office#117). A load still
+    // running here is stuck: forget the cache too, so a hung cached read
+    // is asked again instead of awaited for up to 5 minutes.
+    const stuck = loading.value
     loadingSince = Date.now()
-    // A poll keeps the cached reference data (office#117).
-    void refresh()
+    void (stuck ? reload() : refresh())
   }
   function startTimer() {
     clearInterval(timer)

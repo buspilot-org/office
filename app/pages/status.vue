@@ -32,6 +32,9 @@ let namesLoadedFor: string | null = null
 // People on a shift the names were read fresh for (office#117): someone who
 // has left stays unknown, and is not a reason to read the names again.
 const namesTried = new Set<string>()
+// Buses on a shift the vehicles were read fresh for: a bus added or turned
+// back on in another tab shows at once, without reading on every poll.
+const vehiclesTried = new Set<string>()
 const checkedAt = ref<Date | null>(null)
 
 class SignedOutError extends Error {}
@@ -68,7 +71,17 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   ])
   if (isStale()) return
   if (sh.error) throw sh.error
-  vehicles.value = veh.filter(v => v.active)
+  if (namesLoadedFor !== operatorId) vehiclesTried.clear()
+  let list = veh
+  const shiftBuses = (sh.data ?? []).map(x => x.vehicle_id).filter((id): id is string => !!id)
+  const missing = shiftBuses.filter(id => !list.some(v => v.id === id && v.active) && !vehiclesTried.has(id))
+  if (missing.length > 0) {
+    forgetReferences(operatorId, ['vehicles'])
+    list = await reference.vehicles(operatorId)
+    if (isStale()) return
+    for (const id of missing) vehiclesTried.add(id)
+  }
+  vehicles.value = list.filter(v => v.active)
   shifts.value = sh.data as unknown as OpenShiftRow[]
   engine.value = eng.e
   engineUnreachable.value = eng.failed
