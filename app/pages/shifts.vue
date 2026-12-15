@@ -42,7 +42,7 @@ const rangeValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(from.value) && /^\d
 const applied = ref<{ from: string, to: string } | null>(null)
 const truncated = ref(false)
 
-const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, ended_at, ended_how, ended_by, takeover_of, tracking_device_id, shift_crew(user_id, role, tracking, joined_at, left_at)'
+const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, bus_screen, ended_at, ended_how, ended_by, takeover_of, tracking_device_id, shift_crew(user_id, role, tracking, joined_at, left_at)'
 const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind'
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
@@ -255,6 +255,10 @@ function exportChecks(onlyAlcohol: boolean) {
             </div>
           </v-card-item>
           <v-card-text>
+            <div v-if="s.bus_screen" class="text-body-2 mb-2 text-medium-emphasis" data-testid="shift-bus-screen">
+              <v-icon icon="mdi-tablet" size="small" />
+              {{ t('shifts.busScreenStarted') }}
+            </div>
             <div v-if="s.takeover_of" class="text-body-2 mb-2" data-testid="shift-handover-from">
               <v-icon icon="mdi-swap-horizontal" size="small" />
               {{ shiftById(s.takeover_of)
