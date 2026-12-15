@@ -4,7 +4,8 @@
 // stops of a pattern are picked from the operator's stops (office#50,
 // PatternStopsDialog); the stops themselves are changed on the Stops page.
 // Patterns no longer used (archived, office#55) are hidden until staff ask
-// to see them, and can be used again from there.
+// to see them, and can be used again from there. Their shapes and stops are
+// read only then (office#118).
 import type { Database } from '~/types/database.types'
 import type { MapStop } from '~/components/RouteMap.vue'
 
@@ -35,39 +36,89 @@ const restoring = ref(false)
 const notify = useNotify()
 const id = computed(() => String(routeParam.params.id))
 
+// Patterns in use come with their shape and stops; archived ones with
+// their own columns only, until "show archived" is on.
+const PATTERN_DETAILS = '*, shape(geom), pattern_stop(*, stop(id, name))'
+function patternsQuery(operatorId: string, archived: boolean, details: boolean) {
+  const q = supabase.from('trip_pattern').select(details ? PATTERN_DETAILS : '*').eq('route_id', id.value).eq('operator_id', operatorId)
+  return (archived ? q.not('archived_at', 'is', null) : q.is('archived_at', null)).order('name')
+}
+function patternRows(data: unknown): PatternRow[] {
+  return ((data ?? []) as Partial<PatternRow>[]).map(pt => ({
+    ...pt as T['trip_pattern']['Row'],
+    shape: pt.shape ?? null,
+    pattern_stop: [...pt.pattern_stop ?? []].sort((a, b) => a.stop_sequence - b.stop_sequence),
+  }))
+}
+async function stopLocations(stopIds: string[]): Promise<Map<string, LngLat>> {
+  const map = new Map<string, LngLat>()
+  if (stopIds.length === 0) return map
+  const loc = await supabase.from('stop_location').select('id, location').in('id', stopIds)
+  if (loc.error) throw loc.error
+  for (const row of loc.data) {
+    const g = tryParseWkb(row.location)
+    if (row.id && g?.type === 'Point') map.set(row.id, g.coordinates)
+  }
+  return map
+}
+const stopIdsOf = (list: PatternRow[]) => [...new Set(list.flatMap(pt => pt.pattern_stop.map(ps => ps.stop_id)))]
+/** True once the archived patterns' shapes and stops are read. */
+const archivedDetails = ref(false)
+const loadingArchived = ref(false)
+// A newer page load makes a running read of the archived patterns stale.
+let archivedRun = 0
+
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
-  const [r, p] = await Promise.all([
+  const withArchived = showArchived.value
+  const [r, p, a] = await Promise.all([
     supabase.from('route').select('*').eq('id', id.value).eq('operator_id', operatorId).maybeSingle(),
-    supabase
-      .from('trip_pattern')
-      .select('*, shape(geom), pattern_stop(*, stop(id, name))')
-      .eq('route_id', id.value)
-      .eq('operator_id', operatorId)
-      .order('name'),
+    patternsQuery(operatorId, false, true),
+    patternsQuery(operatorId, true, withArchived),
   ])
   if (isStale()) return
   if (r.error) throw r.error
   if (p.error) throw p.error
+  if (a.error) throw a.error
   route.value = r.data
-  patterns.value = (p.data as unknown as PatternRow[]).map(pt => ({
-    ...pt,
-    pattern_stop: [...pt.pattern_stop].sort((a, b) => a.stop_sequence - b.stop_sequence),
-  }))
+  // In use first, each part in the database's name order.
+  patterns.value = [...patternRows(p.data), ...patternRows(a.data)]
+  archivedDetails.value = withArchived
+  archivedRun++
+  loadingArchived.value = false
   pickVisible()
 
-  const stopIds = [...new Set(patterns.value.flatMap(pt => pt.pattern_stop.map(ps => ps.stop_id)))]
-  const map = new Map<string, LngLat>()
-  if (stopIds.length > 0) {
-    const loc = await supabase.from('stop_location').select('id, location').in('id', stopIds)
-    if (isStale()) return
-    if (loc.error) throw loc.error
-    for (const row of loc.data) {
-      const g = tryParseWkb(row.location)
-      if (row.id && g?.type === 'Point') map.set(row.id, g.coordinates)
-    }
-  }
+  const map = await stopLocations(stopIdsOf(patterns.value))
+  if (isStale()) return
   locations.value = map
+  // Switched on while this load was running without them.
+  if (showArchived.value && !archivedDetails.value) void loadArchived(true)
 })
+
+/** The archived patterns' shapes and stops, read when staff ask to see them. */
+async function loadArchived(fromLoad = false) {
+  const operatorId = op.currentId.value
+  // During a page load the loader reads them itself once it is done.
+  if (!operatorId || (loading.value && !fromLoad) || archivedDetails.value || loadingArchived.value || archivedCount.value === 0) return
+  const mine = ++archivedRun
+  loadingArchived.value = true
+  try {
+    const { data, error: err } = await patternsQuery(operatorId, true, true)
+    if (err) throw err
+    const archived = patternRows(data)
+    const more = await stopLocations(stopIdsOf(archived).filter(s => !locations.value.has(s)))
+    if (mine !== archivedRun || op.currentId.value !== operatorId) return
+    patterns.value = [...patterns.value.filter(pt => !pt.archived_at), ...archived]
+    locations.value = new Map([...locations.value, ...more])
+    archivedDetails.value = true
+    pickVisible()
+  }
+  catch (err) {
+    if (mine === archivedRun) notify.error(err)
+  }
+  finally {
+    if (mine === archivedRun) loadingArchived.value = false
+  }
+}
 
 const archivedCount = computed(() => patterns.value.filter(p => p.archived_at).length)
 // In use first; archived ones (when shown) after them.
@@ -78,7 +129,12 @@ const shown = computed(() => [
 function pickVisible() {
   if (!shown.value.some(pt => pt.id === selected.value)) selected.value = shown.value[0]?.id ?? null
 }
-watch(showArchived, pickVisible)
+watch(showArchived, (on) => {
+  pickVisible()
+  if (on) void loadArchived()
+})
+/** An archived pattern on screen whose stops are still being read. */
+const waitingArchived = computed(() => !!pattern.value?.archived_at && !archivedDetails.value)
 const pattern = computed(() => shown.value.find(p => p.id === selected.value) ?? null)
 const line = computed<LngLat[] | null>(() => {
   const g = tryParseWkb(pattern.value?.shape?.geom)
@@ -183,7 +239,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
             <v-tab v-for="p in shown" :key="p.id" :value="p.id" :prepend-icon="p.archived_at ? 'mdi-archive-outline' : undefined">{{ p.name }}</v-tab>
           </v-tabs>
           <h2 v-else class="text-subtitle-1 flex-grow-1">{{ pattern?.name }}</h2>
-          <v-btn variant="tonal" prepend-icon="mdi-map-marker-multiple" data-testid="edit-stops" @click="editStops(pattern)">{{ t('patterns.editStops') }}</v-btn>
+          <v-btn variant="tonal" prepend-icon="mdi-map-marker-multiple" data-testid="edit-stops" :disabled="waitingArchived" @click="editStops(pattern)">{{ t('patterns.editStops') }}</v-btn>
           <v-btn variant="text" prepend-icon="mdi-plus" data-testid="new-pattern" @click="editStops(null)">{{ t('patterns.new') }}</v-btn>
         </div>
 
@@ -197,6 +253,8 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
         <v-row>
           <v-col cols="12" lg="5">
             <v-card border flat>
+              <v-progress-linear v-if="waitingArchived && loadingArchived" indeterminate color="primary" />
+              <div v-else-if="waitingArchived" class="text-body-2 text-medium-emphasis pa-3" data-testid="archived-not-loaded">{{ t('patterns.archivedNotLoaded') }}</div>
               <v-table density="compact" data-testid="pattern-stops">
                 <thead>
                   <tr>
@@ -231,7 +289,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
             <ClientOnly>
               <RouteMap :line="line" :stops="mapStops" :color="route.color" />
             </ClientOnly>
-            <div v-if="!line" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
+            <div v-if="!line && !waitingArchived" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
           </v-col>
         </v-row>
       </template>
