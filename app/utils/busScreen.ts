@@ -28,10 +28,17 @@ export function parseBusScreenCode(data: unknown): BusScreenCode | null {
   return { code, expiresAt }
 }
 
-/** Whole minutes until the code stops working, rounded up; 0 once it has. */
+/** How long a code works (issue_bus_screen_code). */
+export const CODE_MINUTES = 30
+
+/**
+ * Whole minutes until the code stops working, rounded up; 0 once it has.
+ * At most CODE_MINUTES: the browser's clock may be a little behind the
+ * database's.
+ */
 export function minutesLeft(expiresAt: string, now: Date): number {
   const ms = Date.parse(expiresAt) - now.getTime()
-  return ms > 0 ? Math.ceil(ms / 60_000) : 0
+  return ms > 0 ? Math.min(CODE_MINUTES, Math.ceil(ms / 60_000)) : 0
 }
 
 /** The users that are bus screens, to leave out of driver lists. */

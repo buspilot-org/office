@@ -13,6 +13,7 @@ test.use({ storageState: OWNER_STATE })
 
 const stamp = Date.now()
 const busName = `${E2E_LABEL_PREFIX}5号車 ${stamp}`
+const stoppedName = `${E2E_LABEL_PREFIX}5号車 stopped ${stamp}`
 const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/
 
 async function cleanUp() {
@@ -37,13 +38,16 @@ test.beforeAll(async () => {
   await cleanUp()
   await api('/rest/v1/vehicle', {
     method: 'POST',
-    body: JSON.stringify([{ operator_id: OPERATOR_ID, name: busName }]),
+    body: JSON.stringify([
+      { operator_id: OPERATOR_ID, name: busName, active: true },
+      { operator_id: OPERATOR_ID, name: stoppedName, active: false },
+    ]),
   })
 })
 
 test.afterAll(cleanUp)
 
-const row = (page: Page) => page.getByTestId('vehicles-table').locator('tr', { hasText: busName })
+const row = (page: Page, name = busName) => page.getByTestId('vehicles-table').locator('tr', { hasText: name })
 
 async function openScreen(page: Page) {
   await page.goto('/vehicles')
@@ -59,7 +63,7 @@ test('a code connects a screen; the screen is listed, not as a driver, and can b
   let dialog = await openScreen(page)
   const code = (await dialog.getByTestId('bus-screen-code').textContent())!.trim()
   expect(code).toMatch(CODE)
-  await expect(dialog.getByTestId('bus-screen-expires')).toContainText('30 分')
+  await expect(dialog.getByTestId('bus-screen-expires')).toContainText(/(29|30) 分/)
   await expect(row(page).getByTestId('vehicle-bus-screen')).toHaveCount(0)
 
   const res = await redeem(code)
@@ -82,8 +86,14 @@ test('a code connects a screen; the screen is listed, not as a driver, and can b
   await expect(dialog.getByTestId('bus-screen-connected')).toBeVisible()
   await expect(dialog.getByTestId('bus-screen-code')).toHaveCount(0)
   await dialog.getByTestId('bus-screen-disconnect').click()
-  await page.getByRole('button', { name: '解除する' }).click()
+  await page.getByRole('button', { name: '使えなくする', exact: true }).click()
   await expect(page.getByTestId('bus-screen')).toBeHidden()
   await expect(row(page).getByTestId('vehicle-bus-screen')).toHaveCount(0)
   expect(await select('bus_screen', `vehicle_id=eq.${await vehicleId()}&select=user_id`)).toEqual([])
+})
+
+test('a stopped vehicle without a screen offers no bus screen', async ({ page }) => {
+  await page.goto('/vehicles')
+  await expect(row(page, stoppedName)).toBeVisible()
+  await expect(row(page, stoppedName).getByTestId('bus-screen-action')).toHaveCount(0)
 })

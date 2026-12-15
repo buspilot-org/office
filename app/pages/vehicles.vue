@@ -325,8 +325,8 @@ async function save() {
                 size="small"
                 variant="text"
                 icon="mdi-tablet"
-                :aria-label="t('vehicles.busScreenAction')"
-                :title="t('vehicles.busScreenAction')"
+                :aria-label="t('vehicles.busScreen')"
+                :title="t('vehicles.busScreen')"
                 data-testid="bus-screen-action"
                 @click="openScreen(v)"
               />

@@ -32,12 +32,15 @@ let timer: ReturnType<typeof setInterval> | null = null
 let request = 0
 
 const supportOnly = computed(() => !!op.supportUntil.value)
+// The server makes codes only for active vehicles; a stopped bus can still
+// have a screen to disconnect.
+const mayMakeCode = computed(() => !supportOnly.value && !!props.vehicle?.active)
 const left = computed(() => (code.value ? minutesLeft(code.value.expiresAt, now.value) : 0))
 const vehicleName = computed(() => props.vehicle?.name ?? '')
 
 async function makeCode() {
   const v = props.vehicle
-  if (!v || supportOnly.value) return
+  if (!v || !mayMakeCode.value) return
   const mine = ++request
   state.value = 'loading'
   const { data, error } = await supabase.rpc('issue_bus_screen_code', { p_vehicle_id: v.id })
@@ -60,7 +63,9 @@ async function revoke() {
   const { error } = await supabase.rpc('revoke_bus_screen', { p_vehicle_id: v.id })
   busy.value = false
   confirmRevoke.value = false
-  if (error) return notify.info(t('busScreen.revokeFailed'))
+  if (error) return notify.problem(t('busScreen.revokeFailed'))
+  // One reload, not a second one when the dialog closes.
+  madeCode.value = false
   notify.success(t('busScreen.revoked', { vehicle: v.name }))
   emit('changed')
   open.value = false
@@ -74,7 +79,7 @@ watch(open, (isOpen) => {
     now.value = new Date()
     // The countdown only while the dialog is open; no requests.
     timer = setInterval(() => { now.value = new Date() }, 15_000)
-    if (!props.screen && !supportOnly.value) void makeCode()
+    if (!props.screen && mayMakeCode.value) void makeCode()
   }
   else {
     request++
@@ -108,7 +113,7 @@ onBeforeUnmount(() => {
 
         <template v-else-if="state === 'failed'">
           <v-alert type="error" variant="tonal" density="compact" class="mb-3" data-testid="bus-screen-failed">{{ t('busScreen.failed') }}</v-alert>
-          <v-btn variant="tonal" prepend-icon="mdi-refresh" data-testid="bus-screen-retry" @click="makeCode">{{ t('busScreen.retry') }}</v-btn>
+          <v-btn v-if="mayMakeCode" variant="tonal" prepend-icon="mdi-refresh" data-testid="bus-screen-retry" @click="makeCode">{{ t('busScreen.retry') }}</v-btn>
         </template>
 
         <template v-else-if="state === 'code' && code">
@@ -131,7 +136,7 @@ onBeforeUnmount(() => {
       <v-card-actions class="flex-wrap">
         <v-btn v-if="screen" variant="text" color="error" prepend-icon="mdi-link-off" data-testid="bus-screen-disconnect" @click="confirmRevoke = true">{{ t('busScreen.disconnect') }}</v-btn>
         <v-btn
-          v-if="!supportOnly && (state === 'code' || (screen && state === 'idle'))"
+          v-if="mayMakeCode && (state === 'code' || (screen && state === 'idle'))"
           variant="text"
           prepend-icon="mdi-refresh"
           data-testid="bus-screen-new-code"

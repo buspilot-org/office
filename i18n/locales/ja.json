@@ -276,7 +276,6 @@
     "connectPhone": "スマートフォンを接続",
     "connectBusPhone": "このバスに置くスマートフォンをつなぐ",
     "busScreen": "バス用画面",
-    "busScreenAction": "バス用画面",
     "busPhone": "スマートフォン用のコードあり",
     "pause": {
       "column": "休止",
@@ -900,12 +899,12 @@
     "failed": "今はコードを作れません。ページを読み込み直してから、もう一度お試しください。",
     "retry": "もう一度試す",
     "supportNoCode": "サポートとして作業している間は、コードを作れません。事業者の方に作ってもらってください。",
-    "disconnect": "画面の接続を解除",
-    "disconnectTitle": "{vehicle} の画面の接続を解除しますか？",
+    "disconnect": "この画面を使えなくする",
+    "disconnectTitle": "{vehicle} の画面を使えなくしますか？",
     "disconnectText": "その画面はすぐに使えなくなります。もう一度使うときは、新しいコードでつなぎ直してください。乗務の記録は消えません。",
-    "disconnectConfirm": "解除する",
-    "revoked": "{vehicle} の画面の接続を解除しました。",
-    "revokeFailed": "今は解除できません。ページを読み込み直してから、もう一度お試しください。"
+    "disconnectConfirm": "使えなくする",
+    "revoked": "{vehicle} の画面を使えなくしました。",
+    "revokeFailed": "今は画面を使えなくすることができません。ページを読み込み直してから、もう一度お試しください。"
   },
   "alcoholMethod": {
     "face_to_face": "対面",

@@ -18,6 +18,8 @@ describe('bus screens (office#131)', () => {
     expect(minutesLeft('2026-12-15T10:00:01Z', now)).toBe(1)
     expect(minutesLeft('2026-12-15T10:00:00Z', now)).toBe(0)
     expect(minutesLeft('2026-12-15T09:59:00Z', now)).toBe(0)
+    // A browser clock behind the database's never shows more than 30.
+    expect(minutesLeft('2026-12-15T10:30:20Z', now)).toBe(30)
   })
 
   it('finds screen users and the screen of a vehicle', () => {
