@@ -74,17 +74,30 @@ const appConfig = useAppConfig()
 const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value, appConfig.office.extraNav))
 
 // Support accounts: an owner may end or renew the grant while Office is open
-// (office#96). Re-read on focus and every few minutes.
+// (office#96). Re-read on focus and every few minutes; focus re-reads at
+// most once a minute (office#119), since switching windows fires it often.
+const SUPPORT_FOCUS_GAP_MS = 60_000
+let supportReadAt = 0
 function refreshSupport() {
+  supportReadAt = Date.now()
   void op.refreshSupport().catch(() => {})
+}
+function refreshSupportOnFocus() {
+  if (Date.now() - supportReadAt < SUPPORT_FOCUS_GAP_MS) return
+  refreshSupport()
 }
 let supportTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  window.addEventListener('focus', refreshSupport)
-  supportTimer = setInterval(refreshSupport, 5 * 60_000)
+  // The grants were read with the memberships when Office opened.
+  supportReadAt = Date.now()
+  window.addEventListener('focus', refreshSupportOnFocus)
+  // A hidden tab skips the timer; the next focus reads again.
+  supportTimer = setInterval(() => {
+    if (!document.hidden) refreshSupport()
+  }, 5 * 60_000)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('focus', refreshSupport)
+  window.removeEventListener('focus', refreshSupportOnFocus)
   clearInterval(supportTimer)
 })
 

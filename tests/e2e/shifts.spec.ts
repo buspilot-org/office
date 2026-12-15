@@ -409,7 +409,7 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     const csv = await readFile((await download.path())!, 'utf8')
     expect(csv.startsWith('﻿')).toBe(true)
     const lines = csv.slice(1).trim().split('\r\n')
-    expect(lines[0]).toContain('日時 (Asia/Tokyo),チェックリスト,実施するとき,車両,運転者・スタッフ,運転者・スタッフのID,結果')
+    expect(lines[0]).toContain('日時 (Asia/Tokyo),チェックリスト,実施するとき,車両,運転者・スタッフ,運転者・スタッフのID,バス用画面で回答,結果')
     expect(lines[0]).toContain('確認者')
     expect(lines[0]).toContain('使用したアルコール検知器')
     const ours = lines.filter(l => l.includes(shiftVehicleName))
@@ -424,6 +424,9 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     const shiftLines = shiftsCsv.split('\r\n').filter(l => l.includes(shiftVehicleName))
     expect(shiftLines).toHaveLength(2)
     expect(shiftLines.some(l => l.includes('e2e 田中') && l.includes('e2e 佐藤') && l.includes('引き継ぎ'))).toBe(true)
+    // Started in the vehicle app, not on a bus screen (office#134).
+    expect(shiftsCsv.split('\r\n')[0]).toContain('運転手のID,バス用画面で開始,添乗員')
+    expect(shiftLines.some(l => l.includes(`e2e 田中,${driverId},いいえ,`))).toBe(true)
 
     // Confirm the failed check (the owner did not make it); the driver may start again.
     await failedRow.getByTestId('confirm-record').click()

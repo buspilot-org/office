@@ -175,6 +175,9 @@ onMounted(() => {
       center: point.value ?? [135.19, 34.7],
       zoom: 12,
       attributionControl: { compact: true },
+      // A page left open should not fetch its tiles again as they expire
+      // (office#119); new tiles still load when the map moves.
+      refreshExpiredTiles: false,
     })
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.on('style.load', async () => {

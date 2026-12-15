@@ -473,7 +473,9 @@
       "event": "Event"
     },
     "filterByCategory": "Filter by category",
+    "olderPosts": "Show older posts",
     "noMatch": "No posts in these categories",
+    "noMatchOlder": "None among the posts shown. Older posts may have some.",
     "templates": {
       "title": "Templates (fill in the text in the riders' languages)",
       "noBusToday": "No bus today",
@@ -766,6 +768,7 @@
     "notAllowed": "You cannot confirm this check. Please ask another owner or editor.",
     "answeredAgain": "The person answered again and passed ({time}). Both records are kept.",
     "answeredAgainCsv": "Answered again by the person",
+    "busScreen": "Answered on the bus screen (a name is picked there without a PIN, so it may not have been this person)",
     "awaitingAnswerAgain": "This person can start a shift after answering again, or when another owner or editor confirms this check.",
     "confirmOwnAnswerAgain": "If this was a mistake, answer again in the vehicle app."
   },
@@ -832,6 +835,8 @@
     "trips": "Trips",
     "handover": "Handed over from",
     "handoverId": "Handover driver ID",
+    "busScreen": "Started on the bus screen",
+    "busScreenAnswered": "Answered on the bus screen",
     "yes": "Yes",
     "no": "No",
     "checkedAt": "Date and time",
@@ -1152,6 +1157,7 @@
     "archiveUsedByTimetable": "Timetable trips use this pattern. First delete those trips on the Schedule page (and make them again on another pattern if needed).",
     "archiveRunsPlanned": "A trip on this pattern is running or planned (such as an extra trip). Please try again once it has finished or been cancelled. Planned trips that did not run stop counting after two days.",
     "showArchived": "Show patterns no longer used ({n})",
+    "archivedNotLoaded": "The stops and line of this pattern could not be loaded. Turn \"Show patterns no longer used\" off and on again.",
     "archivedNote": "This pattern is not in use. It does not show in the schedule or in the rider app.",
     "useAgain": "Use it again",
     "inUseAgain": "This pattern can be used again. You can add trips on the Schedule page. Riders' follows come back when riders follow again.",

@@ -10,6 +10,7 @@ import {
   formatDateTime,
   namesFromRecords,
   readAnswers,
+  recordOnBusScreen,
   reusedAlcoholCheck,
   recordsCsv,
   shiftsCsv,
@@ -58,6 +59,7 @@ function record(over: Partial<RecordRow> = {}): RecordRow {
     checked_at: '2026-11-28T22:35:00Z',
     confirmed_by: null,
     confirmed_at: null,
+    device_id: null,
     ...over,
   }
 }
@@ -171,8 +173,8 @@ describe('CSV', () => {
   it('exports one row per shift', () => {
     const csv = shiftsCsv([shift], [{ id: 't1', vehicle_id: 'v1', started_at: '2026-11-28T23:00:00Z', ended_at: null, label: '08:00 A' }], ctx)
     const [header, row] = csv.trim().split('\r\n')
-    expect(header).toBe('csv.vehicle,csv.busChanges,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
-    expect(row).toBe('Bus 1,,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,N:u2,u2,csv.yes,08:00 A,,')
+    expect(header).toBe('csv.vehicle,csv.busChanges,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.busScreen,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
+    expect(row).toBe('Bus 1,,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,csv.no,N:u2,u2,csv.yes,08:00 A,,')
     // A handover names the person who handed over, with their ID (office#109).
     const next: ShiftRow = { ...shift, id: 's2', takeover_of: 's1', shift_crew: [{ user_id: 'u3', role: 'driver', tracking: false, joined_at: shift.ended_at!, left_at: null }] }
     const rows = shiftsCsv([next, shift], [], ctx).trim().split('\r\n')
@@ -212,9 +214,9 @@ describe('CSV', () => {
       ],
     })
     const lines = recordsCsv([record(), failed], ctx).trim().split('\r\n')
-    expect(lines[0]).toBe('csv.checkedAt (Asia/Tokyo),csv.checklist,csv.moment,csv.vehicle,csv.person,csv.personId,csv.result,csv.failedItems,csv.confirmedBy,csv.confirmedById,csv.confirmedAt (Asia/Tokyo),Checked by,Method,Reading (mg/L),Alcohol detected,Note')
-    expect(lines[1]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.passed,,,,,Sato,Video call,-0.5,No,')
-    expect(lines[2]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.failed,Alcohol detected,N:u9,u9,2026-11-29 09:00,,,,Yes,"checked, ok"')
+    expect(lines[0]).toBe('csv.checkedAt (Asia/Tokyo),csv.checklist,csv.moment,csv.vehicle,csv.person,csv.personId,csv.busScreenAnswered,csv.result,csv.failedItems,csv.confirmedBy,csv.confirmedById,csv.confirmedAt (Asia/Tokyo),Checked by,Method,Reading (mg/L),Alcohol detected,Note')
+    expect(lines[1]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,csv.no,checks.passed,,,,,Sato,Video call,-0.5,No,')
+    expect(lines[2]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,csv.no,checks.failed,Alcohol detected,N:u9,u9,2026-11-29 09:00,,,,Yes,"checked, ok"')
   })
 
   it('tells a short "no" the person can still clear from other failed checks', async () => {
@@ -231,6 +233,26 @@ describe('CSV', () => {
     expect(answeredAgain({ ...short, cleared_by_record_id: 'r2', confirmed_by: 'u1' })).toBe(true)
     expect(answeredAgain({ ...short, user_id: 'u1', confirmed_by: 'u1' })).toBe(true)
     expect(answeredAgain({ ...short, user_id: 'u1', confirmed_by: 'u9' })).toBe(false)
+  })
+
+  it('marks shifts started on a bus screen (office#134)', () => {
+    const [, row] = shiftsCsv([{ ...shift, bus_screen: true }], [], ctx).trim().split('\r\n')
+    expect(row).toContain(',N:u1,u1,csv.yes,N:u2,u2,')
+  })
+
+  it('marks records answered on a bus screen, also a failed one with no shift (office#134)', () => {
+    const screen = 'bps-0123456789abcdef0123456789abcdef'
+    const lines = recordsCsv([
+      record({ device_id: screen }),
+      record({ device_id: 'phone-123' }),
+      record({ shift_id: null, passed: false, blocking_failed: true, device_id: screen }),
+    ], ctx).trim().split('\r\n')
+    expect(lines[1]).toContain(',Tanaka,u1,csv.yes,checks.passed,')
+    expect(lines[2]).toContain(',Tanaka,u1,csv.no,checks.passed,')
+    expect(lines[3]).toContain(',Tanaka,u1,csv.yes,checks.failed,')
+    expect(recordOnBusScreen({ device_id: screen })).toBe(true)
+    expect(recordOnBusScreen({ device_id: 'phone-123' })).toBe(false)
+    expect(recordOnBusScreen({ device_id: null })).toBe(false)
   })
 
   it('says a short check was answered again, not confirmed by someone', () => {

@@ -47,7 +47,7 @@ const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, bus_
 const CHANGE_SELECT = 'id, shift_id, from_vehicle_id, from_vehicle_name, to_vehicle_id, to_vehicle_name, changed_at, changed_by, takeover_of'
 // Shift IDs per request for the bus changes, so the URL stays short.
 const CHANGE_ID_CHUNK = 150
-const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind'
+const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind, device_id'
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   if (!rangeValid.value) return
