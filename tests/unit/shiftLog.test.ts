@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   awaitingConfirmation,
+  changesOf,
+  chunked,
   csvField,
   dateRange,
   daysBefore,
@@ -8,13 +10,16 @@ import {
   formatDateTime,
   namesFromRecords,
   readAnswers,
+  recordOnBusScreen,
+  reusedAlcoholCheck,
   recordsCsv,
   shiftsCsv,
   sortedCrew,
   toCsv,
   tripsInShift,
+  vehicleSegments,
 } from '../../app/utils/shiftLog'
-import type { CsvContext, RecordRow, ShiftRow } from '../../app/utils/shiftLog'
+import type { CsvContext, RecordRow, ShiftRow, VehicleChangeRow } from '../../app/utils/shiftLog'
 import { personLabel } from '../../app/utils/drivers'
 
 const TZ = 'Asia/Tokyo'
@@ -54,6 +59,7 @@ function record(over: Partial<RecordRow> = {}): RecordRow {
     checked_at: '2026-11-28T22:35:00Z',
     confirmed_by: null,
     confirmed_at: null,
+    device_id: null,
     ...over,
   }
 }
@@ -167,8 +173,8 @@ describe('CSV', () => {
   it('exports one row per shift', () => {
     const csv = shiftsCsv([shift], [{ id: 't1', vehicle_id: 'v1', started_at: '2026-11-28T23:00:00Z', ended_at: null, label: '08:00 A' }], ctx)
     const [header, row] = csv.trim().split('\r\n')
-    expect(header).toBe('csv.vehicle,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
-    expect(row).toBe('Bus 1,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,N:u2,u2,csv.yes,08:00 A,,')
+    expect(header).toBe('csv.vehicle,csv.busChanges,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.busScreen,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
+    expect(row).toBe('Bus 1,,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,csv.no,N:u2,u2,csv.yes,08:00 A,,')
     // A handover names the person who handed over, with their ID (office#109).
     const next: ShiftRow = { ...shift, id: 's2', takeover_of: 's1', shift_crew: [{ user_id: 'u3', role: 'driver', tracking: false, joined_at: shift.ended_at!, left_at: null }] }
     const rows = shiftsCsv([next, shift], [], ctx).trim().split('\r\n')
@@ -208,9 +214,9 @@ describe('CSV', () => {
       ],
     })
     const lines = recordsCsv([record(), failed], ctx).trim().split('\r\n')
-    expect(lines[0]).toBe('csv.checkedAt (Asia/Tokyo),csv.checklist,csv.moment,csv.vehicle,csv.person,csv.personId,csv.result,csv.failedItems,csv.confirmedBy,csv.confirmedById,csv.confirmedAt (Asia/Tokyo),Checked by,Method,Reading (mg/L),Alcohol detected,Note')
-    expect(lines[1]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.passed,,,,,Sato,Video call,-0.5,No,')
-    expect(lines[2]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,checks.failed,Alcohol detected,N:u9,u9,2026-11-29 09:00,,,,Yes,"checked, ok"')
+    expect(lines[0]).toBe('csv.checkedAt (Asia/Tokyo),csv.checklist,csv.moment,csv.vehicle,csv.person,csv.personId,csv.busScreenAnswered,csv.result,csv.failedItems,csv.confirmedBy,csv.confirmedById,csv.confirmedAt (Asia/Tokyo),Checked by,Method,Reading (mg/L),Alcohol detected,Note')
+    expect(lines[1]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,csv.no,checks.passed,,,,,Sato,Video call,-0.5,No,')
+    expect(lines[2]).toBe('2026-11-29 07:35,Alcohol check before driving,moment.shift_start,Bus 1,Tanaka,u1,csv.no,checks.failed,Alcohol detected,N:u9,u9,2026-11-29 09:00,,,,Yes,"checked, ok"')
   })
 
   it('tells a short "no" the person can still clear from other failed checks', async () => {
@@ -227,6 +233,26 @@ describe('CSV', () => {
     expect(answeredAgain({ ...short, cleared_by_record_id: 'r2', confirmed_by: 'u1' })).toBe(true)
     expect(answeredAgain({ ...short, user_id: 'u1', confirmed_by: 'u1' })).toBe(true)
     expect(answeredAgain({ ...short, user_id: 'u1', confirmed_by: 'u9' })).toBe(false)
+  })
+
+  it('marks shifts started on a bus screen (office#134)', () => {
+    const [, row] = shiftsCsv([{ ...shift, bus_screen: true }], [], ctx).trim().split('\r\n')
+    expect(row).toContain(',N:u1,u1,csv.yes,N:u2,u2,')
+  })
+
+  it('marks records answered on a bus screen, also a failed one with no shift (office#134)', () => {
+    const screen = 'bps-0123456789abcdef0123456789abcdef'
+    const lines = recordsCsv([
+      record({ device_id: screen }),
+      record({ device_id: 'phone-123' }),
+      record({ shift_id: null, passed: false, blocking_failed: true, device_id: screen }),
+    ], ctx).trim().split('\r\n')
+    expect(lines[1]).toContain(',Tanaka,u1,csv.yes,checks.passed,')
+    expect(lines[2]).toContain(',Tanaka,u1,csv.no,checks.passed,')
+    expect(lines[3]).toContain(',Tanaka,u1,csv.yes,checks.failed,')
+    expect(recordOnBusScreen({ device_id: screen })).toBe(true)
+    expect(recordOnBusScreen({ device_id: 'phone-123' })).toBe(false)
+    expect(recordOnBusScreen({ device_id: null })).toBe(false)
   })
 
   it('says a short check was answered again, not confirmed by someone', () => {
@@ -287,5 +313,102 @@ describe('tracker', async () => {
     expect(hasTracker({ sign_in_required: true, traccar_device_id: 'bpv-0123' })).toBe(true)
     expect(hasTracker({ sign_in_required: true, traccar_device_id: null })).toBe(false)
     expect(hasTracker({ sign_in_required: true, traccar_device_id: '' })).toBe(false)
+  })
+})
+
+describe('bus changes (office#39)', () => {
+  // Bus 2 from 07:40, changed to Bus 1 at 07:52 by Sato, back to Bus 2 at 10:00.
+  const changed: ShiftRow = { ...shift, vehicle_id: 'v2', vehicle_name: 'Bus 2' }
+  const change = (over: Partial<VehicleChangeRow>): VehicleChangeRow => ({
+    id: 'c1', shift_id: 's1', from_vehicle_id: 'v2', from_vehicle_name: 'Bus 2', to_vehicle_id: 'v1', to_vehicle_name: 'Bus 1',
+    changed_at: '2026-11-28T22:52:00Z', changed_by: 'u9', takeover_of: null, ...over,
+  })
+  const changes = [
+    change({ id: 'c2', from_vehicle_id: 'v1', from_vehicle_name: 'Bus 1', to_vehicle_id: 'v2', to_vehicle_name: 'Bus 2', changed_at: '2026-11-29T01:00:00Z' }),
+    change({}),
+    change({ id: 'other', shift_id: 's9' }),
+  ]
+
+  it('lists a shift\'s changes oldest first', () => {
+    expect(changesOf('s1', changes).map(c => c.id)).toEqual(['c1', 'c2'])
+    expect(changesOf('s2', changes)).toEqual([])
+  })
+
+  it('splits the shift into stretches per bus', () => {
+    expect(vehicleSegments(changed, changes)).toEqual([
+      { vehicle_id: 'v2', vehicle_name: 'Bus 2', from: shift.started_at, to: '2026-11-28T22:52:00Z' },
+      { vehicle_id: 'v1', vehicle_name: 'Bus 1', from: '2026-11-28T22:52:00Z', to: '2026-11-29T01:00:00Z' },
+      { vehicle_id: 'v2', vehicle_name: 'Bus 2', from: '2026-11-29T01:00:00Z', to: shift.ended_at },
+    ])
+    // No changes: the shift's bus throughout.
+    expect(vehicleSegments(shift, [])).toEqual([{ vehicle_id: 'v1', vehicle_name: 'Bus 1', from: shift.started_at, to: shift.ended_at }])
+    // Open shift: the last stretch has no end.
+    expect(vehicleSegments({ ...changed, ended_at: null }, changes).at(-1)!.to).toBeNull()
+  })
+
+  it('puts each trip with the bus of its stretch', () => {
+    const trip = (id: string, vehicle: string, at: string) => ({ id, vehicle_id: vehicle, started_at: at, ended_at: null })
+    const trips = [
+      trip('a', 'v2', '2026-11-28T22:45:00Z'), // Bus 2 before the change: in
+      trip('b', 'v1', '2026-11-28T22:45:00Z'), // Bus 1 before the change: out
+      trip('c', 'v1', '2026-11-28T22:52:00Z'), // Bus 1 at the change: in
+      trip('d', 'v2', '2026-11-28T23:30:00Z'), // Bus 2 while on Bus 1: out
+      trip('e', 'v2', '2026-11-29T02:00:00Z'), // Bus 2 after changing back: in
+      trip('f', 'v2', '2026-11-29T03:00:00Z'), // at the end of the shift: in
+    ]
+    expect(tripsInShift(changed, trips, new Date(), changes).map(t => t.id)).toEqual(['a', 'c', 'e', 'f'])
+    // Without changes, as before: the shift's bus for the whole shift.
+    expect(tripsInShift(changed, trips).map(t => t.id)).toEqual(['a', 'd', 'e', 'f'])
+    // The CSV uses the same stretches.
+    const labelled = trips.map(t => ({ ...t, label: t.id }))
+    const csvRow = shiftsCsv([changed], labelled, ctx, changes).trim().split('\r\n')[1]!
+    expect(csvRow).toContain(',a / c / e / f,')
+    // The vehicle column has the changes next to it, so other buses' trips make sense.
+    expect(csvRow.startsWith('Bus 2,07:52 Bus 2 → Bus 1 / 10:00 Bus 1 → Bus 2,')).toBe(true)
+  })
+
+  it('keeps deleted buses by name and runs an open shift until now', () => {
+    const gone = [change({ from_vehicle_id: null, from_vehicle_name: 'Old bus' })]
+    const open: ShiftRow = { ...shift, ended_at: null, ended_how: null }
+    const segs = vehicleSegments(open, gone)
+    expect(segs.map(x => [x.vehicle_id, x.vehicle_name, x.to])).toEqual([[null, 'Old bus', '2026-11-28T22:52:00Z'], ['v1', 'Bus 1', null]])
+    const trips = [
+      { id: 'x', vehicle_id: null, started_at: '2026-11-28T22:45:00Z', ended_at: null },
+      { id: 'y', vehicle_id: 'v1', started_at: '2026-11-29T05:00:00Z', ended_at: null },
+      { id: 'z', vehicle_id: 'v1', started_at: '2026-11-29T07:00:00Z', ended_at: null },
+    ]
+    expect(tripsInShift(open, trips, new Date('2026-11-29T06:00:00Z'), gone).map(t => t.id)).toEqual(['y'])
+  })
+
+  it('finds the alcohol check reused from the driver\'s earlier shift', () => {
+    const alcohol = (over: Partial<RecordRow>) => record({ id: 'a1', shift_id: 's0', checked_at: '2026-11-28T22:00:00Z', ...over })
+    const later: ShiftRow = { ...shift, id: 's2', started_at: '2026-11-28T22:40:00Z', started_by: 'u1' }
+    expect(reusedAlcoholCheck(later, [alcohol({})])?.id).toBe('a1')
+    // The newest one counts.
+    expect(reusedAlcoholCheck(later, [alcohol({}), alcohol({ id: 'a2', checked_at: '2026-11-28T22:20:00Z' })])?.id).toBe('a2')
+    // Not when the shift has its own, nor for older than an hour, another
+    // person, a failed one, an unlinked one, or one after the start.
+    expect(reusedAlcoholCheck(later, [alcohol({}), alcohol({ id: 'own', shift_id: 's2' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({ checked_at: '2026-11-28T21:40:00Z' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({ user_id: 'u2' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({ blocking_failed: true, passed: false })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({ shift_id: null })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({ checked_at: '2026-11-28T22:41:00Z' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({ template: null })])).toBeNull()
+    expect(reusedAlcoholCheck({ ...later, started_by: null }, [alcohol({})])).toBeNull()
+    // As the server: only from a shift the person ended themself, and no
+    // failed blocking check of theirs since.
+    const earlier = (over: Partial<ShiftRow>): ShiftRow => ({ ...shift, id: 's0', ended_at: '2026-11-28T22:30:00Z', ended_how: 'by_hand', ended_by: 'u1', ...over })
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({})])?.id).toBe('a1')
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({ ended_how: 'takeover', ended_by: 'u2' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({ ended_by: 'u9' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({ ended_at: null, ended_how: null })])).toBeNull()
+    const failedSince = alcohol({ id: 'f', shift_id: null, passed: false, blocking_failed: true, checked_at: '2026-11-28T22:10:00Z' })
+    expect(reusedAlcoholCheck(later, [alcohol({}), failedSince], [earlier({})])).toBeNull()
+  })
+
+  it('splits IDs into groups', () => {
+    expect(chunked([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]])
+    expect(chunked([], 2)).toEqual([])
   })
 })

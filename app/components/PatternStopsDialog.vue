@@ -66,7 +66,8 @@ async function loadAll() {
   if (!op.currentId.value) return
   loadError.value = null
   try {
-    stops.value = (await loadStops(supabase, op.currentId.value)).stops
+    // The routes that serve each stop are not shown here (office#118).
+    stops.value = (await loadStops(supabase, op.currentId.value, { routes: false })).stops
   }
   catch (err) {
     loadError.value = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : String(err)
