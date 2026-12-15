@@ -71,6 +71,32 @@ export interface RecordRow {
   device_id: string | null
 }
 
+/**
+ * One "Change bus" during a shift (public.shift_vehicle_change, server
+ * wrong_bus migration, office#39): the shift stays open and keeps its crew;
+ * the shift row shows the bus it is on now. Names are copies for the log.
+ */
+export interface VehicleChangeRow {
+  id: string
+  shift_id: string
+  from_vehicle_id: string | null
+  from_vehicle_name: string
+  to_vehicle_id: string | null
+  to_vehicle_name: string
+  changed_at: string
+  changed_by: string | null
+  /** Another person's open shift on the new bus that this change ended. */
+  takeover_of: string | null
+}
+
+/** A stretch of a shift on one bus. `to` is null while the shift is open. */
+export interface VehicleSegment {
+  vehicle_id: string | null
+  vehicle_name: string
+  from: string
+  to: string | null
+}
+
 export interface TripLike {
   id: string
   vehicle_id: string | null
@@ -127,18 +153,89 @@ export function namesFromRecords(records: readonly Pick<RecordRow, 'user_id' | '
   return names
 }
 
-/** Trips the shift's vehicle started while the shift was open. */
-export function tripsInShift<T extends TripLike>(shift: Pick<ShiftRow, 'vehicle_id' | 'started_at' | 'ended_at'>, trips: readonly T[], now: Date = new Date()): T[] {
-  if (!shift.vehicle_id) return []
-  const from = new Date(shift.started_at).getTime()
-  const to = shift.ended_at ? new Date(shift.ended_at).getTime() : now.getTime()
+/** The bus changes of one shift, oldest first. */
+export function changesOf(shiftId: string, changes: readonly VehicleChangeRow[]): VehicleChangeRow[] {
+  return changes.filter(c => c.shift_id === shiftId).sort((a, b) => a.changed_at.localeCompare(b.changed_at) || a.id.localeCompare(b.id))
+}
+
+/**
+ * The buses a shift was on, in order (office#39). Without changes, the
+ * shift's bus for the whole shift; with changes, the first bus is the first
+ * change's "from" bus, and each change starts a stretch on its "to" bus.
+ */
+export function vehicleSegments(shift: Pick<ShiftRow, 'id' | 'vehicle_id' | 'vehicle_name' | 'started_at' | 'ended_at'>, changes: readonly VehicleChangeRow[]): VehicleSegment[] {
+  const own = changesOf(shift.id, changes)
+  const first = own[0]
+  if (!first) return [{ vehicle_id: shift.vehicle_id, vehicle_name: shift.vehicle_name, from: shift.started_at, to: shift.ended_at }]
+  return [
+    { vehicle_id: first.from_vehicle_id, vehicle_name: first.from_vehicle_name, from: shift.started_at, to: first.changed_at },
+    ...own.map((c, i) => ({ vehicle_id: c.to_vehicle_id, vehicle_name: c.to_vehicle_name, from: c.changed_at, to: own[i + 1]?.changed_at ?? shift.ended_at })),
+  ]
+}
+
+/**
+ * Trips the shift's bus started while the shift was open; after a bus
+ * change, each bus for its own stretch (office#39).
+ */
+export function tripsInShift<T extends TripLike>(
+  shift: Pick<ShiftRow, 'id' | 'vehicle_id' | 'vehicle_name' | 'started_at' | 'ended_at'>,
+  trips: readonly T[],
+  now: Date = new Date(),
+  changes: readonly VehicleChangeRow[] = [],
+): T[] {
+  const segments = vehicleSegments(shift, changes).map(seg => ({
+    vehicle_id: seg.vehicle_id,
+    from: new Date(seg.from).getTime(),
+    to: seg.to ? new Date(seg.to).getTime() : now.getTime(),
+  }))
   return trips
-    .filter(t => t.vehicle_id === shift.vehicle_id && t.started_at)
     .filter((t) => {
-      const at = new Date(t.started_at!).getTime()
-      return at >= from && at <= to
+      if (!t.vehicle_id || !t.started_at) return false
+      const at = new Date(t.started_at).getTime()
+      // A trip started at the moment of a change belongs to the new bus only.
+      return segments.some((seg, i) => seg.vehicle_id === t.vehicle_id && at >= seg.from && (at < seg.to || (i === segments.length - 1 && at <= seg.to)))
     })
     .sort((a, b) => a.started_at!.localeCompare(b.started_at!))
+}
+
+/** How long a passing shift-start check counts (server: private.shift_start_check_max_age). */
+export const SHIFT_START_CHECK_MAX_AGE_MS = 60 * 60 * 1000
+
+/**
+ * The alcohol check that let a shift start but stays linked to an earlier
+ * shift of the same person: the server reuses the person's passing check of
+ * the last hour, also after they ended a drive or changed the bus (office#39).
+ * Null when the shift has its own alcohol check, or none is among `records`.
+ */
+export function reusedAlcoholCheck<T extends Pick<RecordRow, 'id' | 'template' | 'moment' | 'blocking_failed' | 'user_id' | 'shift_id' | 'checked_at'>>(
+  shift: Pick<ShiftRow, 'id' | 'started_at' | 'started_by'>,
+  records: readonly T[],
+  shifts: readonly Pick<ShiftRow, 'id' | 'ended_at' | 'ended_how' | 'ended_by'>[] = [],
+): T | null {
+  if (!shift.started_by) return null
+  const isStartAlcohol = (r: T) => r.template === 'alcohol_check' && r.moment === 'shift_start' && !r.blocking_failed
+  if (records.some(r => r.shift_id === shift.id && isStartAlcohol(r))) return null
+  const start = new Date(shift.started_at).getTime()
+  const mine = records.filter(r => r.user_id === shift.started_by && r.moment === 'shift_start')
+  const candidates = mine.filter((r) => {
+    if (!isStartAlcohol(r) || !r.shift_id || r.shift_id === shift.id) return false
+    const at = new Date(r.checked_at).getTime()
+    if (at > start || at <= start - SHIFT_START_CHECK_MAX_AGE_MS) return false
+    // As the server (private.shift_start_record): only from a shift the
+    // person ended themself before this one started (when it is loaded)...
+    const earlier = shifts.find(x => x.id === r.shift_id)
+    if (earlier && !(earlier.ended_at && earlier.ended_at <= shift.started_at && earlier.ended_how === 'by_hand' && earlier.ended_by === shift.started_by)) return false
+    // ...and no failed blocking shift-start check of theirs after it.
+    return !mine.some(f => f.blocking_failed && f.checked_at > r.checked_at && new Date(f.checked_at).getTime() <= start)
+  })
+  return candidates.sort((a, b) => b.checked_at.localeCompare(a.checked_at))[0] ?? null
+}
+
+/** The values in groups of `size` (for `.in()` filters that must keep the URL short). */
+export function chunked<T>(values: readonly T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < values.length; i += size) out.push(values.slice(i, i + size))
+  return out
 }
 
 /**
@@ -244,12 +341,12 @@ function csvHeader(key: string, ctx: CsvContext): string {
   return TIME_COLUMNS.has(key) ? `${label} (${ctx.timeZone})` : label
 }
 
-/** One row per shift. */
-export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike & { label: string })[], ctx: CsvContext): string {
+/** One row per shift. Bus changes (office#39) put each trip with its own bus's stretch. */
+export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike & { label: string })[], ctx: CsvContext, changes: readonly VehicleChangeRow[] = []): string {
   // Names are the people's own and may change, and two people may share one;
   // the IDs never do (server#202), so each name column has an ID column
   // (office#109).
-  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'busScreen', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
+  const header = ['vehicle', 'busChanges', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'busScreen', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
   // Who handed a shift's vehicle over: its last driver to join (the driver
   // may change during a shift), else who started it.
   const driverOf = (s: ShiftRow) => sortedCrew(s.shift_crew).filter(c => c.role === 'driver').at(-1)?.user_id ?? s.started_by ?? null
@@ -262,6 +359,8 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
     const handoverId = handedOver ? driverOf(handedOver) : null
     return [
       s.vehicle_name,
+      // The bus changes (office#39), so the trips of other buses below make sense.
+      changesOf(s.id, changes).map(c => `${formatClock(c.changed_at, ctx.timeZone)} ${c.from_vehicle_name} → ${c.to_vehicle_name}`).join(' / '),
       formatDateTime(s.started_at, ctx.timeZone),
       formatDateTime(s.ended_at, ctx.timeZone),
       s.ended_how ? ctx.t(`endedHow.${s.ended_how}`) : ctx.t('shifts.open'),
@@ -272,7 +371,7 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
       assistantCrew.map(c => ctx.name(c.user_id)).join(' / '),
       assistantCrew.map(c => c.user_id).join(' / '),
       crew.some(c => c.tracking) || s.tracking_device_id ? ctx.t('csv.yes') : ctx.t('csv.no'),
-      tripsInShift(s, trips).map(t => t.label).join(' / '),
+      tripsInShift(s, trips, undefined, changes).map(t => t.label).join(' / '),
       // The earlier shift may lie before the period: then say so plainly
       // (and no ID).
       s.takeover_of ? (handedOver ? ctx.name(handoverId) : ctx.t('shifts.tookOver')) : '',
