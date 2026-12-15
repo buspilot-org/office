@@ -21,6 +21,8 @@ export interface ShiftRow {
   vehicle_name: string
   started_at: string
   started_by: string | null
+  /** Started on the bus's own screen (server#269); optional for older test rows. */
+  bus_screen?: boolean
   ended_at: string | null
   ended_how: EndedHow | null
   ended_by: string | null

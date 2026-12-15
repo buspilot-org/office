@@ -13,7 +13,10 @@
 // operator declares decides the plan's price step; owners set it and pause
 // vehicles, editors see both. "Usage" is a live preview of which vehicles
 // count in a month; nothing is billed from this screen.
+// Bus screens (office#131, server#269): a screen that stays in a bus signs in
+// as that bus with a driver row of its own; it is never listed as a driver.
 import type { Database } from '~/types/database.types'
+import type { BusScreen } from '~/utils/busScreen'
 import type { PlanUsage } from '~/utils/plan'
 import type { MonthUsage, VehiclePause } from '~/utils/vehiclePause'
 
@@ -36,6 +39,7 @@ const drivers = shallowRef<string[]>([])
 // The tracker column only when at least one vehicle has a tracker.
 const showTrackers = computed(() => vehicles.value.some(hasTracker))
 const assignments = shallowRef<{ user_id: string, vehicle_id: string }[]>([])
+const screens = shallowRef<BusScreen[]>([])
 const now = ref(new Date())
 const staffNames = useStaffNames()
 const user = useSupabaseUser()
@@ -57,11 +61,12 @@ const today = computed(() => dateInTimeZone(now.value, op.timezone.value))
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   now.value = new Date()
   const todayThere = dateInTimeZone(now.value, op.timezone.value)
-  const [v, s, d, dv, pa, bc, pu, mu] = await Promise.all([
+  const [v, s, d, dv, bs, pa, bc, pu, mu] = await Promise.all([
     supabase.from('vehicle').select('*').eq('operator_id', operatorId).order('name'),
     supabase.from('vehicle_state').select('*').eq('operator_id', operatorId),
     supabase.from('staff_role').select('user_id').eq('operator_id', operatorId).eq('role', 'driver').order('created_at'),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
+    supabase.from('bus_screen').select('user_id, vehicle_id, created_at').eq('operator_id', operatorId),
     // Pauses that are not over yet (finished ones are history).
     supabase.from('vehicle_pause').select(PAUSE_COLUMNS).eq('operator_id', operatorId)
       .or(`paused_until.is.null,paused_until.gte.${todayThere}`),
@@ -74,11 +79,13 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     staffNames.load(operatorId, isStale, { pastStaff: false }),
   ])
   if (isStale()) return
-  for (const res of [v, s, d, dv, pa, bc]) if (res.error) throw res.error
+  for (const res of [v, s, d, dv, bs, pa, bc]) if (res.error) throw res.error
   vehicles.value = v.data ?? []
   states.value = s.data ?? []
-  drivers.value = (d.data ?? []).map(x => x.user_id)
-  assignments.value = dv.data ?? []
+  screens.value = bs.data ?? []
+  const screenUsers = busScreenUsers(screens.value)
+  drivers.value = (d.data ?? []).map(x => x.user_id).filter(id => !screenUsers.has(id))
+  assignments.value = (dv.data ?? []).filter(a => !screenUsers.has(a.user_id))
   pauses.value = pa.data ?? []
   declaredBuses.value = bc.data?.declared_buses ?? null
   busCountFor.value = operatorId
@@ -156,6 +163,14 @@ watch(vehicles, (list) => {
   const current = busPhoneVehicle.value
   if (current) busPhoneVehicle.value = list.find(v => v.id === current.id) ?? current
 })
+
+// Bus screen (per active vehicle)
+const screenDialog = ref(false)
+const screenVehicle = ref<VehicleRow | null>(null)
+function openScreen(v: VehicleRow) {
+  screenVehicle.value = v
+  screenDialog.value = true
+}
 
 // Dialog
 const dialog = ref(false)
@@ -237,7 +252,12 @@ async function save() {
         </thead>
         <tbody>
           <tr v-for="v in vehicles" :key="v.id">
-            <td>{{ v.name }}</td>
+            <td>
+              {{ v.name }}
+              <div v-if="screenOf(screens, v.id)" class="text-caption text-medium-emphasis text-no-wrap" data-testid="vehicle-bus-screen">
+                <v-icon icon="mdi-tablet" size="x-small" /> {{ t('vehicles.busScreen') }}
+              </div>
+            </td>
             <td class="tabular">{{ v.capacity ?? '—' }}</td>
             <td v-if="showTrackers" class="tabular" data-testid="vehicle-tracker">
               <span v-if="isBusPhoneId(v.traccar_device_id)" data-testid="vehicle-bus-phone">{{ t('vehicles.busPhone') }}</span>
@@ -300,6 +320,16 @@ async function save() {
                 data-testid="connect-bus-phone"
                 @click="openBusPhone(v)"
               />
+              <v-btn
+                v-if="v.active || screenOf(screens, v.id)"
+                size="small"
+                variant="text"
+                icon="mdi-tablet"
+                :aria-label="t('vehicles.busScreenAction')"
+                :title="t('vehicles.busScreenAction')"
+                data-testid="bus-screen-action"
+                @click="openScreen(v)"
+              />
               <v-btn size="small" variant="text" icon="mdi-pencil" :aria-label="t('common.edit')" @click="openDialog(v)" />
             </td>
           </tr>
@@ -320,6 +350,7 @@ async function save() {
     <VehiclePauseDialog v-model="pauseDialog" :vehicle="pauseVehicle" :pause="pauseVehicle ? (pauseOf(pauseVehicle)?.pause ?? null) : null" :today="today" @changed="pauseChanged" />
 
     <PhoneSetupDialog v-model="phoneDialog" />
+    <BusScreenDialog v-model="screenDialog" :vehicle="screenVehicle" :screen="screenVehicle ? screenOf(screens, screenVehicle.id) : null" @changed="reload" />
     <BusPhoneDialog v-model="busPhoneDialog" :vehicle="busPhoneVehicle" @changed="reload" />
     <DriverVehicleDialog v-model="driverDialog" :vehicle="driverVehicle" :drivers="drivers" :assigned="driverVehicle ? driversOf(driverVehicle) : []" :label-of="driverLabel" @saved="reload" />
 
