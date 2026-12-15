@@ -91,24 +91,24 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   if (isStale()) return
   locations.value = map
   // Switched on while this load was running without them.
-  if (showArchived.value && !archivedDetails.value) void loadArchived()
+  if (showArchived.value && !archivedDetails.value) void loadArchived(true)
 })
 
 /** The archived patterns' shapes and stops, read when staff ask to see them. */
-async function loadArchived() {
+async function loadArchived(fromLoad = false) {
   const operatorId = op.currentId.value
-  if (!operatorId || archivedDetails.value || loadingArchived.value || archivedCount.value === 0) return
+  // During a page load the loader reads them itself once it is done.
+  if (!operatorId || (loading.value && !fromLoad) || archivedDetails.value || loadingArchived.value || archivedCount.value === 0) return
   const mine = ++archivedRun
   loadingArchived.value = true
   try {
     const { data, error: err } = await patternsQuery(operatorId, true, true)
     if (err) throw err
     const archived = patternRows(data)
-    const known = locations.value
-    const more = await stopLocations(stopIdsOf(archived).filter(s => !known.has(s)))
+    const more = await stopLocations(stopIdsOf(archived).filter(s => !locations.value.has(s)))
     if (mine !== archivedRun || op.currentId.value !== operatorId) return
     patterns.value = [...patterns.value.filter(pt => !pt.archived_at), ...archived]
-    locations.value = new Map([...known, ...more])
+    locations.value = new Map([...locations.value, ...more])
     archivedDetails.value = true
     pickVisible()
   }
@@ -253,7 +253,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
         <v-row>
           <v-col cols="12" lg="5">
             <v-card border flat>
-              <v-progress-linear v-if="waitingArchived" indeterminate color="primary" />
+              <v-progress-linear v-if="waitingArchived && loadingArchived" indeterminate color="primary" />
               <v-table density="compact" data-testid="pattern-stops">
                 <thead>
                   <tr>
@@ -288,7 +288,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
             <ClientOnly>
               <RouteMap :line="line" :stops="mapStops" :color="route.color" />
             </ClientOnly>
-            <div v-if="!line && !waitingArchived" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
+            <div v-if="!line && !(waitingArchived && loadingArchived)" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
           </v-col>
         </v-row>
       </template>

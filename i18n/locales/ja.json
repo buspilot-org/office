@@ -475,6 +475,7 @@
     "filterByCategory": "種類で絞り込む",
     "olderPosts": "以前の投稿を表示",
     "noMatch": "この種類のお知らせはありません",
+    "noMatchOlder": "表示中の投稿にはありません。以前の投稿にあるかもしれません。",
     "templates": {
       "title": "テンプレート（利用者の言語で本文を入れます）",
       "noBusToday": "本日運休",

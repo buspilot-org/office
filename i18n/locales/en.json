@@ -475,6 +475,7 @@
     "filterByCategory": "Filter by category",
     "olderPosts": "Show older posts",
     "noMatch": "No posts in these categories",
+    "noMatchOlder": "None among the posts shown. Older posts may have some.",
     "templates": {
       "title": "Templates (fill in the text in the riders' languages)",
       "noBusToday": "No bus today",

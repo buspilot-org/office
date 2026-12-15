@@ -23,31 +23,38 @@ const notify = useNotify()
 const tab = ref<'posts' | 'links'>('posts')
 const posts = shallowRef<PostListRow[]>([])
 const morePosts = ref(false)
+// The operator whose posts are listed: a reload after a change keeps as
+// many posts as were shown.
+let postsOf: string | null = null
 const links = shallowRef<LinkRow[]>([])
 const audiences = shallowRef<{ id: string, name: unknown }[]>([])
 const routes = shallowRef<{ id: string, name: unknown }[]>([])
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   const [p, l, a, r] = await Promise.all([
-    postPage(operatorId, null),
+    postPage(operatorId, null, postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE),
     supabase.from('operator_link').select('*').eq('operator_id', operatorId).order('sort_order'),
     supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
     supabase.from('route').select('id, name').eq('operator_id', operatorId).order('sort_order'),
   ])
   if (isStale()) return
   for (const res of [p, l, a, r]) if (res.error) throw res.error
-  posts.value = (p.data ?? []).slice(0, POST_PAGE)
-  morePosts.value = (p.data?.length ?? 0) > POST_PAGE
+  const shown = postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE
+  posts.value = (p.data ?? []).slice(0, shown)
+  morePosts.value = (p.data?.length ?? 0) > shown
+  postsOf = operatorId
   links.value = l.data ?? []
   audiences.value = a.data ?? []
   routes.value = r.data ?? []
 })
 
-// One row more than a page tells whether older posts are left.
-function postPage(operatorId: string, before: string | null) {
+// One row more than asked for tells whether older posts are left. The next
+// page starts after the last post shown, by created_at and then id (posts
+// saved in one transaction share created_at).
+function postPage(operatorId: string, after: PostListRow | null, size = POST_PAGE) {
   let q = supabase.from('post').select(POST_LIST_COLUMNS).eq('operator_id', operatorId)
-  if (before) q = q.lt('created_at', before)
-  return q.order('created_at', { ascending: false }).order('id').limit(POST_PAGE + 1)
+  if (after) q = q.or(`created_at.lt."${after.created_at}",and(created_at.eq."${after.created_at}",id.gt.${after.id})`)
+  return q.order('created_at', { ascending: false }).order('id').limit(size + 1)
 }
 const loadingMore = ref(false)
 async function loadMorePosts() {
@@ -55,7 +62,7 @@ async function loadMorePosts() {
   const last = posts.value.at(-1)
   if (!operatorId || !last || loadingMore.value) return
   loadingMore.value = true
-  const { data, error: err } = await postPage(operatorId, last.created_at)
+  const { data, error: err } = await postPage(operatorId, last)
   loadingMore.value = false
   if (op.currentId.value !== operatorId || posts.value.at(-1)?.id !== last.id) return
   if (err) return notify.error(err)
@@ -75,15 +82,21 @@ const visiblePosts = computed(() =>
 const postDialog = ref(false)
 const postSelected = ref<PostRow | null>(null)
 const openingPost = ref<string | null>(null)
+// A newer click drops an older click's read: the editor never gets a post
+// other than the one last asked for.
+let openSeq = 0
 async function openPost(p: PostListRow | null) {
+  const mine = ++openSeq
+  openingPost.value = null
   if (!p) {
     postSelected.value = null
     postDialog.value = true
     return
   }
+  const operatorId = op.currentId.value
   openingPost.value = p.id
   const { data, error: err } = await supabase.from('post').select('*').eq('id', p.id).single()
-  if (openingPost.value !== p.id) return
+  if (mine !== openSeq || postDialog.value || op.currentId.value !== operatorId) return
   openingPost.value = null
   if (err) return notify.error(err)
   postSelected.value = data
@@ -193,7 +206,7 @@ async function deleteLink(l: LinkRow) {
             </tbody>
           </v-table>
         </v-card>
-        <EmptyState v-else-if="!loading && posts.length > 0" icon="mdi-filter-off-outline" :title="t('news.noMatch')" />
+        <EmptyState v-else-if="!loading && posts.length > 0" icon="mdi-filter-off-outline" :title="t('news.noMatch')" :text="morePosts ? t('news.noMatchOlder') : undefined" />
         <EmptyState v-else-if="!loading" icon="mdi-bullhorn" :title="t('news.empty')" />
         <div v-if="morePosts" class="d-flex justify-center mt-3">
           <v-btn variant="text" prepend-icon="mdi-chevron-down" :loading="loadingMore" data-testid="posts-more" @click="loadMorePosts">{{ t('news.olderPosts') }}</v-btn>

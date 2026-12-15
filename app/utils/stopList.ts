@@ -96,18 +96,20 @@ export async function loadStops(
   return { stops, truncated: s.truncated || l.truncated || p.truncated || r.truncated }
 }
 
-/** Stop id → the routes with a pattern that stops there, each once, in pattern order. */
+/** Stop id → the routes with a pattern that stops there, each once, in the order of `routes`. */
 export function stopRoutes(patterns: readonly PatternRow[], routes: readonly StopRoute[]): Map<string, StopRoute[]> {
-  const byId = new Map(routes.map(x => [x.id, x]))
-  const out = new Map<string, StopRoute[]>()
+  const routeIds = new Map<string, Set<string>>()
   for (const pattern of patterns) {
-    const route = byId.get(pattern.route_id)
-    if (!route) continue
     for (const ps of pattern.pattern_stop) {
-      const list = out.get(ps.stop_id)
-      if (!list) out.set(ps.stop_id, [route])
-      else if (!list.includes(route)) list.push(route)
+      const set = routeIds.get(ps.stop_id)
+      if (set) set.add(pattern.route_id)
+      else routeIds.set(ps.stop_id, new Set([pattern.route_id]))
     }
+  }
+  const out = new Map<string, StopRoute[]>()
+  for (const [stopId, ids] of routeIds) {
+    const list = routes.filter(r => ids.has(r.id))
+    if (list.length > 0) out.set(stopId, list)
   }
   return out
 }

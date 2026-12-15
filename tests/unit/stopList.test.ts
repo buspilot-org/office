@@ -7,13 +7,13 @@ describe('stopRoutes', () => {
   const a = route('a')
   const b = route('b')
 
-  it('lists each route once per stop, in pattern order', () => {
+  it('lists each route once per stop, in route order', () => {
     const map = stopRoutes([
       { route_id: 'b', pattern_stop: [{ stop_id: 's1' }, { stop_id: 's2' }, { stop_id: 's1' }] },
       { route_id: 'a', pattern_stop: [{ stop_id: 's1' }] },
       { route_id: 'b', pattern_stop: [{ stop_id: 's2' }] },
     ], [a, b])
-    expect(map.get('s1')).toEqual([b, a])
+    expect(map.get('s1')).toEqual([a, b])
     expect(map.get('s2')).toEqual([b])
     expect(map.get('s3')).toBeUndefined()
   })
