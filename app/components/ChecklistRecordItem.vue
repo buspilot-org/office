@@ -4,7 +4,9 @@
 // confirm a failed check here (confirm_checklist_record): confirming a failed
 // blocking check lets that person start a shift again. A mistaken "no" on
 // the short alcohol check is cleared by the person answering again
-// (server#38): both records stay, the failed one says so.
+// (server#38): both records stay, the failed one says so. A record of a
+// shift started on a bus screen says so too (office#134): the name was
+// picked there without a PIN.
 import type { RecordRow } from '~/utils/shiftLog'
 
 const props = defineProps<{
@@ -40,6 +42,9 @@ const failed = computed(() => !props.record.passed)
     </div>
     <div class="text-body-2 text-medium-emphasis mt-1">
       {{ formatDateTime(record.checked_at, op.timezone.value) }} · {{ record.vehicle_name }} · {{ record.user_name || name(record.user_id) }} · {{ t(`moment.${record.moment}`) }}
+    </div>
+    <div v-if="recordOnBusScreen(record)" class="text-body-2 text-medium-emphasis mt-1" data-testid="record-bus-screen">
+      <v-icon icon="mdi-tablet" size="small" /> {{ t('checks.busScreen') }}
     </div>
     <div v-if="failed" class="d-flex flex-wrap align-center ga-2 mt-2">
       <span v-if="answeredAgain(record)" class="text-body-2" data-testid="answered-again">

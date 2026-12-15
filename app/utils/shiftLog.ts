@@ -63,6 +63,12 @@ export interface RecordRow {
    * failed one (answered again, server#38). confirmed_by is then that person.
    */
   cleared_by_record_id: string | null
+  /**
+   * The record's shift, for its bus screen mark (office#134): on a bus
+   * screen, people pick their name without a PIN, so the named person may
+   * not be who answered. Null without a shift; optional for older test rows.
+   */
+  shift?: { bus_screen: boolean } | null
 }
 
 export interface TripLike {
@@ -156,6 +162,11 @@ export function canAnswerAgain(r: Pick<RecordRow, 'template' | 'template_kind' |
   return failed.length > 0 && failed.every(a => a.key === 'no_alcohol')
 }
 
+/** The record belongs to a shift started on a bus screen (office#134). */
+export function recordOnBusScreen(r: Pick<RecordRow, 'shift'>): boolean {
+  return r.shift?.bus_screen === true
+}
+
 /** Failed checks nobody has confirmed yet: shown separately, so a routine look does not miss one. */
 export function awaitingConfirmation<T extends Pick<RecordRow, 'passed' | 'confirmed_at'>>(records: readonly T[]): T[] {
   return records.filter(r => !r.passed && !r.confirmed_at)
@@ -231,7 +242,7 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
   // Names are the people's own and may change, and two people may share one;
   // the IDs never do (server#202), so each name column has an ID column
   // (office#109).
-  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
+  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'busScreen', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
   // Who handed a shift's vehicle over: its last driver to join (the driver
   // may change during a shift), else who started it.
   const driverOf = (s: ShiftRow) => sortedCrew(s.shift_crew).filter(c => c.role === 'driver').at(-1)?.user_id ?? s.started_by ?? null
@@ -249,6 +260,8 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
       s.ended_how ? ctx.t(`endedHow.${s.ended_how}`) : ctx.t('shifts.open'),
       driverCrew.map(c => ctx.name(c.user_id)).join(' / '),
       driverCrew.map(c => c.user_id).join(' / '),
+      // Started on a bus screen: picked by name, without a PIN (office#134).
+      s.bus_screen ? ctx.t('csv.yes') : ctx.t('csv.no'),
       assistantCrew.map(c => ctx.name(c.user_id)).join(' / '),
       assistantCrew.map(c => c.user_id).join(' / '),
       crew.some(c => c.tracking) || s.tracking_device_id ? ctx.t('csv.yes') : ctx.t('csv.no'),
@@ -280,7 +293,7 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
     // The name as it was at the check (the record's copy), and the person's
     // ID, which never changes (server#202); the same for who confirmed
     // (office#109).
-    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'result', 'failedItems', 'confirmedBy', 'confirmedById', 'confirmedAt'].map(k => csvHeader(k, ctx)),
+    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'busScreen', 'result', 'failedItems', 'confirmedBy', 'confirmedById', 'confirmedAt'].map(k => csvHeader(k, ctx)),
     ...columns.map(c => c.label),
   ]
   const rows = records.map((r) => {
@@ -293,6 +306,9 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
       r.vehicle_name,
       r.user_name ?? ctx.name(r.user_id),
       r.user_id ?? '',
+      // The shift was started on a bus screen, so the name was picked there
+      // without a PIN (office#134). Empty for a record without a shift.
+      r.shift ? (recordOnBusScreen(r) ? ctx.t('csv.yes') : ctx.t('csv.no')) : '',
       r.passed ? ctx.t('checks.passed') : ctx.t('checks.failed'),
       answers.filter(a => !a.ok).map(a => pickText(a.label, ctx.locale, ctx.languages)).join(' / '),
       answeredAgain(r) ? ctx.t('checks.answeredAgainCsv') : r.confirmed_by ? ctx.name(r.confirmed_by) : '',
