@@ -4,7 +4,7 @@
 // first. Personal data about employees: owners and editors only (RLS and the
 // page roles), never riders. CSV export for an inspection (alcohol check).
 import type { Database } from '~/types/database.types'
-import type { CsvContext, RecordRow, ShiftRow } from '~/utils/shiftLog'
+import type { CsvContext, RecordRow, ShiftRow, VehicleChangeRow } from '~/utils/shiftLog'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -33,6 +33,7 @@ const tab = ref<'shifts' | 'checks'>('shifts')
 const shifts = shallowRef<ShiftRow[]>([])
 const records = shallowRef<RecordRow[]>([])
 const trips = shallowRef<TripRow[]>([])
+const changes = shallowRef<VehicleChangeRow[]>([])
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 
@@ -43,6 +44,9 @@ const applied = ref<{ from: string, to: string } | null>(null)
 const truncated = ref(false)
 
 const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, bus_screen, ended_at, ended_how, ended_by, takeover_of, tracking_device_id, shift_crew(user_id, role, tracking, joined_at, left_at)'
+const CHANGE_SELECT = 'id, shift_id, from_vehicle_id, from_vehicle_name, to_vehicle_id, to_vehicle_name, changed_at, changed_by, takeover_of'
+// Shift IDs per request for the bus changes, so the URL stays short.
+const CHANGE_ID_CHUNK = 150
 const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind'
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
@@ -79,8 +83,30 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   let tripRows: TripRow[] = []
   let tripsTruncated = false
 
-  // Trips the shifts' vehicles started while a shift was open.
-  const vehicleIds = [...new Set(shiftRows.map(x => x.vehicle_id).filter((id): id is string => !!id))]
+  // "Change bus" during a shift (office#39): only the changes of the shifts
+  // shown, by shift ID (indexed), in a few requests for a long period.
+  const changeRows: VehicleChangeRow[] = []
+  let changesTruncated = false
+  for (const ids of chunked(shiftRows.map(x => x.id), CHANGE_ID_CHUNK)) {
+    const c = await fetchAllPages((a, b) => supabase
+      .from('shift_vehicle_change')
+      .select(CHANGE_SELECT)
+      .eq('operator_id', operatorId)
+      .in('shift_id', ids)
+      .order('changed_at')
+      .order('id')
+      .range(a, b))
+    if (isStale()) return
+    changeRows.push(...(c.rows as VehicleChangeRow[]))
+    changesTruncated ||= c.truncated
+  }
+
+  // Trips the shifts' vehicles started while a shift was open (each bus a
+  // shift was on, for its own stretch).
+  const vehicleIds = [...new Set([
+    ...shiftRows.map(x => x.vehicle_id),
+    ...changeRows.flatMap(c => [c.from_vehicle_id, c.to_vehicle_id]),
+  ].filter((id): id is string => !!id))]
   if (vehicleIds.length > 0) {
     const earliest = shiftRows.reduce((min, x) => (x.started_at < min ? x.started_at : min), end)
     const latest = shiftRows.reduce((max, x) => {
@@ -106,8 +132,9 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   shifts.value = shiftRows
   records.value = uniqueById(r.rows as unknown as RecordRow[])
   trips.value = tripRows
+  changes.value = uniqueById(changeRows)
   options.value = new Map((items.data ?? []).map(i => [i.id, Array.isArray(i.options) ? i.options as { value: string, label: unknown }[] : []]))
-  truncated.value = s.truncated || r.truncated || tripsTruncated
+  truncated.value = s.truncated || r.truncated || tripsTruncated || changesTruncated
   applied.value = range
   await staffNames.load(operatorId, isStale)
   if (isStale()) return
@@ -131,12 +158,28 @@ function tripLabel(trip: TripRow): string {
     : (trip.route ? (trip.route.short_name || text(trip.route.name)) : t('shifts.trip'))
   return `${trip.started_at ? formatClock(trip.started_at, op.timezone.value) : ''} ${what}`.trim()
 }
-const shiftTrips = (s: ShiftRow) => tripsInShift(s, trips.value, now.value)
+const shiftTrips = (s: ShiftRow) => tripsInShift(s, trips.value, now.value, changes.value)
 const shiftRecords = (s: ShiftRow) => records.value.filter(r => r.shift_id === s.id).sort((a, b) => a.checked_at.localeCompare(b.checked_at))
+// The alcohol check that let the drive start, still linked to an earlier
+// shift of the driver (reused within the hour, office#39).
+const shiftReusedAlcohol = (s: ShiftRow) => reusedAlcoholCheck(s, records.value)
+const shiftChanges = (s: ShiftRow) => changesOf(s.id, changes.value)
+// The bus the shift started on, when it changed since (the row shows the bus it is on now).
+const startedOn = (s: ShiftRow) => (shiftChanges(s).length > 0 ? vehicleSegments(s, changes.value)[0]!.vehicle_name : null)
 const shiftById = (id: string | null) => (id ? shifts.value.find(s => s.id === id) ?? null : null)
-const takenOverBy = (s: ShiftRow) => shifts.value.find(x => x.takeover_of === s.id) ?? null
+// Taken over at the start of a shift, or by someone who changed to this bus (office#39).
+const takenOverBy = (s: ShiftRow) => shifts.value.find(x => x.takeover_of === s.id) ?? shiftById(changes.value.find(c => c.takeover_of === s.id)?.shift_id ?? null)
 const driverOf = (s: ShiftRow | null) => s?.shift_crew.find(c => c.role === 'driver')?.user_id ?? s?.started_by ?? null
 const waiting = computed(() => awaitingConfirmation(records.value))
+
+function changeLine(c: VehicleChangeRow): string {
+  const base = { time: clock(c.changed_at), from: c.from_vehicle_name, to: c.to_vehicle_name }
+  return c.changed_by ? t('shifts.busChange', { ...base, person: name(c.changed_by) }) : t('shifts.busChangeNoPerson', base)
+}
+function changeTakeover(c: VehicleChangeRow): string {
+  const other = shiftById(c.takeover_of)
+  return other ? t('shifts.busChangeTookOver', { person: name(driverOf(other)) }) : t('shifts.busChangeTookOverOther')
+}
 
 function endedChip(s: ShiftRow): { label: string, tone: 'primary' | 'unknown' | 'delayed' } {
   if (!s.ended_how) return { label: t('shifts.open'), tone: 'primary' }
@@ -188,7 +231,7 @@ const slug = computed(() => op.operator.value?.slug ?? 'buspilot')
 const rangeName = () => (applied.value ? `${applied.value.from}_${applied.value.to}` : 'export')
 function exportShifts() {
   const labelled = trips.value.map(x => ({ ...x, label: tripLabel(x) }))
-  download(`${slug.value}-shifts-${rangeName()}.csv`, shiftsCsv(shifts.value, labelled, csvContext()))
+  download(`${slug.value}-shifts-${rangeName()}.csv`, shiftsCsv(shifts.value, labelled, csvContext(), changes.value))
 }
 function exportChecks(onlyAlcohol: boolean) {
   const list = onlyAlcohol ? records.value.filter(r => r.template === ALCOHOL_TEMPLATE) : records.value
@@ -247,6 +290,7 @@ function exportChecks(onlyAlcohol: boolean) {
             <div class="d-flex flex-wrap align-center ga-2">
               <v-icon icon="mdi-bus" />
               <span class="text-subtitle-1 font-weight-bold">{{ s.vehicle_name }}</span>
+              <span v-if="startedOn(s)" class="text-body-2 text-medium-emphasis" data-testid="shift-started-on">{{ t('shifts.startedOn', { vehicle: startedOn(s) }) }}</span>
               <StatusChip :tone="endedChip(s).tone" data-testid="shift-ended">{{ endedChip(s).label }}</StatusChip>
               <v-spacer />
               <span class="tabular text-body-2" data-testid="shift-times">
@@ -270,6 +314,15 @@ function exportChecks(onlyAlcohol: boolean) {
               {{ takenOverBy(s) ? t('shifts.takenOverBy', { person: name(driverOf(takenOverBy(s))), time: clock(s.ended_at) }) : t('shifts.takenOver', { time: clock(s.ended_at) }) }}
             </div>
 
+            <template v-if="shiftChanges(s).length > 0">
+              <div class="text-caption text-medium-emphasis">{{ t('shifts.busChanges') }}</div>
+              <div v-for="c in shiftChanges(s)" :key="c.id" class="text-body-2 tabular" data-testid="shift-bus-change">
+                <v-icon icon="mdi-bus-arrow-right" size="small" />
+                {{ changeLine(c) }}<template v-if="c.takeover_of">{{ t('shifts.busChangeSep') }}{{ changeTakeover(c) }}</template>
+              </div>
+              <div class="mb-2" />
+            </template>
+
             <div class="text-caption text-medium-emphasis">{{ t('shifts.crew') }}</div>
             <div v-for="c in sortedCrew(s.shift_crew)" :key="c.user_id" class="d-flex flex-wrap align-center ga-2 text-body-2" data-testid="crew-member">
               <v-icon :icon="c.role === 'driver' ? 'mdi-steering' : 'mdi-account'" size="small" />
@@ -286,11 +339,17 @@ function exportChecks(onlyAlcohol: boolean) {
               <span v-if="shiftTrips(s).length === 0" class="text-body-2 text-medium-emphasis">{{ t('shifts.noTrips') }}</span>
             </div>
 
-            <template v-if="shiftRecords(s).length > 0">
+            <template v-if="shiftRecords(s).length > 0 || shiftReusedAlcohol(s)">
               <div class="text-caption text-medium-emphasis mt-2">{{ t('shifts.checks') }}</div>
               <v-card border flat>
+                <template v-if="shiftReusedAlcohol(s)">
+                  <div class="text-body-2 text-medium-emphasis px-3 pt-3" data-testid="shift-reused-alcohol">
+                    <v-icon icon="mdi-link-variant" size="small" /> {{ t('shifts.reusedAlcohol') }}
+                  </div>
+                  <ChecklistRecordItem :record="shiftReusedAlcohol(s)!" :name="name" :option-label="optionLabel" :confirming="confirmingId === shiftReusedAlcohol(s)!.id" @confirm="confirm" />
+                </template>
                 <template v-for="(r, i) in shiftRecords(s)" :key="r.id">
-                  <v-divider v-if="i > 0" />
+                  <v-divider v-if="i > 0 || shiftReusedAlcohol(s)" />
                   <ChecklistRecordItem :record="r" :name="name" :option-label="optionLabel" :confirming="confirmingId === r.id" @confirm="confirm" />
                 </template>
               </v-card>
