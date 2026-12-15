@@ -473,6 +473,7 @@
       "event": "Event"
     },
     "filterByCategory": "Filter by category",
+    "olderPosts": "Show older posts",
     "noMatch": "No posts in these categories",
     "templates": {
       "title": "Templates (fill in the text in the riders' languages)",

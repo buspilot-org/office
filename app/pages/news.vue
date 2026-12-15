@@ -6,6 +6,12 @@ definePageMeta({ roles: ['owner', 'editor'] })
 
 type T = Database['public']['Tables']
 type PostRow = T['post']['Row']
+// The list shows no bodies: it reads these columns only, and the editor
+// reads the whole post when it opens (office#118).
+const POST_LIST_COLUMNS = 'id, title, category, audience_id, route_id, published_at, expires_at, send_push, created_at'
+type PostListRow = Pick<PostRow, 'id' | 'title' | 'category' | 'audience_id' | 'route_id' | 'published_at' | 'expires_at' | 'send_push' | 'created_at'>
+// Newest posts first, a page at a time.
+const POST_PAGE = 50
 type LinkRow = T['operator_link']['Row']
 
 const { t } = useI18n()
@@ -15,25 +21,47 @@ const text = useText()
 const notify = useNotify()
 
 const tab = ref<'posts' | 'links'>('posts')
-const posts = shallowRef<PostRow[]>([])
+const posts = shallowRef<PostListRow[]>([])
+const morePosts = ref(false)
 const links = shallowRef<LinkRow[]>([])
 const audiences = shallowRef<{ id: string, name: unknown }[]>([])
 const routes = shallowRef<{ id: string, name: unknown }[]>([])
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   const [p, l, a, r] = await Promise.all([
-    supabase.from('post').select('*').eq('operator_id', operatorId).order('created_at', { ascending: false }),
+    postPage(operatorId, null),
     supabase.from('operator_link').select('*').eq('operator_id', operatorId).order('sort_order'),
     supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
     supabase.from('route').select('id, name').eq('operator_id', operatorId).order('sort_order'),
   ])
   if (isStale()) return
   for (const res of [p, l, a, r]) if (res.error) throw res.error
-  posts.value = p.data ?? []
+  posts.value = (p.data ?? []).slice(0, POST_PAGE)
+  morePosts.value = (p.data?.length ?? 0) > POST_PAGE
   links.value = l.data ?? []
   audiences.value = a.data ?? []
   routes.value = r.data ?? []
 })
+
+// One row more than a page tells whether older posts are left.
+function postPage(operatorId: string, before: string | null) {
+  let q = supabase.from('post').select(POST_LIST_COLUMNS).eq('operator_id', operatorId)
+  if (before) q = q.lt('created_at', before)
+  return q.order('created_at', { ascending: false }).order('id').limit(POST_PAGE + 1)
+}
+const loadingMore = ref(false)
+async function loadMorePosts() {
+  const operatorId = op.currentId.value
+  const last = posts.value.at(-1)
+  if (!operatorId || !last || loadingMore.value) return
+  loadingMore.value = true
+  const { data, error: err } = await postPage(operatorId, last.created_at)
+  loadingMore.value = false
+  if (op.currentId.value !== operatorId || posts.value.at(-1)?.id !== last.id) return
+  if (err) return notify.error(err)
+  posts.value = [...posts.value, ...(data ?? []).slice(0, POST_PAGE)]
+  morePosts.value = (data?.length ?? 0) > POST_PAGE
+}
 
 const nameOf = (list: { id: string, name: unknown }[], id: string | null) => (id ? text(list.find(x => x.id === id)?.name) : null)
 const statusColor: Record<PostStatus, string> = { draft: 'default', scheduled: 'info', published: 'success', expired: 'default' }
@@ -46,11 +74,22 @@ const visiblePosts = computed(() =>
 )
 const postDialog = ref(false)
 const postSelected = ref<PostRow | null>(null)
-function openPost(p: PostRow | null) {
-  postSelected.value = p
+const openingPost = ref<string | null>(null)
+async function openPost(p: PostListRow | null) {
+  if (!p) {
+    postSelected.value = null
+    postDialog.value = true
+    return
+  }
+  openingPost.value = p.id
+  const { data, error: err } = await supabase.from('post').select('*').eq('id', p.id).single()
+  if (openingPost.value !== p.id) return
+  openingPost.value = null
+  if (err) return notify.error(err)
+  postSelected.value = data
   postDialog.value = true
 }
-const deletingPost = ref<PostRow | null>(null)
+const deletingPost = ref<PostListRow | null>(null)
 const deletePostOpen = computed({ get: () => !!deletingPost.value, set: (v) => { if (!v) deletingPost.value = null } })
 const busy = ref(false)
 async function deletePost() {
@@ -147,7 +186,7 @@ async function deleteLink(l: LinkRow) {
                 <td class="tabular">{{ fmt(p.expires_at) }}</td>
                 <td><v-chip size="small" variant="tonal" :color="statusColor[postStatus(p)]">{{ t(`news.statuses.${postStatus(p)}`) }}</v-chip></td>
                 <td class="text-right text-no-wrap">
-                  <v-btn size="small" variant="text" icon="mdi-pencil" :aria-label="t('common.edit')" @click="openPost(p)" />
+                  <v-btn size="small" variant="text" icon="mdi-pencil" :aria-label="t('common.edit')" :loading="openingPost === p.id" @click="openPost(p)" />
                   <v-btn size="small" variant="text" icon="mdi-delete" :aria-label="t('common.delete')" @click="deletingPost = p" />
                 </td>
               </tr>
@@ -156,6 +195,9 @@ async function deleteLink(l: LinkRow) {
         </v-card>
         <EmptyState v-else-if="!loading && posts.length > 0" icon="mdi-filter-off-outline" :title="t('news.noMatch')" />
         <EmptyState v-else-if="!loading" icon="mdi-bullhorn" :title="t('news.empty')" />
+        <div v-if="morePosts" class="d-flex justify-center mt-3">
+          <v-btn variant="text" prepend-icon="mdi-chevron-down" :loading="loadingMore" data-testid="posts-more" @click="loadMorePosts">{{ t('news.olderPosts') }}</v-btn>
+        </div>
       </v-window-item>
 
       <v-window-item value="links">

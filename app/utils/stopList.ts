@@ -20,53 +20,96 @@ export interface StopItem {
   routes: StopRoute[]
 }
 
+const ROUTE_COLUMNS = 'id, name, short_name, color, text_color, visibility, active'
+
 interface StopRow {
   id: string
   name: unknown
   notes: unknown
   gtfs_id: string | null
-  pattern_stop: { trip_pattern: { archived_at: string | null, route: StopRoute | null } | null }[]
 }
 
-export async function loadStops(supabase: SupabaseClient<Database>, operatorId: string): Promise<{ stops: StopItem[], truncated: boolean }> {
-  const [s, l] = await Promise.all([
+interface PatternRow {
+  route_id: string
+  pattern_stop: { stop_id: string }[]
+}
+
+/**
+ * The stops of an operator with their positions and, unless `routes` is
+ * false, the routes that serve them. Each route is read once and the
+ * patterns bring only stop ids (office#118), instead of every stop
+ * repeating its routes once per pattern.
+ */
+export async function loadStops(
+  supabase: SupabaseClient<Database>,
+  operatorId: string,
+  { routes: withRoutes = true }: { routes?: boolean } = {},
+): Promise<{ stops: StopItem[], truncated: boolean }> {
+  const [s, l, p, r] = await Promise.all([
     fetchAllPages<StopRow>((from, to) => supabase
       .from('stop')
-      .select('id, name, notes, gtfs_id, pattern_stop(trip_pattern(archived_at, route(id, name, short_name, color, text_color, visibility, active)))')
+      .select('id, name, notes, gtfs_id')
       .eq('operator_id', operatorId)
       .order('id')
-      .range(from, to) as unknown as PromiseLike<{ data: StopRow[] | null, error: unknown }>),
+      .range(from, to)),
     fetchAllPages<{ id: string | null, location: unknown }>((from, to) => supabase
       .from('stop_location')
       .select('id, location')
       .eq('operator_id', operatorId)
       .order('id')
       .range(from, to)),
+    // Patterns no longer used (archived, office#55) serve no stop: riders
+    // and public pages do not see them either (server#78).
+    withRoutes
+      ? fetchAllPages<PatternRow>((from, to) => supabase
+          .from('trip_pattern')
+          .select('route_id, pattern_stop(stop_id)')
+          .eq('operator_id', operatorId)
+          .is('archived_at', null)
+          .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: PatternRow[] | null, error: unknown }>)
+      : { rows: [] as PatternRow[], truncated: false },
+    withRoutes
+      ? fetchAllPages<StopRoute>((from, to) => supabase
+          .from('route')
+          .select(ROUTE_COLUMNS)
+          .eq('operator_id', operatorId)
+          .order('sort_order')
+          .order('id')
+          .range(from, to))
+      : { rows: [] as StopRoute[], truncated: false },
   ])
   const where = new Map<string, LngLat>()
   for (const row of l.rows) {
     const g = tryParseWkb(row.location)
     if (row.id && g?.type === 'Point') where.set(row.id, g.coordinates)
   }
-  const stops = s.rows.map((row): StopItem => {
-    const routes = new Map<string, StopRoute>()
-    // Patterns no longer used (archived, office#55) serve no stop: riders
-    // and public pages do not see them either (server#78).
-    for (const ps of row.pattern_stop) {
-      if (ps.trip_pattern?.archived_at) continue
-      const r = ps.trip_pattern?.route
-      if (r && !routes.has(r.id)) routes.set(r.id, r)
+  const routesAt = stopRoutes(p.rows, r.rows)
+  const stops = s.rows.map((row): StopItem => ({
+    id: row.id,
+    name: row.name,
+    notes: row.notes,
+    gtfs_id: row.gtfs_id,
+    coordinates: where.get(row.id) ?? null,
+    routes: routesAt.get(row.id) ?? [],
+  }))
+  return { stops, truncated: s.truncated || l.truncated || p.truncated || r.truncated }
+}
+
+/** Stop id → the routes with a pattern that stops there, each once, in pattern order. */
+export function stopRoutes(patterns: readonly PatternRow[], routes: readonly StopRoute[]): Map<string, StopRoute[]> {
+  const byId = new Map(routes.map(x => [x.id, x]))
+  const out = new Map<string, StopRoute[]>()
+  for (const pattern of patterns) {
+    const route = byId.get(pattern.route_id)
+    if (!route) continue
+    for (const ps of pattern.pattern_stop) {
+      const list = out.get(ps.stop_id)
+      if (!list) out.set(ps.stop_id, [route])
+      else if (!list.includes(route)) list.push(route)
     }
-    return {
-      id: row.id,
-      name: row.name,
-      notes: row.notes,
-      gtfs_id: row.gtfs_id,
-      coordinates: where.get(row.id) ?? null,
-      routes: [...routes.values()],
-    }
-  })
-  return { stops, truncated: s.truncated || l.truncated }
+  }
+  return out
 }
 
 /** A stop's page and QR sheet work while an active public route serves it (server: public_routes_of_stop). */
