@@ -1145,6 +1145,7 @@
     "archiveUsedByTimetable": "Timetable trips use this pattern. First delete those trips on the Schedule page (and make them again on another pattern if needed).",
     "archiveRunsPlanned": "A trip on this pattern is running or planned (such as an extra trip). Please try again once it has finished or been cancelled. Planned trips that did not run stop counting after two days.",
     "showArchived": "Show patterns no longer used ({n})",
+    "archivedNotLoaded": "The stops and line of this pattern could not be loaded. Turn \"Show patterns no longer used\" off and on again.",
     "archivedNote": "This pattern is not in use. It does not show in the schedule or in the rider app.",
     "useAgain": "Use it again",
     "inUseAgain": "This pattern can be used again. You can add trips on the Schedule page. Riders' follows come back when riders follow again.",

@@ -31,15 +31,15 @@ const audiences = shallowRef<{ id: string, name: unknown }[]>([])
 const routes = shallowRef<{ id: string, name: unknown }[]>([])
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+  const shown = postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE
   const [p, l, a, r] = await Promise.all([
-    postPage(operatorId, null, postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE),
+    postPage(operatorId, null, shown),
     supabase.from('operator_link').select('*').eq('operator_id', operatorId).order('sort_order'),
     supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
     supabase.from('route').select('id, name').eq('operator_id', operatorId).order('sort_order'),
   ])
   if (isStale()) return
   for (const res of [p, l, a, r]) if (res.error) throw res.error
-  const shown = postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE
   posts.value = (p.data ?? []).slice(0, shown)
   morePosts.value = (p.data?.length ?? 0) > shown
   postsOf = operatorId
@@ -96,8 +96,9 @@ async function openPost(p: PostListRow | null) {
   const operatorId = op.currentId.value
   openingPost.value = p.id
   const { data, error: err } = await supabase.from('post').select('*').eq('id', p.id).single()
-  if (mine !== openSeq || postDialog.value || op.currentId.value !== operatorId) return
+  if (mine !== openSeq) return
   openingPost.value = null
+  if (postDialog.value || op.currentId.value !== operatorId) return
   if (err) return notify.error(err)
   postSelected.value = data
   postDialog.value = true

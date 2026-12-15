@@ -254,6 +254,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
           <v-col cols="12" lg="5">
             <v-card border flat>
               <v-progress-linear v-if="waitingArchived && loadingArchived" indeterminate color="primary" />
+              <div v-else-if="waitingArchived" class="text-body-2 text-medium-emphasis pa-3" data-testid="archived-not-loaded">{{ t('patterns.archivedNotLoaded') }}</div>
               <v-table density="compact" data-testid="pattern-stops">
                 <thead>
                   <tr>
@@ -288,7 +289,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
             <ClientOnly>
               <RouteMap :line="line" :stops="mapStops" :color="route.color" />
             </ClientOnly>
-            <div v-if="!line && !(waitingArchived && loadingArchived)" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
+            <div v-if="!line && !waitingArchived" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
           </v-col>
         </v-row>
       </template>
