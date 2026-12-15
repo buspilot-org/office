@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:8ece1ec552ad5dfbe01bf58f3b0d881687ef1a2dddba889a12e9eea658fb7346
+prose_version: threat-model.md@sha256:90bb766083a247d7566228b4d0d71e8089ea23c8c189982277f9b8bd10c80c76
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 160
+  documented: 164
   maintainer: 51
   inferred: 0
   assumption: 0
@@ -223,7 +223,7 @@ entry_points:
       source: 'README "Audiences and invite codes": "member counts (never who'
     obligation_id: ob-trusted
 - id: table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code,
-    issue_vehicle_phone_id, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
+    issue_vehicle_phone_id, issue_bus_screen_code, revoke_bus_screen, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
     mark_operator_seen, list_staff, service_days, resolve_public_code)
   component: spa
   parameters:
@@ -319,6 +319,18 @@ entry_points:
       kind: documented
       source: app/utils/busPhone.ts header
     obligation_id: ob-trusted-the-id-is-a-credential-d-bus-phone-qr-is
+- id: bus screen dialog
+  component: spa
+  parameters:
+  - name: the one-time code from issue_bus_screen_code
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: trusted; the code is a credential while it works (D-BUS-SCREEN-CODE-IS-CREDENTIAL)
+    provenance:
+      kind: documented
+      source: app/utils/busScreen.ts header; app/components/BusScreenDialog.vue header
+    obligation_id: ob-trusted-the-code-is-a-credential-d-bus-screen-code
 - id: public stop and route sheet
   component: qr-and-print
   parameters:
@@ -1589,6 +1601,28 @@ properties_disclaimed:
     kind: documented
     source: 'app/utils/busPhone.ts header: "holds the vehicle''s phone ID, which is the credential for that bus''s location:
       only owners and editors see it"'
+- id: D-BUS-SCREEN-CODE-IS-CREDENTIAL
+  components:
+  - spa
+  statement: 'a bus screen code that is safe to share: whoever enters it first within its 30 minutes connects a screen to
+    that bus; Office shows it only to owners and editors, keeps it only in the open dialog and says to keep it private; disconnecting leaves the open shift and its device ID'
+  conditions: 'spa; server P-BUS-SCREEN-CODE. Basis: stated'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: i18n/locales/en.json busScreen.keepPrivate; app/components/BusScreenDialog.vue header
+- id: D-BUS-SCREEN-WHO-TAPPED
+  components:
+  - spa
+  statement: 'who used a bus screen: crew pick their name without a PIN; the shift log page marks a bus screen shift, the
+    CSV export and checklist records do not'
+  conditions: 'spa; server D-BUS-SCREEN-PICK-NOT-AUTHENTICATED. Basis: stated'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: buspilot-org/server README "Bus screens"; app/pages/shifts.vue:258
 - id: D-SETUP-QR-SHAREABLE
   components:
   - qr-and-print
@@ -1728,6 +1762,14 @@ downstream_responsibilities:
   provenance:
     kind: documented
     source: "app/utils/busPhone.ts\n  header; server model R-DEVICE-ID-SECRET"
+- id: R-BUS-SCREEN-CODE
+  component: spa
+  statement: show a bus screen code only on the screen it is for, and disconnect a screen that is lost, stolen or no longer
+    in the bus, then end the bus's open shift .
+  enforces: []
+  provenance:
+    kind: documented
+    source: i18n/locales/en.json busScreen.keepPrivate; server model R-BUS-SCREEN-CODE
 - id: R-VISIBILITY-CHOICE
   component: qr-and-print
   statement: set public only on routes whose stops may be public; a public route's printed sheet shows it to anyone .
@@ -1779,6 +1821,14 @@ known_misuses:
   provenance:
     kind: documented
     source: threat-model.md §1.14, from README "Scripts", "Build variables"; app/utils/busPhone.ts header
+- id: mu-share-bus-screen-code
+  components:
+  - spa
+  pattern: sending a photo of a bus screen code or putting it up
+  safer_alternative: show it only on the screen it is for; disconnect the screen if it leaked
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, from i18n/locales/en.json busScreen.keepPrivate
 - id: mu-school-route-public
   components:
   - qr-and-print
