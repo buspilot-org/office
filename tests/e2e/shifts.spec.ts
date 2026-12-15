@@ -409,7 +409,7 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     const csv = await readFile((await download.path())!, 'utf8')
     expect(csv.startsWith('﻿')).toBe(true)
     const lines = csv.slice(1).trim().split('\r\n')
-    expect(lines[0]).toContain('日時 (Asia/Tokyo),チェックリスト,実施するとき,車両,運転者・スタッフ,運転者・スタッフのID,バス用画面で開始,結果')
+    expect(lines[0]).toContain('日時 (Asia/Tokyo),チェックリスト,実施するとき,車両,運転者・スタッフ,運転者・スタッフのID,バス用画面で回答,結果')
     expect(lines[0]).toContain('確認者')
     expect(lines[0]).toContain('使用したアルコール検知器')
     const ours = lines.filter(l => l.includes(shiftVehicleName))

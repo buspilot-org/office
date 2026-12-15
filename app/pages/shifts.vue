@@ -43,7 +43,7 @@ const applied = ref<{ from: string, to: string } | null>(null)
 const truncated = ref(false)
 
 const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, bus_screen, ended_at, ended_how, ended_by, takeover_of, tracking_device_id, shift_crew(user_id, role, tracking, joined_at, left_at)'
-const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind, shift(bus_screen)'
+const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind, device_id'
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   if (!rangeValid.value) return

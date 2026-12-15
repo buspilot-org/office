@@ -766,7 +766,7 @@
     "notAllowed": "このチェックは確認できません。ほかのオーナーか編集者にご依頼ください。",
     "answeredAgain": "本人が答え直して合格しました（{time}）。両方の記録を残しています。",
     "answeredAgainCsv": "本人が答え直し",
-    "busScreen": "バス用画面の乗務（名前を選んで開始したため、本人が答えたとは限りません）",
+    "busScreen": "バス用画面で答えた記録（名前を選ぶだけで答えられるため、本人が答えたとは限りません）",
     "awaitingAnswerAgain": "本人が答え直すか、ほかのオーナーか編集者が確認するまで、乗務を開始できません。",
     "confirmOwnAnswerAgain": "間違いだった場合は、車両アプリでもう一度答えてください。"
   },
@@ -825,6 +825,7 @@
     "handover": "引き継ぎ元",
     "handoverId": "引き継ぎ元のID",
     "busScreen": "バス用画面で開始",
+    "busScreenAnswered": "バス用画面で回答",
     "yes": "はい",
     "no": "いいえ",
     "checkedAt": "日時",

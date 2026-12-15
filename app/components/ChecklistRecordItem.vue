@@ -4,9 +4,9 @@
 // confirm a failed check here (confirm_checklist_record): confirming a failed
 // blocking check lets that person start a shift again. A mistaken "no" on
 // the short alcohol check is cleared by the person answering again
-// (server#38): both records stay, the failed one says so. A record of a
-// shift started on a bus screen says so too (office#134): the name was
-// picked there without a PIN.
+// (server#38): both records stay, the failed one says so. A record answered
+// on a bus screen says so too (office#134): the name was picked there
+// without a PIN.
 import type { RecordRow } from '~/utils/shiftLog'
 
 const props = defineProps<{

@@ -64,11 +64,11 @@ export interface RecordRow {
    */
   cleared_by_record_id: string | null
   /**
-   * The record's shift, for its bus screen mark (office#134): on a bus
-   * screen, people pick their name without a PIN, so the named person may
-   * not be who answered. Null without a shift; optional for older test rows.
+   * The phone or screen that sent the record. A bus screen's ID starts with
+   * "bps-" (server#269): there people pick their name without a PIN, so the
+   * named person may not be who answered (office#134).
    */
-  shift?: { bus_screen: boolean } | null
+  device_id: string | null
 }
 
 export interface TripLike {
@@ -162,9 +162,16 @@ export function canAnswerAgain(r: Pick<RecordRow, 'template' | 'template_kind' |
   return failed.length > 0 && failed.every(a => a.key === 'no_alcohol')
 }
 
-/** The record belongs to a shift started on a bus screen (office#134). */
-export function recordOnBusScreen(r: Pick<RecordRow, 'shift'>): boolean {
-  return r.shift?.bus_screen === true
+/** The ID prefix of a bus screen's device (server#269, bus_screen.device_id). */
+export const BUS_SCREEN_DEVICE_PREFIX = 'bps-'
+
+/**
+ * The record was answered on a bus screen (office#134). Read from the
+ * device, not the shift: a check answered there before the shift started,
+ * or one that failed so no shift started, has no shift or not that one.
+ */
+export function recordOnBusScreen(r: Pick<RecordRow, 'device_id'>): boolean {
+  return !!r.device_id?.startsWith(BUS_SCREEN_DEVICE_PREFIX)
 }
 
 /** Failed checks nobody has confirmed yet: shown separately, so a routine look does not miss one. */
@@ -293,7 +300,7 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
     // The name as it was at the check (the record's copy), and the person's
     // ID, which never changes (server#202); the same for who confirmed
     // (office#109).
-    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'busScreen', 'result', 'failedItems', 'confirmedBy', 'confirmedById', 'confirmedAt'].map(k => csvHeader(k, ctx)),
+    ...['checkedAt', 'checklist', 'moment', 'vehicle', 'person', 'personId', 'busScreenAnswered', 'result', 'failedItems', 'confirmedBy', 'confirmedById', 'confirmedAt'].map(k => csvHeader(k, ctx)),
     ...columns.map(c => c.label),
   ]
   const rows = records.map((r) => {
@@ -306,9 +313,8 @@ export function recordsCsv(records: readonly RecordRow[], ctx: CsvContext): stri
       r.vehicle_name,
       r.user_name ?? ctx.name(r.user_id),
       r.user_id ?? '',
-      // The shift was started on a bus screen, so the name was picked there
-      // without a PIN (office#134). Empty for a record without a shift.
-      r.shift ? (recordOnBusScreen(r) ? ctx.t('csv.yes') : ctx.t('csv.no')) : '',
+      // Answered on a bus screen: the name was picked there without a PIN (office#134).
+      recordOnBusScreen(r) ? ctx.t('csv.yes') : ctx.t('csv.no'),
       r.passed ? ctx.t('checks.passed') : ctx.t('checks.failed'),
       answers.filter(a => !a.ok).map(a => pickText(a.label, ctx.locale, ctx.languages)).join(' / '),
       answeredAgain(r) ? ctx.t('checks.answeredAgainCsv') : r.confirmed_by ? ctx.name(r.confirmed_by) : '',

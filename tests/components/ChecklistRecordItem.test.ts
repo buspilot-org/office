@@ -21,20 +21,21 @@ const record = (over: Partial<RecordRow> = {}): RecordRow => ({
   checked_at: '2026-11-28T22:35:00Z',
   confirmed_by: null,
   confirmed_at: null,
+  device_id: null,
   ...over,
 })
 
 const props = (r: RecordRow) => ({ record: r, name: (id: string | null) => id ?? '', optionLabel: () => null })
 
 describe('ChecklistRecordItem', () => {
-  it('says when the record belongs to a shift started on a bus screen (office#134)', async () => {
-    const w = await mountSuspended(ChecklistRecordItem, { props: props(record({ shift: { bus_screen: true } })) })
-    expect(w.find('[data-testid="record-bus-screen"]').text()).toContain('Bus screen shift')
+  it('says when the record was answered on a bus screen (office#134)', async () => {
+    const w = await mountSuspended(ChecklistRecordItem, { props: props(record({ shift_id: null, device_id: 'bps-0123456789abcdef0123456789abcdef' })) })
+    expect(w.find('[data-testid="record-bus-screen"]').text()).toContain('Answered on the bus screen')
   })
 
-  it('shows no mark for other shifts or without a shift', async () => {
-    for (const shift of [{ bus_screen: false }, null, undefined]) {
-      const w = await mountSuspended(ChecklistRecordItem, { props: props(record({ shift })) })
+  it('shows no mark for a record from a phone or without a device', async () => {
+    for (const device_id of ['phone-123', null]) {
+      const w = await mountSuspended(ChecklistRecordItem, { props: props(record({ device_id })) })
       expect(w.find('[data-testid="record-bus-screen"]').exists()).toBe(false)
     }
   })
