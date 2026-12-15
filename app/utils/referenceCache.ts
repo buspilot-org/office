@@ -9,7 +9,8 @@
 // person, another tab) show after the max age at the latest.
 //
 // The cache lives in this tab's memory only (Office is a single-page app,
-// ssr: false). Signing out clears it. Callers must not change what they get:
+// ssr: false). It is cleared when someone signs out here and when another
+// person's memberships load (useOperator). Callers must not change what they get:
 // the same arrays go to every page that asks.
 
 export const REFERENCE_MAX_AGE_MS = 5 * 60_000
@@ -41,11 +42,17 @@ export function cachedReference<T>(operatorId: string, kind: ReferenceKind, read
   return value
 }
 
-/** Forgets the operator's reference data (all kinds, or the ones named); without an operator, everything. */
+/**
+ * Forgets reference data: of one operator or (without one) of every
+ * operator; all kinds, or the ones named.
+ */
 export function forgetReferences(operatorId?: string | null, kinds?: readonly ReferenceKind[]) {
-  if (!operatorId) {
+  if (!operatorId && !kinds) {
     entries.clear()
     return
   }
-  for (const kind of kinds ?? (['vehicles', 'routes', 'schedule', 'staff', 'staffRecords'] as const)) entries.delete(keyOf(operatorId, kind))
+  for (const key of [...entries.keys()]) {
+    const [op, kind] = key.split('/') as [string, ReferenceKind]
+    if ((!operatorId || op === operatorId) && (!kinds || kinds.includes(kind))) entries.delete(key)
+  }
 }

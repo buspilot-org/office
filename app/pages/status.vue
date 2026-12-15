@@ -29,8 +29,8 @@ const engineUnreachable = ref(false)
 // The engine refused the session (expired): sign in again, not "no connection".
 const engineSignedOut = ref(false)
 let namesLoadedFor: string | null = null
-// People on a shift the names were already loaded for (office#117): someone
-// who has left stays unknown, and is not a reason to load the names again.
+// People on a shift the names were read fresh for (office#117): someone who
+// has left stays unknown, and is not a reason to read the names again.
 const namesTried = new Set<string>()
 const checkedAt = ref<Date | null>(null)
 
@@ -74,16 +74,18 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   engineUnreachable.value = eng.failed
   engineSignedOut.value = eng.signedOut
   checkedAt.value = new Date()
-  // Names once per operator, again only when someone new and unknown is on
-  // a shift; that load skips the cache, since the person may have just joined.
+  // Names once per operator (another page may have read them). Someone on
+  // a shift still unknown: read them fresh, since the person may have just
+  // joined; once that read worked, the same people never read them again.
   const ids = shifts.value.flatMap(x => x.shift_crew.map(c => c.user_id))
-  if (namesLoadedFor !== operatorId) namesTried.clear()
-  const unknown = ids.filter(id => !staffNames.names.value.has(id) && !namesTried.has(id))
-  if (namesLoadedFor !== operatorId || unknown.length > 0) {
-    const fresh = namesLoadedFor === operatorId
+  if (namesLoadedFor !== operatorId) {
+    namesTried.clear()
     namesLoadedFor = operatorId
-    for (const id of ids) namesTried.add(id)
-    await staffNames.load(operatorId, isStale, { fresh })
+    await staffNames.load(operatorId, isStale)
+    if (isStale()) return
+  }
+  if (ids.some(id => !staffNames.names.value.has(id) && !namesTried.has(id))) {
+    if (await staffNames.load(operatorId, isStale, { fresh: true })) for (const id of ids) namesTried.add(id)
   }
 })
 

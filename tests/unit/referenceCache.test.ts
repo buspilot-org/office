@@ -54,4 +54,16 @@ describe('cachedReference', () => {
     await cachedReference('op2', 'vehicles', read)
     expect(read).toHaveBeenCalledTimes(6)
   })
+
+  it('forgets one kind at every operator', async () => {
+    const read = vi.fn(async () => 1)
+    await cachedReference('op1', 'staff', read)
+    await cachedReference('op2', 'staff', read)
+    await cachedReference('op1', 'vehicles', read)
+    forgetReferences(null, ['staff'])
+    await cachedReference('op1', 'staff', read)
+    await cachedReference('op2', 'staff', read)
+    await cachedReference('op1', 'vehicles', read)
+    expect(read).toHaveBeenCalledTimes(5)
+  })
 })

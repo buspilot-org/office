@@ -31,6 +31,8 @@ watch(() => op.currentId.value, (id) => {
 const ownNameBump = useOwnNameSaved()
 function ownNameSaved(name: string | null) {
   myName.value = name
+  // One's name shows at every operator: no staff list kept anywhere has it.
+  forgetReferences(null, ['staff'])
   ownNameBump.value++
 }
 const me = computed(() => user.value?.sub ? { userId: user.value.sub, name: myName.value } : null)

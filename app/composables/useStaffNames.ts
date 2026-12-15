@@ -47,19 +47,21 @@ export function useStaffNames() {
    * people who have left (office#29): for pages that only show current staff,
    * such as drivers and vehicles. With `fresh`, it reads them again instead
    * of taking what another page read in the last minutes (someone new on a
-   * shift may have just joined).
+   * shift may have just joined). Resolves to whether the staff list was read
+   * and applied.
    */
-  async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean, pastStaff?: boolean, fresh?: boolean } = {}) {
+  async function load(operatorId: string, isStale: () => boolean = () => false, opts: { strict?: boolean, pastStaff?: boolean, fresh?: boolean } = {}): Promise<boolean> {
     last = { operatorId, opts: { strict: opts.strict, pastStaff: opts.pastStaff } }
     if (opts.fresh) forgetReferences(operatorId, ['staff', 'staffRecords'])
     const mine = ++loadSeq
     loadsOnTheWay++
     try {
       const [list, records] = await fetchNames(operatorId, opts)
-      if (isStale() || mine !== loadSeq) return
+      if (isStale() || mine !== loadSeq) return false
       if (list.error && opts.strict) throw list.error
       added = new Map()
       apply(list, records)
+      return !list.error
     }
     finally {
       loadsOnTheWay--
@@ -79,6 +81,8 @@ export function useStaffNames() {
     const { operatorId, opts } = last
     const atLoad = loadSeq
     const mine = ++refreshSeq
+    // The layout forgets the staff lists too; this keeps the composable right
+    // on its own (two pages mounted read twice, which is rare).
     forgetReferences(operatorId, ['staff'])
     const [list, records] = await fetchNames(operatorId, opts)
     if (op.currentId.value !== operatorId || atLoad !== loadSeq || mine !== refreshSeq) return

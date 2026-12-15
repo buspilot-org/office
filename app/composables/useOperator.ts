@@ -65,6 +65,9 @@ export function useOperator() {
 
   async function load(userId: string, force = false) {
     if (!force && loadedFor.value === userId && memberships.value) return
+    // Another person signed in (a session that ran out, a sign-out in
+    // another tab): nothing read for the one before stays (office#117).
+    if (loadedFor.value !== userId) forgetReferences()
     const { data, error } = await supabase
       .from('staff_role')
       .select(`role, can_book, operator:operator_id (${OPERATOR_COLUMNS})`)
