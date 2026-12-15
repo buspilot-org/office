@@ -4,7 +4,7 @@
 `buspilot-org/brand` repository (`tokens/`). Don't edit them here: change
 `tokens/colors.json` there, run its build script and copy both files again.
 The icons in `public/` (`favicon.*`, `apple-touch-icon.png`, `icon-*.png`)
-come from `icons/web/` and the fonts in `public/fonts/` from `fonts/` in the
+come from `icons/web/` and the fonts in `public/fonts/` from `fonts/web/` in the
 same repository. The map markers in `public/markers/` (`stop`, `start`,
 `destination`, `loop`, `route-arrow`) are copied unchanged from `markers/`.
 
