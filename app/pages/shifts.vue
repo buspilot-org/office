@@ -158,14 +158,29 @@ function tripLabel(trip: TripRow): string {
     : (trip.route ? (trip.route.short_name || text(trip.route.name)) : t('shifts.trip'))
   return `${trip.started_at ? formatClock(trip.started_at, op.timezone.value) : ''} ${what}`.trim()
 }
-const shiftTrips = (s: ShiftRow) => tripsInShift(s, trips.value, now.value, changes.value)
 const shiftRecords = (s: ShiftRow) => records.value.filter(r => r.shift_id === s.id).sort((a, b) => a.checked_at.localeCompare(b.checked_at))
+// Per shift, worked out once per load rather than on every render (office#39).
+const changesByShift = computed(() => {
+  const map = new Map<string, VehicleChangeRow[]>()
+  for (const c of changes.value) map.set(c.shift_id, [...(map.get(c.shift_id) ?? []), c])
+  for (const [id, list] of map) map.set(id, changesOf(id, list))
+  return map
+})
+const shiftChanges = (s: ShiftRow) => changesByShift.value.get(s.id) ?? []
+const shiftTrips = (s: ShiftRow) => tripsInShift(s, trips.value, now.value, shiftChanges(s))
 // The alcohol check that let the drive start, still linked to an earlier
 // shift of the driver (reused within the hour, office#39).
-const shiftReusedAlcohol = (s: ShiftRow) => reusedAlcoholCheck(s, records.value)
-const shiftChanges = (s: ShiftRow) => changesOf(s.id, changes.value)
-// The bus the shift started on, when it changed since (the row shows the bus it is on now).
-const startedOn = (s: ShiftRow) => (shiftChanges(s).length > 0 ? vehicleSegments(s, changes.value)[0]!.vehicle_name : null)
+const reusedByShift = computed(() => new Map(shifts.value.map(s => [s.id, reusedAlcoholCheck(s, records.value, shifts.value)])))
+const shiftReusedAlcohol = (s: ShiftRow) => reusedByShift.value.get(s.id) ?? null
+// Under the bus it is on now, what changed: the bus it started on, or (when
+// it changed back to that bus) just that it changed.
+function busChangedNote(s: ShiftRow): string | null {
+  const list = shiftChanges(s)
+  if (list.length === 0) return null
+  const first = vehicleSegments(s, list)[0]!
+  const same = first.vehicle_id ? first.vehicle_id === s.vehicle_id : first.vehicle_name === s.vehicle_name
+  return same ? t('shifts.busChangedBack') : t('shifts.startedOn', { vehicle: first.vehicle_name })
+}
 const shiftById = (id: string | null) => (id ? shifts.value.find(s => s.id === id) ?? null : null)
 // Taken over at the start of a shift, or by someone who changed to this bus (office#39).
 const takenOverBy = (s: ShiftRow) => shifts.value.find(x => x.takeover_of === s.id) ?? shiftById(changes.value.find(c => c.takeover_of === s.id)?.shift_id ?? null)
@@ -290,7 +305,7 @@ function exportChecks(onlyAlcohol: boolean) {
             <div class="d-flex flex-wrap align-center ga-2">
               <v-icon icon="mdi-bus" />
               <span class="text-subtitle-1 font-weight-bold">{{ s.vehicle_name }}</span>
-              <span v-if="startedOn(s)" class="text-body-2 text-medium-emphasis" data-testid="shift-started-on">{{ t('shifts.startedOn', { vehicle: startedOn(s) }) }}</span>
+              <span v-if="busChangedNote(s)" class="text-body-2 text-medium-emphasis" data-testid="shift-started-on">{{ busChangedNote(s) }}</span>
               <StatusChip :tone="endedChip(s).tone" data-testid="shift-ended">{{ endedChip(s).label }}</StatusChip>
               <v-spacer />
               <span class="tabular text-body-2" data-testid="shift-times">

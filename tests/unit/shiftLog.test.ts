@@ -171,8 +171,8 @@ describe('CSV', () => {
   it('exports one row per shift', () => {
     const csv = shiftsCsv([shift], [{ id: 't1', vehicle_id: 'v1', started_at: '2026-11-28T23:00:00Z', ended_at: null, label: '08:00 A' }], ctx)
     const [header, row] = csv.trim().split('\r\n')
-    expect(header).toBe('csv.vehicle,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
-    expect(row).toBe('Bus 1,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,N:u2,u2,csv.yes,08:00 A,,')
+    expect(header).toBe('csv.vehicle,csv.busChanges,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
+    expect(row).toBe('Bus 1,,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,N:u2,u2,csv.yes,08:00 A,,')
     // A handover names the person who handed over, with their ID (office#109).
     const next: ShiftRow = { ...shift, id: 's2', takeover_of: 's1', shift_crew: [{ user_id: 'u3', role: 'driver', tracking: false, joined_at: shift.ended_at!, left_at: null }] }
     const rows = shiftsCsv([next, shift], [], ctx).trim().split('\r\n')
@@ -339,7 +339,23 @@ describe('bus changes (office#39)', () => {
     expect(tripsInShift(changed, trips).map(t => t.id)).toEqual(['a', 'd', 'e', 'f'])
     // The CSV uses the same stretches.
     const labelled = trips.map(t => ({ ...t, label: t.id }))
-    expect(shiftsCsv([changed], labelled, ctx, changes)).toContain(',a / c / e / f,')
+    const csvRow = shiftsCsv([changed], labelled, ctx, changes).trim().split('\r\n')[1]!
+    expect(csvRow).toContain(',a / c / e / f,')
+    // The vehicle column has the changes next to it, so other buses' trips make sense.
+    expect(csvRow.startsWith('Bus 2,07:52 Bus 2 → Bus 1 / 10:00 Bus 1 → Bus 2,')).toBe(true)
+  })
+
+  it('keeps deleted buses by name and runs an open shift until now', () => {
+    const gone = [change({ from_vehicle_id: null, from_vehicle_name: 'Old bus' })]
+    const open: ShiftRow = { ...shift, ended_at: null, ended_how: null }
+    const segs = vehicleSegments(open, gone)
+    expect(segs.map(x => [x.vehicle_id, x.vehicle_name, x.to])).toEqual([[null, 'Old bus', '2026-11-28T22:52:00Z'], ['v1', 'Bus 1', null]])
+    const trips = [
+      { id: 'x', vehicle_id: null, started_at: '2026-11-28T22:45:00Z', ended_at: null },
+      { id: 'y', vehicle_id: 'v1', started_at: '2026-11-29T05:00:00Z', ended_at: null },
+      { id: 'z', vehicle_id: 'v1', started_at: '2026-11-29T07:00:00Z', ended_at: null },
+    ]
+    expect(tripsInShift(open, trips, new Date('2026-11-29T06:00:00Z'), gone).map(t => t.id)).toEqual(['y'])
   })
 
   it('finds the alcohol check reused from the driver\'s earlier shift', () => {
@@ -358,6 +374,15 @@ describe('bus changes (office#39)', () => {
     expect(reusedAlcoholCheck(later, [alcohol({ checked_at: '2026-11-28T22:41:00Z' })])).toBeNull()
     expect(reusedAlcoholCheck(later, [alcohol({ template: null })])).toBeNull()
     expect(reusedAlcoholCheck({ ...later, started_by: null }, [alcohol({})])).toBeNull()
+    // As the server: only from a shift the person ended themself, and no
+    // failed blocking check of theirs since.
+    const earlier = (over: Partial<ShiftRow>): ShiftRow => ({ ...shift, id: 's0', ended_at: '2026-11-28T22:30:00Z', ended_how: 'by_hand', ended_by: 'u1', ...over })
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({})])?.id).toBe('a1')
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({ ended_how: 'takeover', ended_by: 'u2' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({ ended_by: 'u9' })])).toBeNull()
+    expect(reusedAlcoholCheck(later, [alcohol({})], [earlier({ ended_at: null, ended_how: null })])).toBeNull()
+    const failedSince = alcohol({ id: 'f', shift_id: null, passed: false, blocking_failed: true, checked_at: '2026-11-28T22:10:00Z' })
+    expect(reusedAlcoholCheck(later, [alcohol({}), failedSince], [earlier({})])).toBeNull()
   })
 
   it('splits IDs into groups', () => {

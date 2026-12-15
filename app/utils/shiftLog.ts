@@ -204,15 +204,23 @@ export const SHIFT_START_CHECK_MAX_AGE_MS = 60 * 60 * 1000
 export function reusedAlcoholCheck<T extends Pick<RecordRow, 'id' | 'template' | 'moment' | 'blocking_failed' | 'user_id' | 'shift_id' | 'checked_at'>>(
   shift: Pick<ShiftRow, 'id' | 'started_at' | 'started_by'>,
   records: readonly T[],
+  shifts: readonly Pick<ShiftRow, 'id' | 'ended_at' | 'ended_how' | 'ended_by'>[] = [],
 ): T | null {
   if (!shift.started_by) return null
   const isStartAlcohol = (r: T) => r.template === 'alcohol_check' && r.moment === 'shift_start' && !r.blocking_failed
   if (records.some(r => r.shift_id === shift.id && isStartAlcohol(r))) return null
   const start = new Date(shift.started_at).getTime()
-  const candidates = records.filter((r) => {
-    if (!isStartAlcohol(r) || r.user_id !== shift.started_by || !r.shift_id || r.shift_id === shift.id) return false
+  const mine = records.filter(r => r.user_id === shift.started_by && r.moment === 'shift_start')
+  const candidates = mine.filter((r) => {
+    if (!isStartAlcohol(r) || !r.shift_id || r.shift_id === shift.id) return false
     const at = new Date(r.checked_at).getTime()
-    return at <= start && at > start - SHIFT_START_CHECK_MAX_AGE_MS
+    if (at > start || at <= start - SHIFT_START_CHECK_MAX_AGE_MS) return false
+    // As the server (private.shift_start_record): only from a shift the
+    // person ended themself before this one started (when it is loaded)...
+    const earlier = shifts.find(x => x.id === r.shift_id)
+    if (earlier && !(earlier.ended_at && earlier.ended_at <= shift.started_at && earlier.ended_how === 'by_hand' && earlier.ended_by === shift.started_by)) return false
+    // ...and no failed blocking shift-start check of theirs after it.
+    return !mine.some(f => f.blocking_failed && f.checked_at > r.checked_at && new Date(f.checked_at).getTime() <= start)
   })
   return candidates.sort((a, b) => b.checked_at.localeCompare(a.checked_at))[0] ?? null
 }
@@ -320,7 +328,7 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
   // Names are the people's own and may change, and two people may share one;
   // the IDs never do (server#202), so each name column has an ID column
   // (office#109).
-  const header = ['vehicle', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
+  const header = ['vehicle', 'busChanges', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
   // Who handed a shift's vehicle over: its last driver to join (the driver
   // may change during a shift), else who started it.
   const driverOf = (s: ShiftRow) => sortedCrew(s.shift_crew).filter(c => c.role === 'driver').at(-1)?.user_id ?? s.started_by ?? null
@@ -333,6 +341,8 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
     const handoverId = handedOver ? driverOf(handedOver) : null
     return [
       s.vehicle_name,
+      // The bus changes (office#39), so the trips of other buses below make sense.
+      changesOf(s.id, changes).map(c => `${formatClock(c.changed_at, ctx.timeZone)} ${c.from_vehicle_name} → ${c.to_vehicle_name}`).join(' / '),
       formatDateTime(s.started_at, ctx.timeZone),
       formatDateTime(s.ended_at, ctx.timeZone),
       s.ended_how ? ctx.t(`endedHow.${s.ended_how}`) : ctx.t('shifts.open'),
