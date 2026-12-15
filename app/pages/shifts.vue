@@ -109,7 +109,8 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   options.value = new Map((items.data ?? []).map(i => [i.id, Array.isArray(i.options) ? i.options as { value: string, label: unknown }[] : []]))
   truncated.value = s.truncated || r.truncated || tripsTruncated
   applied.value = range
-  await staffNames.load(operatorId, isStale)
+  // The records of the period name the people who have left (office#117).
+  await staffNames.load(operatorId, isStale, { pastStaff: false })
   if (isStale()) return
   staffNames.addFrom(records.value)
 })

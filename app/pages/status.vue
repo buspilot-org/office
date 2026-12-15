@@ -17,6 +17,7 @@ const config = useRuntimeConfig()
 const op = useOperator()
 const text = useText()
 const staffNames = useStaffNames()
+const reference = useReferenceData()
 
 const REFRESH_MS = 30_000
 
@@ -28,6 +29,9 @@ const engineUnreachable = ref(false)
 // The engine refused the session (expired): sign in again, not "no connection".
 const engineSignedOut = ref(false)
 let namesLoadedFor: string | null = null
+// People on a shift the names were already loaded for (office#117): someone
+// who has left stays unknown, and is not a reason to load the names again.
+const namesTried = new Set<string>()
 const checkedAt = ref<Date | null>(null)
 
 class SignedOutError extends Error {}
@@ -49,9 +53,9 @@ async function fetchEngine(operatorId: string): Promise<EngineStatus | null> {
   return body
 }
 
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   const [veh, sh, eng] = await Promise.all([
-    supabase.from('vehicle').select('id, name, sign_in_required').eq('operator_id', operatorId).eq('active', true).order('name'),
+    reference.vehicles(operatorId),
     supabase
       .from('shift')
       .select('id, vehicle_id, started_at, started_by, shift_crew(user_id, role, left_at), shift_check(checked_at, status, result)')
@@ -63,30 +67,34 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     ),
   ])
   if (isStale()) return
-  if (veh.error) throw veh.error
   if (sh.error) throw sh.error
-  vehicles.value = veh.data ?? []
+  vehicles.value = veh.filter(v => v.active)
   shifts.value = sh.data as unknown as OpenShiftRow[]
   engine.value = eng.e
   engineUnreachable.value = eng.failed
   engineSignedOut.value = eng.signedOut
   checkedAt.value = new Date()
-  // Names once per operator, again only when someone unknown is on a shift.
+  // Names once per operator, again only when someone new and unknown is on
+  // a shift; that load skips the cache, since the person may have just joined.
   const ids = shifts.value.flatMap(x => x.shift_crew.map(c => c.user_id))
-  if (namesLoadedFor !== operatorId || ids.some(id => !staffNames.names.value.has(id))) {
+  if (namesLoadedFor !== operatorId) namesTried.clear()
+  const unknown = ids.filter(id => !staffNames.names.value.has(id) && !namesTried.has(id))
+  if (namesLoadedFor !== operatorId || unknown.length > 0) {
+    const fresh = namesLoadedFor === operatorId
     namesLoadedFor = operatorId
-    await staffNames.load(operatorId, isStale)
+    for (const id of ids) namesTried.add(id)
+    await staffNames.load(operatorId, isStale, { fresh })
   }
 })
 
 let timer: ReturnType<typeof setInterval> | null = null
 // Back on the tab: fresh at once instead of up to 30 s old.
 function onVisible() {
-  if (document.visibilityState === 'visible' && !loading.value) void reload()
+  if (document.visibilityState === 'visible' && !loading.value) void refresh()
 }
 onMounted(() => {
   timer = setInterval(() => {
-    if (!loading.value && document.visibilityState === 'visible') void reload()
+    if (!loading.value && document.visibilityState === 'visible') void refresh()
   }, REFRESH_MS)
   document.addEventListener('visibilitychange', onVisible)
 })

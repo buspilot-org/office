@@ -86,8 +86,8 @@ export function useTodayData(options: { paused: () => boolean }) {
     const [sch, run, veh, rt, sp, au, dv] = await Promise.all([
       loadSchedule(operatorId),
       calendarsRunningOn(operatorId, date),
-      supabase.from('vehicle').select('id, name, active').eq('operator_id', operatorId).order('name'),
-      supabase.from('route').select('id, name, visibility').eq('operator_id', operatorId).order('sort_order'),
+      reference.vehicles(operatorId),
+      reference.routes(operatorId),
       // Paged: PostgREST returns at most 1000 rows (office#116).
       fetchAllPages<{ id: string, name: unknown }>((from, to) => supabase.from('stop').select('id, name').eq('operator_id', operatorId).order('id').range(from, to)),
       // Drivers may not read audiences (RLS), so they cannot choose them.
@@ -97,13 +97,13 @@ export function useTodayData(options: { paused: () => boolean }) {
         : null,
       loadHolidays(),
     ])
-    for (const res of [veh, rt, au, dv]) if (res?.error) throw res.error
+    for (const res of [au, dv]) if (res?.error) throw res.error
     return {
       apply() {
         schedule.value = { patterns: sch.patterns, trips: sch.trips }
         running.value = run
-        vehicles.value = veh.data ?? []
-        routes.value = rt.data ?? []
+        vehicles.value = [...veh]
+        routes.value = [...rt]
         stops.value = [...sp.rows].sort((a, b) => text(a.name).localeCompare(text(b.name)))
         audiences.value = au ? au.data ?? [] : null
         ownVehicleIds.value = driver ? (dv?.data ?? []).map(x => x.vehicle_id) : null
@@ -125,7 +125,8 @@ export function useTodayData(options: { paused: () => boolean }) {
     return data as unknown as TodayInstanceRow[]
   }
 
-  const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+  const reference = useReferenceData()
+  const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId, isStale) => {
     now.value = new Date()
     const date = dateInTimeZone(now.value, op.timezone.value)
     today.value = date
@@ -255,7 +256,8 @@ export function useTodayData(options: { paused: () => boolean }) {
   function poll() {
     if (!shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })) return
     loadingSince = Date.now()
-    void reload()
+    // A poll keeps the cached reference data (office#117).
+    void refresh()
   }
   function startTimer() {
     clearInterval(timer)

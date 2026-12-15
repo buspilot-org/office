@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { forgetReferences } from '../../app/utils/referenceCache'
 import { fakeSupabase } from './fakeSupabase'
 
 import type { Call } from './fakeSupabase'
@@ -73,6 +74,8 @@ async function after(ms: number) {
 
 describe('useTodayData', () => {
   beforeEach(() => {
+    // Each test reads for itself, not from the cache between pages (office#117).
+    forgetReferences()
     // Only the poll's interval and the clock: Nuxt's own timers stay real.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(new Date('2026-12-10T01:00:00Z'))

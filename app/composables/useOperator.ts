@@ -123,6 +123,8 @@ export function useOperator() {
   }
 
   function reset() {
+    // Signed out: nothing read for this account stays (office#117).
+    forgetReferences()
     memberships.value = null
     currentId.value = null
     loadedFor.value = null
