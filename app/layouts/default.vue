@@ -88,10 +88,13 @@ function refreshSupportOnFocus() {
 }
 let supportTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  // The grants were just read with the memberships.
+  // The grants were read with the memberships when Office opened.
   supportReadAt = Date.now()
   window.addEventListener('focus', refreshSupportOnFocus)
-  supportTimer = setInterval(refreshSupport, 5 * 60_000)
+  // A hidden tab skips the timer; the next focus reads again.
+  supportTimer = setInterval(() => {
+    if (!document.hidden) refreshSupport()
+  }, 5 * 60_000)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshSupportOnFocus)
