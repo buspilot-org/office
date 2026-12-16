@@ -8,6 +8,6 @@ allowBuilds:
 # @vue/test-utils) and readdir-glob (via archiver, nitropack). Remove each
 # once upstream allows the patched version.
 overrides:
-  tar: ^8.0.2
+  tar@7: ^8.0.2
   glob@13: ^14.0.6
   minimatch@10: ^11.0.8
