@@ -20,6 +20,13 @@ const dataFor = (table: string, ops: Call[]) => {
 let fake = fakeSupabase(dataFor)
 mockNuxtImport('useSupabaseClient', () => () => fake.client)
 mockNuxtImport('useSupabaseUser', () => () => ref({ sub: 'me' }))
+// The engine's staff stream (server#286): the test says when it is live and what changed.
+const streamLive = ref(false)
+let streamChange: (parts: ('trips' | 'positions' | 'shifts')[], fresh: boolean) => void = () => {}
+mockNuxtImport('useStaffStream', () => (cb: typeof streamChange) => {
+  streamChange = cb
+  return { live: streamLive }
+})
 
 let visibility: DocumentVisibilityState = 'visible'
 Object.defineProperty(document, 'visibilityState', { get: () => visibility, configurable: true })
@@ -77,7 +84,7 @@ describe('useTodayData', () => {
     // Each test reads for itself, not from the cache between pages (office#117).
     forgetReferences()
     // Only the poll's interval and the clock: Nuxt's own timers stay real.
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] })
     vi.setSystemTime(new Date('2026-12-10T01:00:00Z'))
     useState('national-holidays').value = []
   })
@@ -85,6 +92,7 @@ describe('useTodayData', () => {
     vi.useRealTimers()
     visibility = 'visible'
     paused = false
+    streamLive.value = false
     instanceRows = []
     upcomingRows = []
     fake = fakeSupabase(dataFor)
@@ -99,6 +107,55 @@ describe('useTodayData', () => {
 
     await after(30_000)
     expect(reads()).toEqual(POLL)
+    await after(30_000)
+    expect(reads()).toEqual(POLL)
+  })
+
+  it('with the staff stream live: reads soon after trips change, positions at most every 30 s, polls every 5 minutes (server#286)', async () => {
+    await mountToday()
+    reads()
+    streamLive.value = true
+    await flushPromises()
+    // Connected right after the first read: no second read.
+    streamChange(['trips', 'positions', 'shifts'], true)
+    await after(0)
+    expect(reads()).toEqual({})
+    // Reconnected later: read at once.
+    await after(10_000)
+    streamChange(['trips', 'positions', 'shifts'], true)
+    await after(0)
+    expect(reads()).toEqual(POLL)
+    // No 30 s poll while the stream is live.
+    await after(60_000)
+    expect(reads()).toEqual({})
+    // Trips changed: read 2 s later, once for a burst.
+    streamChange(['trips'], false)
+    streamChange(['trips', 'positions'], false)
+    await after(2_000)
+    expect(reads()).toEqual(POLL)
+    // Positions alone: not before 30 s after the last read.
+    streamChange(['positions'], false)
+    await after(29_000)
+    expect(reads()).toEqual({})
+    await after(1_000)
+    expect(reads()).toEqual(POLL)
+    // Shifts are not on this page.
+    streamChange(['shifts'], false)
+    await after(10_000)
+    expect(reads()).toEqual({})
+    // Trips keep changing every 3 s: a read at most every 10 s.
+    for (let i = 0; i < 10; i++) {
+      streamChange(['trips'], false)
+      await after(3_000)
+    }
+    expect(reads().staff_trip_instance).toBe(3)
+    // The safety net: 5 minutes after the timer started.
+    await after(4 * 60_000)
+    expect(reads().staff_trip_instance).toBeGreaterThanOrEqual(1)
+    // Stream down: polling every 30 s again.
+    streamLive.value = false
+    await flushPromises()
+    reads()
     await after(30_000)
     expect(reads()).toEqual(POLL)
   })

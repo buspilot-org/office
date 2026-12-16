@@ -8,6 +8,7 @@
 import type { Database } from '~/types/database.types'
 import type { EngineStatus, OpenShiftRow, VehicleProblem, VehicleStatusRow } from '~/utils/systemStatus'
 import { buildStatusRows, engineBaseUrl, minutesAgo, serviceProblems } from '~/utils/systemStatus'
+import { FRESH_ENOUGH_MS, MIN_GAP_MS, SOON_MS } from '~/utils/staffStream'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -102,19 +103,55 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   }
 })
 
+// Every 30 s, as before: a bus that falls silent or a trip that becomes due
+// moves no counter. The engine's staff stream (server#286) makes reads come
+// sooner when shifts or trips change.
 let timer: ReturnType<typeof setInterval> | null = null
+let soon: ReturnType<typeof setTimeout> | undefined
+let soonAt = 0
+let lastReadAt = 0
+// A read that starts or ends counts (the first one too).
+watch(loading, () => {
+  lastReadAt = Date.now()
+})
+function read() {
+  if (loading.value || document.visibilityState !== 'visible') return
+  lastReadAt = Date.now()
+  void refresh()
+}
+function readIn(ms: number) {
+  const at = Date.now() + ms
+  if (soon !== undefined && soonAt <= at) return
+  clearTimeout(soon)
+  soonAt = at
+  soon = setTimeout(() => {
+    soon = undefined
+    // A change waits for a running read; a hidden tab reads when it comes back.
+    if (loading.value && document.visibilityState === 'visible') return readIn(SOON_MS)
+    read()
+  }, ms)
+}
+useStaffStream((parts, fresh) => {
+  // (Re)connected: changes may have been missed, unless just read.
+  if (fresh) return Date.now() - lastReadAt < FRESH_ENOUGH_MS ? undefined : readIn(0)
+  // Positions are read by the 30 s timer.
+  if (parts.includes('trips') || parts.includes('shifts')) readIn(Math.max(SOON_MS, MIN_GAP_MS - (Date.now() - lastReadAt)))
+})
+function startTimer() {
+  if (timer) clearInterval(timer)
+  timer = setInterval(read, REFRESH_MS)
+}
 // Back on the tab: fresh at once instead of up to 30 s old.
 function onVisible() {
-  if (document.visibilityState === 'visible' && !loading.value) void refresh()
+  if (document.visibilityState === 'visible') read()
 }
 onMounted(() => {
-  timer = setInterval(() => {
-    if (!loading.value && document.visibilityState === 'visible') void refresh()
-  }, REFRESH_MS)
+  startTimer()
   document.addEventListener('visibilitychange', onVisible)
 })
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
+  clearTimeout(soon)
   document.removeEventListener('visibilitychange', onVisible)
 })
 
