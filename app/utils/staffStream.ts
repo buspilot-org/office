@@ -14,9 +14,18 @@ export type StaffCounters = Record<StaffPart, number>
 export const FALLBACK_MS = 5 * 60_000
 /** A change is read this long after it is announced, so a burst is read once. */
 export const SOON_MS = 2_000
+/**
+ * Reads for changes come at most this often: while buses run, `trips` moves
+ * every few seconds (until server#284 also with the engine's own writes).
+ */
+export const MIN_GAP_MS = 10_000
+/** A read this recent makes the read on (re)connecting unneeded. */
+export const FRESH_ENOUGH_MS = 5_000
 /** The engine pings every 20 s: this long without a byte is a dead connection. */
 export const IDLE_MS = 45_000
 export const MIN_BACKOFF_MS = 5_000
+/** A connection open this long worked: its drop resets the back-off. */
+export const LASTED_MS = 60_000
 export const MAX_BACKOFF_MS = 3 * 60_000
 
 export interface SseEvent { name: string, data: Record<string, unknown> | null }
@@ -74,12 +83,13 @@ export function changedParts(before: StaffCounters | null, after: StaffCounters)
 
 /**
  * How long to wait before reading after a change of `parts`: soon when a part
- * the page shows at once moved (`urgent`); for positions alone, no sooner
- * than `pollMs` after the last read, so moving buses cost no more reads than
- * the old polling did. null: nothing this page shows moved.
+ * the page shows at once moved (`urgent`), but no sooner than MIN_GAP_MS
+ * after the last read; for positions alone, no sooner than `pollMs` after the
+ * last read, so moving buses cost no more reads than the old polling did.
+ * null: nothing this page shows moved.
  */
 export function readDelay(parts: readonly StaffPart[], urgent: readonly StaffPart[], sinceLastReadMs: number, pollMs: number): number | null {
-  if (parts.some(p => urgent.includes(p))) return SOON_MS
+  if (parts.some(p => urgent.includes(p))) return Math.max(SOON_MS, MIN_GAP_MS - sinceLastReadMs)
   if (parts.includes('positions')) return Math.max(SOON_MS, pollMs - sinceLastReadMs)
   return null
 }

@@ -116,6 +116,12 @@ describe('useTodayData', () => {
     reads()
     streamLive.value = true
     await flushPromises()
+    // Connected right after the first read: no second read.
+    streamChange(['trips', 'positions', 'shifts'], true)
+    await after(0)
+    expect(reads()).toEqual({})
+    // Reconnected later: read at once.
+    await after(10_000)
     streamChange(['trips', 'positions', 'shifts'], true)
     await after(0)
     expect(reads()).toEqual(POLL)
@@ -137,9 +143,15 @@ describe('useTodayData', () => {
     streamChange(['shifts'], false)
     await after(10_000)
     expect(reads()).toEqual({})
+    // Trips keep changing every 3 s: a read at most every 10 s.
+    for (let i = 0; i < 10; i++) {
+      streamChange(['trips'], false)
+      await after(3_000)
+    }
+    expect(reads().staff_trip_instance).toBe(3)
     // The safety net: 5 minutes after the timer started.
     await after(4 * 60_000)
-    expect(reads()).toEqual(POLL)
+    expect(reads().staff_trip_instance).toBeGreaterThanOrEqual(1)
     // Stream down: polling every 30 s again.
     streamLive.value = false
     await flushPromises()

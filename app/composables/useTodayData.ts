@@ -3,7 +3,7 @@ import type { InstanceLike } from '~/utils/today'
 import type { PlannedStop } from '~/utils/liveTrip'
 import type { PatternRow, TripRow } from '~/composables/useScheduleData'
 import { fetchAllPages } from '~/utils/paging'
-import { FALLBACK_MS, readDelay } from '~/utils/staffStream'
+import { FALLBACK_MS, FRESH_ENOUGH_MS, readDelay, SOON_MS } from '~/utils/staffStream'
 import { keptUpcoming, liveIdsKey, missingIds, nothingLoaded, POLL_MS, refreshPlan, shouldPoll, todayKey } from '~/utils/todayRefresh'
 
 type T = Database['public']['Tables']
@@ -253,14 +253,17 @@ export function useTodayData(options: { paused: () => boolean }) {
   // When the running load started (see STUCK_MS).
   let loadingSince = Date.now()
   let lastPollAt = 0
+  // A load that starts or ends counts as a read (the first one too).
   watch(loading, (on) => {
     if (on) loadingSince = Date.now()
+    lastPollAt = Date.now()
   })
   let timer: ReturnType<typeof setInterval> | undefined
   let soon: ReturnType<typeof setTimeout> | undefined
   let soonAt = 0
+  const mayPoll = () => shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })
   function poll() {
-    if (!shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })) return
+    if (!mayPoll()) return
     // A poll keeps the cached reference data (office#117). A load still
     // running here is stuck: forget the cache too, so a hung cached read
     // is asked again instead of awaited for up to 5 minutes.
@@ -277,11 +280,15 @@ export function useTodayData(options: { paused: () => boolean }) {
     soonAt = at
     soon = setTimeout(() => {
       soon = undefined
+      // A change waits for a running load or an open dialog, not for the
+      // next poll; a hidden tab reads when it comes back.
+      if (visible() && !mayPoll()) return pollIn(SOON_MS)
       poll()
     }, ms)
   }
   const stream = useStaffStream((parts, fresh) => {
-    if (fresh) return pollIn(0)
+    // (Re)connected: changes may have been missed, unless just read.
+    if (fresh) return Date.now() - lastPollAt < FRESH_ENOUGH_MS ? undefined : pollIn(0)
     const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
     if (ms !== null) pollIn(ms)
   })

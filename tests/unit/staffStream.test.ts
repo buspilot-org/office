@@ -9,6 +9,13 @@ describe('parseSse', () => {
     expect(events).toEqual([{ name: 'staff', data: { topic: 'staff:op1', v: 1, trips: 1, positions: 2, shifts: 0 } }])
     expect(rest).toBe('event: staff\ndata: {"v"')
   })
+  it('joins events split over chunks, also between CR and LF', () => {
+    const a = parseSse('event: staff\r\ndata: {"v":1,"trips":1,')
+    expect(a.events).toEqual([])
+    const b = parseSse(`${a.rest}"positions":0,"shifts":0}\r`)
+    expect(b.events).toEqual([])
+    expect(parseSse(`${b.rest}\n\r\n`).events).toEqual([{ name: 'staff', data: { v: 1, trips: 1, positions: 0, shifts: 0 } }])
+  })
   it('takes CRLF line ends and data that is not JSON', () => {
     expect(parseSse('event: end\r\ndata: oops\r\n\r\n').events).toEqual([{ name: 'end', data: null }])
   })
@@ -31,12 +38,14 @@ describe('changedParts', () => {
 })
 
 describe('readDelay', () => {
-  it('reads soon for what the page shows at once, positions no sooner than a poll after the last read', () => {
-    expect(readDelay(['trips'], ['trips'], 0, 30_000)).toBe(SOON_MS)
+  it('reads soon for what the page shows at once but not more than every 10 s, positions no sooner than a poll after the last read', () => {
+    expect(readDelay(['trips'], ['trips'], 60_000, 30_000)).toBe(SOON_MS)
+    // Changes keep coming: no read sooner than 10 s after the last.
+    expect(readDelay(['trips'], ['trips'], 3_000, 30_000)).toBe(7_000)
     expect(readDelay(['positions'], ['trips'], 10_000, 30_000)).toBe(20_000)
     expect(readDelay(['positions'], ['trips'], 60_000, 30_000)).toBe(SOON_MS)
     expect(readDelay(['shifts'], ['trips'], 0, 30_000)).toBe(null)
-    expect(readDelay(['shifts'], ['trips', 'shifts'], 0, 30_000)).toBe(SOON_MS)
+    expect(readDelay(['shifts'], ['trips', 'shifts'], 0, 30_000)).toBe(10_000)
   })
 })
 

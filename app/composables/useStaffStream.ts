@@ -1,4 +1,4 @@
-import { backoff, changedParts, IDLE_MS, MIN_BACKOFF_MS, parseSse, staffCounters, type StaffCounters, type StaffPart } from '~/utils/staffStream'
+import { backoff, changedParts, IDLE_MS, LASTED_MS, MIN_BACKOFF_MS, parseSse, staffCounters, type StaffCounters, type StaffPart } from '~/utils/staffStream'
 import { engineBaseUrl } from '~/utils/systemStatus'
 
 /**
@@ -44,7 +44,7 @@ export function useStaffStream(onChange: (parts: StaffPart[], fresh: boolean) =>
   const sleep = (ms: number) => new Promise<void>((resolve) => {
     const done = () => {
       clearTimeout(t)
-      cancelWait = null
+      if (cancelWait === done) cancelWait = null
       resolve()
     }
     const t = setTimeout(done, ms)
@@ -93,26 +93,31 @@ export function useStaffStream(onChange: (parts: StaffPart[], fresh: boolean) =>
         await retry()
         continue
       }
-      if (res.status === 404) {
-        // Not an owner or editor here as the engine sees it (support access): poll as before.
+      if (!res.ok || !res.body) {
         clearTimeout(idle)
+        ctrl.abort()
+        if (!current()) return
+      }
+      if (res.status === 404 || res.status === 400) {
+        // 404: not an owner or editor here as the engine sees it (support
+        // access, or a role granted seconds ago: the next page or operator
+        // switch tries again); 400: an engine without the topic. Poll as before.
         refusedFor = operatorId
         return
       }
       if (res.status === 401) {
-        clearTimeout(idle)
         freshToken = true
         await retry()
         continue
       }
       if (!res.ok || !res.body) {
-        clearTimeout(idle)
         const after = Number(res.headers.get('retry-after'))
         await retry(Number.isFinite(after) && after > 0 ? Math.max(after * 1000, backoff(delay).wait) : undefined)
         continue
       }
       let before: StaffCounters | null = null
       let end: string | null = null
+      const openedAt = Date.now()
       try {
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
         let pending = ''
@@ -130,7 +135,6 @@ export function useStaffStream(onChange: (parts: StaffPart[], fresh: boolean) =>
             const parts = changedParts(before, counters)
             const fresh = before === null
             before = counters
-            delay = MIN_BACKOFF_MS
             live.value = true
             if (parts.length > 0) onChange(parts, fresh)
           }
@@ -156,7 +160,13 @@ export function useStaffStream(onChange: (parts: StaffPart[], fresh: boolean) =>
         continue
       }
       // A stream that delivered: back after the engine's retry time; otherwise back off.
-      if (before !== null && end === null) await sleep(5000)
+      // A connection that lasted: back after the engine's retry time. One
+      // that dropped soon after it opened (a proxy cutting it) backs off, so
+      // that each reconnect's full read does not come every few seconds.
+      if (before !== null && end === null && Date.now() - openedAt >= LASTED_MS) {
+        delay = MIN_BACKOFF_MS
+        await sleep(MIN_BACKOFF_MS)
+      }
       else await retry(end === null ? undefined : Math.max(15_000, backoff(delay).wait))
     }
   }

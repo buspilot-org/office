@@ -8,7 +8,7 @@
 import type { Database } from '~/types/database.types'
 import type { EngineStatus, OpenShiftRow, VehicleProblem, VehicleStatusRow } from '~/utils/systemStatus'
 import { buildStatusRows, engineBaseUrl, minutesAgo, serviceProblems } from '~/utils/systemStatus'
-import { FALLBACK_MS, readDelay } from '~/utils/staffStream'
+import { FRESH_ENOUGH_MS, MIN_GAP_MS, SOON_MS } from '~/utils/staffStream'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -103,13 +103,17 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   }
 })
 
-// The engine's staff stream (server#286) says when shifts, trips or
-// positions change: read then (positions at most every 30 s), and poll only
-// every FALLBACK_MS as a safety net. Without it, every 30 s as before.
+// Every 30 s, as before: a bus that falls silent or a trip that becomes due
+// moves no counter. The engine's staff stream (server#286) makes reads come
+// sooner when shifts or trips change.
 let timer: ReturnType<typeof setInterval> | null = null
 let soon: ReturnType<typeof setTimeout> | undefined
 let soonAt = 0
 let lastReadAt = 0
+// A read that starts or ends counts (the first one too).
+watch(loading, () => {
+  lastReadAt = Date.now()
+})
 function read() {
   if (loading.value || document.visibilityState !== 'visible') return
   lastReadAt = Date.now()
@@ -122,19 +126,21 @@ function readIn(ms: number) {
   soonAt = at
   soon = setTimeout(() => {
     soon = undefined
+    // A change waits for a running read; a hidden tab reads when it comes back.
+    if (loading.value && document.visibilityState === 'visible') return readIn(SOON_MS)
     read()
   }, ms)
 }
-const stream = useStaffStream((parts, fresh) => {
-  if (fresh) return readIn(0)
-  const ms = readDelay(parts, ['trips', 'shifts'], Date.now() - lastReadAt, REFRESH_MS)
-  if (ms !== null) readIn(ms)
+useStaffStream((parts, fresh) => {
+  // (Re)connected: changes may have been missed, unless just read.
+  if (fresh) return Date.now() - lastReadAt < FRESH_ENOUGH_MS ? undefined : readIn(0)
+  // Positions are read by the 30 s timer.
+  if (parts.includes('trips') || parts.includes('shifts')) readIn(Math.max(SOON_MS, MIN_GAP_MS - (Date.now() - lastReadAt)))
 })
 function startTimer() {
   if (timer) clearInterval(timer)
-  timer = setInterval(read, stream.live.value ? FALLBACK_MS : REFRESH_MS)
+  timer = setInterval(read, REFRESH_MS)
 }
-watch(stream.live, startTimer)
 // Back on the tab: fresh at once instead of up to 30 s old.
 function onVisible() {
   if (document.visibilityState === 'visible') read()
