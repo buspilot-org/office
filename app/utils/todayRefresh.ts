@@ -1,9 +1,11 @@
-// What the Today page reads on each refresh (office#115). Until an engine
-// stream for an operator's day replaces the polling (buspilot-org/server#251),
-// the page polls, but only what changes during the day:
+// What the Today page reads on each refresh (office#115). For owners and
+// editors, the engine's staff stream (utils/staffStream.ts, server#286) says
+// when to read; without it (drivers, or the stream down) the page polls. It
+// reads only what changes during the day:
 //
-// - every 30 s: today's trip instances (with their stop events) and the
-//   vehicles' last positions;
+// - when trips change (or every 30 s without the stream; positions at most
+//   every 30 s while buses move): today's trip instances (with their stop
+//   events) and the vehicles' last positions;
 // - every 10 minutes: live trips planned for later days and their stops;
 // - once per operator, user and service date: the schedule, which calendars
 //   run, vehicles, routes, stops, audiences and pattern stops.

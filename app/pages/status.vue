@@ -8,6 +8,7 @@
 import type { Database } from '~/types/database.types'
 import type { EngineStatus, OpenShiftRow, VehicleProblem, VehicleStatusRow } from '~/utils/systemStatus'
 import { buildStatusRows, engineBaseUrl, minutesAgo, serviceProblems } from '~/utils/systemStatus'
+import { FALLBACK_MS, readDelay } from '~/utils/staffStream'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -102,19 +103,49 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   }
 })
 
+// The engine's staff stream (server#286) says when shifts, trips or
+// positions change: read then (positions at most every 30 s), and poll only
+// every FALLBACK_MS as a safety net. Without it, every 30 s as before.
 let timer: ReturnType<typeof setInterval> | null = null
+let soon: ReturnType<typeof setTimeout> | undefined
+let soonAt = 0
+let lastReadAt = 0
+function read() {
+  if (loading.value || document.visibilityState !== 'visible') return
+  lastReadAt = Date.now()
+  void refresh()
+}
+function readIn(ms: number) {
+  const at = Date.now() + ms
+  if (soon !== undefined && soonAt <= at) return
+  clearTimeout(soon)
+  soonAt = at
+  soon = setTimeout(() => {
+    soon = undefined
+    read()
+  }, ms)
+}
+const stream = useStaffStream((parts, fresh) => {
+  if (fresh) return readIn(0)
+  const ms = readDelay(parts, ['trips', 'shifts'], Date.now() - lastReadAt, REFRESH_MS)
+  if (ms !== null) readIn(ms)
+})
+function startTimer() {
+  if (timer) clearInterval(timer)
+  timer = setInterval(read, stream.live.value ? FALLBACK_MS : REFRESH_MS)
+}
+watch(stream.live, startTimer)
 // Back on the tab: fresh at once instead of up to 30 s old.
 function onVisible() {
-  if (document.visibilityState === 'visible' && !loading.value) void refresh()
+  if (document.visibilityState === 'visible') read()
 }
 onMounted(() => {
-  timer = setInterval(() => {
-    if (!loading.value && document.visibilityState === 'visible') void refresh()
-  }, REFRESH_MS)
+  startTimer()
   document.addEventListener('visibilitychange', onVisible)
 })
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
+  clearTimeout(soon)
   document.removeEventListener('visibilitychange', onVisible)
 })
 

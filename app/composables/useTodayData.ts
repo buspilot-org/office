@@ -3,6 +3,7 @@ import type { InstanceLike } from '~/utils/today'
 import type { PlannedStop } from '~/utils/liveTrip'
 import type { PatternRow, TripRow } from '~/composables/useScheduleData'
 import { fetchAllPages } from '~/utils/paging'
+import { FALLBACK_MS, readDelay } from '~/utils/staffStream'
 import { keptUpcoming, liveIdsKey, missingIds, nothingLoaded, POLL_MS, refreshPlan, shouldPoll, todayKey } from '~/utils/todayRefresh'
 
 type T = Database['public']['Tables']
@@ -245,14 +246,19 @@ export function useTodayData(options: { paused: () => boolean }) {
 
   // Poll only in a visible tab (a hidden one is throttled, not stopped); read
   // once when the tab comes back, as the Status page does, and count the
-  // next 30 s from there.
+  // next 30 s from there. While the engine's staff stream is live
+  // (server#286), read when it says trips changed, positions at most every
+  // 30 s while buses move, and poll only every FALLBACK_MS as a safety net.
   const visible = () => document.visibilityState === 'visible'
   // When the running load started (see STUCK_MS).
   let loadingSince = Date.now()
+  let lastPollAt = 0
   watch(loading, (on) => {
     if (on) loadingSince = Date.now()
   })
   let timer: ReturnType<typeof setInterval> | undefined
+  let soon: ReturnType<typeof setTimeout> | undefined
+  let soonAt = 0
   function poll() {
     if (!shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })) return
     // A poll keeps the cached reference data (office#117). A load still
@@ -260,12 +266,30 @@ export function useTodayData(options: { paused: () => boolean }) {
     // is asked again instead of awaited for up to 5 minutes.
     const stuck = loading.value
     loadingSince = Date.now()
+    lastPollAt = Date.now()
     void (stuck ? reload() : refresh())
   }
+  /** A read in `ms`, unless one is due sooner already. */
+  function pollIn(ms: number) {
+    const at = Date.now() + ms
+    if (soon !== undefined && soonAt <= at) return
+    clearTimeout(soon)
+    soonAt = at
+    soon = setTimeout(() => {
+      soon = undefined
+      poll()
+    }, ms)
+  }
+  const stream = useStaffStream((parts, fresh) => {
+    if (fresh) return pollIn(0)
+    const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
+    if (ms !== null) pollIn(ms)
+  })
   function startTimer() {
     clearInterval(timer)
-    timer = setInterval(poll, POLL_MS)
+    timer = setInterval(poll, stream.live.value ? FALLBACK_MS : POLL_MS)
   }
+  watch(stream.live, startTimer)
   function onVisibility() {
     if (!visible()) return
     startTimer()
@@ -277,6 +301,7 @@ export function useTodayData(options: { paused: () => boolean }) {
   })
   onBeforeUnmount(() => {
     clearInterval(timer)
+    clearTimeout(soon)
     document.removeEventListener('visibilitychange', onVisibility)
   })
 
