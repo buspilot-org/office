@@ -1,3 +1,13 @@
 allowBuilds:
   esbuild: true
   workerd: true
+
+# Patched versions of build- and test-time packages whose upstream ranges
+# still allow vulnerable ones (#145): tar for @mapbox/node-pre-gyp (via
+# @vercel/nft, nitropack), glob and minimatch for js-beautify (via
+# @vue/test-utils) and readdir-glob (via archiver, nitropack). Remove each
+# once upstream allows the patched version.
+overrides:
+  tar: ^8.0.2
+  glob@13: ^14.0.6
+  minimatch@10: ^11.0.8
