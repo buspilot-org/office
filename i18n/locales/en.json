@@ -564,6 +564,20 @@
     "httpsOnly": "The image address is not https, so it cannot be saved (a local Supabase serves Storage over http).",
     "conflict": "The settings were changed elsewhere. The latest version is loaded; make your change again and save."
   },
+  "retention": {
+    "title": "How long records are kept",
+    "text": "Records older than this are deleted automatically. You can choose from {min} to {max} days.",
+    "shiftLog": "Shift records",
+    "shiftLogHint": "Covers: shift records, checklist records, planned shifts, and the link to phones not used for this long (made again automatically at the next shift). Alcohol check records stay for one year whatever you choose here. If you do not change it: {days} days.",
+    "tripTracks": "Trip tracks",
+    "tripTracksHint": "Covers: the way each trip actually drove and the time at each stop. If you do not change it: {days} days.",
+    "days": "days",
+    "range": "Enter a whole number from {min} to {max}.",
+    "save": "Save how long records are kept",
+    "failed": "Could not save. Reload the page and try again.",
+    "loadFailed": "Could not load how long records are kept. Reload the page.",
+    "loading": "Loading"
+  },
   "drivers": {
     "title": "Drivers",
     "you": "You",
