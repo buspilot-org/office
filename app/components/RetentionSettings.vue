@@ -1,22 +1,28 @@
 <script setup lang="ts">
 // How long the operator keeps its shift log and trip tracks (office#150,
 // server#309). On the settings page, for owners; saved on its own, so the
-// form above keeps its unsaved changes. The database deletes older records
-// every day and checks the range again.
+// form above keeps its unsaved changes. Like that form, it saves only if
+// nobody changed the operator since it was loaded; otherwise it reloads and
+// emits `reloaded`, so the page refills the form too. The database deletes
+// older records automatically and checks the range again.
 import type { Database } from '~/types/database.types'
 
 const { t } = useI18n()
 const supabase = useSupabaseClient<Database>()
 const op = useOperator()
+const user = useSupabaseUser()
 const notify = useNotify()
+const emit = defineEmits<{ reloaded: [] }>()
 
 const shiftLog = ref('')
 const tripTracks = ref('')
 const loaded = ref<{ shiftLog: number, tripTracks: number } | null>(null)
 const busy = ref(false)
+const loadFailed = ref(false)
 
 async function load() {
   loaded.value = null
+  loadFailed.value = false
   const id = op.currentId.value
   if (!id) return
   const { data, error } = await supabase
@@ -24,7 +30,11 @@ async function load() {
     .select('shift_log_retention_days, trip_track_retention_days')
     .eq('id', id)
     .maybeSingle()
-  if (error || !data || id !== op.currentId.value) return
+  if (id !== op.currentId.value) return
+  if (error || !data) {
+    loadFailed.value = true
+    return
+  }
   loaded.value = { shiftLog: data.shift_log_retention_days, tripTracks: data.trip_track_retention_days }
   shiftLog.value = String(data.shift_log_retention_days)
   tripTracks.value = String(data.trip_track_retention_days)
@@ -39,20 +49,32 @@ const changed = computed(() => !!loaded.value
 const valid = computed(() => shiftLogDays.value !== null && tripTrackDays.value !== null)
 
 async function save() {
-  const id = op.currentId.value
-  if (!id || !valid.value || !changed.value) return
+  const o = op.operator.value
+  const id = o?.id
+  if (!o || !id || !valid.value || !changed.value) return
   busy.value = true
   const { data, error } = await supabase
     .from('operator')
     .update({ shift_log_retention_days: shiftLogDays.value!, trip_track_retention_days: tripTrackDays.value! })
     .eq('id', id)
+    .eq('updated_at', o.updated_at)
     .select('id, slug, name, timezone, languages, branding, default_visibility, updated_at, shift_log_retention_days, trip_track_retention_days')
     .maybeSingle()
   busy.value = false
+  if (id !== op.currentId.value) return
   if (error) return notify.error(error)
-  if (!data) return notify.error(t('retention.failed'))
+  if (!data) {
+    // Changed elsewhere since this page loaded: reload everything.
+    notify.error(t('settings.conflict'))
+    const userId = user.value?.sub
+    if (userId) await op.load(userId, true)
+    emit('reloaded')
+    await load()
+    return
+  }
   loaded.value = { shiftLog: data.shift_log_retention_days, tripTracks: data.trip_track_retention_days }
-  // Keeps the operator's updated_at current, so the form above can still save.
+  // Saved on top of the version the form above holds, so its updated_at can
+  // move on with it.
   const { shift_log_retention_days: _s, trip_track_retention_days: _t, ...row } = data
   op.updateOperator(row)
   notify.success(t('common.saved'))
@@ -94,7 +116,8 @@ async function save() {
           style="max-width: 420px"
         />
       </template>
-      <v-progress-linear v-else indeterminate />
+      <v-alert v-else-if="loadFailed" type="error" variant="tonal" density="compact" data-testid="retention-failed">{{ t('retention.loadFailed') }}</v-alert>
+      <v-progress-linear v-else indeterminate :aria-label="t('retention.loading')" />
     </v-card-text>
     <v-card-actions>
       <v-spacer />

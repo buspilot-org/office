@@ -162,7 +162,7 @@ async function save() {
           <v-spacer />
           <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
         </div>
-        <RetentionSettings />
+        <RetentionSettings @reloaded="fill" />
       </v-col>
       <v-col cols="12" lg="5">
         <v-card border flat :title="t('settings.preview')" :subtitle="t('settings.previewHint')">
