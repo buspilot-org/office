@@ -17,7 +17,8 @@ onMounted(async () => {
     supabase.rpc('signup_open'),
   ])
   kind.value = !support.error && support.data === true ? 'support' : 'other'
-  signUpOpen.value = !open.error && open.data === true
+  // Only when both checks answered: a failed support check never shows the form.
+  signUpOpen.value = !support.error && support.data === false && !open.error && open.data === true
 })
 
 // The new operator: load the memberships again and open Today, where the

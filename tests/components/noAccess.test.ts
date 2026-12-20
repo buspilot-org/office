@@ -110,5 +110,14 @@ describe('no-access page', () => {
     expect(wrapper.text()).toContain('登録は1人1つまで')
     expect(wrapper.text()).not.toContain('再読み込み')
   })
-})
 
+  it('support check fails while sign-up is open: no form', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve(name === 'signup_open'
+      ? { data: true, error: null }
+      : { data: null, error: { message: 'x' } }))
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="operator-sign-up"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('オーナーに追加を依頼')
+  })
+})

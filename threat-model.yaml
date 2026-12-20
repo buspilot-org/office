@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:90bb766083a247d7566228b4d0d71e8089ea23c8c189982277f9b8bd10c80c76
+prose_version: threat-model.md@sha256:5c90d5c405afabc3deb1945216d5a65eddc6314c167c42099e2c4b7466ab4c7a
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 164
+  documented: 185
   maintainer: 51
   inferred: 0
   assumption: 0
@@ -35,6 +35,13 @@ components:
   provenance:
     kind: documented
     source: app/pages/login.vue header
+- name: staff-sign-up
+  scope: in
+  reachability_precondition: the account step by any visitor and the operator form by any signed-in user without a role, both
+    only while the server's signup_open() is true; the first steps by owners
+  provenance:
+    kind: documented
+    source: README "Self-service sign-up"
 - name: qr-and-print
   scope: in
   reachability_precondition: staff who can make a code, and anyone who later holds the code
@@ -71,9 +78,10 @@ host_side_effects:
   components:
   - spa
   - staff-sign-in
+  - staff-sign-up
   - engine-status
-  conditions: only the Supabase project, the Engine status endpoint, and the map style and tile hosts; no analytics or third-party
-    script
+  conditions: only the Supabase project (including the sign-up functions), the Engine status endpoint, the map style and tile
+    hosts, and Cloudflare Turnstile on the sign-in page and the operator form when the build has a site key; no analytics
   provenance:
     kind: maintainer
     date: 2026-12
@@ -90,10 +98,12 @@ host_side_effects:
   components:
   - spa
   - staff-sign-in
-  conditions: 'localStorage: Supabase session, selected operator ID, theme; cookies: locale and the return path'
+  - staff-sign-up
+  conditions: 'localStorage: Supabase session, selected operator ID, theme, the operators whose first steps were hidden; cookies:
+    locale and the return path'
   provenance:
     kind: documented
-    source: nuxt.config.ts supabase and i18n blocks; app/composables/useOperator.ts
+    source: nuxt.config.ts supabase and i18n blocks; app/composables/useOperator.ts; app/components/FirstSteps.vue header
 - effect: filesystem
   stance: conditional
   components:
@@ -147,6 +157,58 @@ entry_points:
       kind: documented
       source: 'app/pages/login.vue header: "Sign-in with an email one-time code (Supabase Auth'
     obligation_id: ob-none-server-side-check-by-supabase-auth-office-c
+- id: /login create-account step
+  component: staff-sign-up
+  parameters:
+  - name: email address and the Turnstile token (action sign-up)
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - rate
+    caller_must_enforce: none — server P-SIGNUP-GATED, P-SIGNUP-NO-ACCOUNT-ORACLE; Office shows the same note for every address
+      (P-NO-ACCOUNT-HINT-IN-UI)
+    provenance:
+      kind: documented
+      source: 'app/utils/signUp.ts comment on accountOutcome: "the same for new and existing addresses"'
+    obligation_id: ob-none-server-p-signup-gated-p-signup-no-account
+- id: /login, /no-access
+  component: staff-sign-up
+  parameters:
+  - name: the answer of signup_open()
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: none — it only shows or hides the forms (P-SIGNUP-FORMS-FAIL-CLOSED); the functions check it again
+    provenance:
+      kind: documented
+      source: 'app/pages/login.vue comment: "Sign-up is offered only while it is open; any error hides it"'
+    obligation_id: ob-none-it-only-shows-or-hides-the-forms
+- id: /no-access operator form
+  component: staff-sign-up
+  parameters:
+  - name: name, languages, time zone, optional referral code, the Turnstile token (action create-operator), the user's session
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - rate
+    caller_must_enforce: none — server P-SIGNUP-GATED (one operator per person, caps); Office's checks are for the user (D-CLIENT-CHECKS-ADVISORY)
+    provenance:
+      kind: documented
+      source: 'app/components/OperatorSignUp.vue header: "The create-operator function checks everything again"'
+    obligation_id: ob-none-server-p-signup-gated-one-operator-per-pe
+- id: create-operator answer
+  component: staff-sign-up
+  parameters:
+  - name: the new operator's ID
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: trusted; Office selects it only after reloading the memberships, and select accepts only one of them
+      (P-SESSION-OWN-RIGHTS)
+    provenance:
+      kind: documented
+      source: 'app/pages/no-access.vue comment on created: "load the memberships again and open Today"'
+    obligation_id: ob-trusted-office-selects-it-only-after-reloading
 - id: return path after sign-in
   component: staff-sign-in
   parameters:
@@ -157,7 +219,7 @@ entry_points:
     caller_must_enforce: none — P-REDIRECT-SAME-SITE
     provenance:
       kind: documented
-      source: nuxt.config.ts redirectOptions; app/pages/login.vue:72 safeTarget
+      source: nuxt.config.ts redirectOptions; app/pages/login.vue:138 safeTarget
 - id: any page
   component: spa
   parameters:
@@ -224,7 +286,7 @@ entry_points:
     obligation_id: ob-trusted
 - id: table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code,
     issue_vehicle_phone_id, issue_bus_screen_code, revoke_bus_screen, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
-    mark_operator_seen, list_staff, service_days, resolve_public_code)
+    mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)
   component: spa
   parameters:
   - name: every argument
@@ -352,7 +414,7 @@ entry_points:
     caller_must_enforce: trusted for content; checked for format version only
     provenance:
       kind: documented
-      source: app/utils/systemStatus.ts header; app/pages/status.vue:48
+      source: app/utils/systemStatus.ts header; app/pages/status.vue:56
     obligation_id: ob-trusted-for-content-checked-for-format-version-o
 - id: map style at run time
   component: spa
@@ -369,12 +431,12 @@ entry_points:
 - id: localStorage
   component: spa
   parameters:
-  - name: buspilot_operator, buspilot_theme, the session
+  - name: buspilot_operator, buspilot_theme, buspilot_first_steps_hidden, the session
     attacker_controllable: false
     control_kinds:
     - data
     caller_must_enforce: none — the operator ID is used only if it is one of the user's memberships; the theme only if light
-      or dark
+      or dark; the hidden list only hides the first steps
     provenance:
       kind: documented
       source: app/utils/themeScript.ts; app/composables/useOperator.ts select
@@ -571,7 +633,7 @@ contract_dimensions:
   property_id: P-REDIRECT-SAME-SITE
   provenance:
     kind: documented
-    source: app/pages/login.vue:72
+    source: app/pages/login.vue:138
 - component: staff-sign-in
   dimension: reference-lifecycle
   status: disclaimed
@@ -602,6 +664,74 @@ contract_dimensions:
   provenance:
     kind: documented
     source: 'nuxt.config.ts comment: "the session lives in the browser only"'
+- component: staff-sign-up
+  dimension: numeric-domain
+  status: disclaimed
+  conditions: the name (up to 100 characters) and referral code (1–32 letters, digits or hyphens) are checked for the user; the server checks again
+  property_id: D-CLIENT-CHECKS-ADVISORY
+  provenance:
+    kind: documented
+    source: 'app/utils/signUp.ts header: "The server checks everything again"'
+- component: staff-sign-up
+  dimension: failure-atomicity
+  status: claimed
+  conditions: the account, and the operator with its owner, are each made by one function call; a failed reload after registering loads the app afresh
+  property_id: P-SESSION-OWN-RIGHTS
+  provenance:
+    kind: documented
+    source: 'app/pages/no-access.vue comment: "The operator exists; a fresh load of the app reads it"'
+- component: staff-sign-up
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat form fields and flat JSON answers
+  provenance:
+    kind: documented
+    source: app/utils/signUp.ts operatorOutcome
+- component: staff-sign-up
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no user-supplied code; the Turnstile script comes from Cloudflare
+  provenance:
+    kind: documented
+    source: README "Sign-in captcha"
+- component: staff-sign-up
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: the functions' JSON answers are mapped to a fixed set of outcomes, anything else to failed, and shown as fixed texts
+  property_id: P-NO-RAW-HTML
+  provenance:
+    kind: documented
+    source: 'app/utils/signUp.ts header: "the answers of the two Edge Functions, turned into what the pages show"'
+- component: staff-sign-up
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: the new operator is opened only after the memberships are read again; the forms appear only while signup_open() answers true
+  property_id: P-SIGNUP-FORMS-FAIL-CLOSED
+  provenance:
+    kind: documented
+    source: app/pages/no-access.vue comments
+- component: staff-sign-up
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: one request per form at a time; a Turnstile token is taken before the request, so it is sent once
+  provenance:
+    kind: documented
+    source: 'app/pages/login.vue comment: "A token works only once"'
+- component: staff-sign-up
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: the caps and rate limits are the server's (server P-SIGNUP-GATED)
+  provenance:
+    kind: documented
+    source: README "Self-service sign-up"
+- component: staff-sign-up
+  dimension: x-tenant-isolation
+  status: claimed
+  conditions: the first steps count routes, vehicles and drivers of the selected operator only, with the owner's session
+  property_id: P-SESSION-OWN-RIGHTS
+  provenance:
+    kind: documented
+    source: app/components/FirstSteps.vue header
 - component: qr-and-print
   dimension: numeric-domain
   status: claimed
@@ -708,7 +838,7 @@ contract_dimensions:
   property_id: P-NO-RAW-HTML
   provenance:
     kind: documented
-    source: app/pages/status.vue:48
+    source: app/pages/status.vue:56
 - component: engine-status
   dimension: reference-lifecycle
   status: not-applicable
@@ -730,7 +860,7 @@ contract_dimensions:
   property_id: P-TOKEN-ONLY-TO-BUILD-ORIGINS
   provenance:
     kind: documented
-    source: app/pages/status.vue:42
+    source: app/pages/status.vue:50
 - component: edge-assets
   dimension: numeric-domain
   status: not-applicable
@@ -951,12 +1081,25 @@ outputs:
     provenance:
       kind: documented
       source: README "What it does"
+- component: staff-sign-up
+  channel: requests to the sign-up functions
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: README "Self-service sign-up"
+  invariants: []
+  downstream_must_not_assume:
+  - id: nma-requests-to-the-sign-up-functions
+    statement: that Office checked them, or that the forms were hidden when sign-up is closed (server P-SIGNUP-GATED)
+    provenance:
+      kind: documented
+      source: README "Self-service sign-up"
 - component: engine-status
   channel: request to the Engine
   taint: constrained
   taint_provenance:
     kind: documented
-    source: app/pages/status.vue:41
+    source: app/pages/status.vue:49
   invariants: []
   downstream_must_not_assume: []
 - component: spa
@@ -1031,14 +1174,31 @@ adversaries:
   capabilities:
   - load the static files
   - request sign-in codes for any address
+  - while sign-up is open (the server decides), create an account for any address, which sends no email
   excluded_capabilities:
   - a valid code
+  - the mailbox of the address
   goals:
-  - learn whether an address is staff
+  - learn whether an address is staff or has an account
   - flood a staff address with sign-in emails (bounded by Supabase Auth's limits, server model)
+  - make many accounts (server P-SIGNUP-GATED)
   provenance:
     kind: documented
-    source: 'app/pages/login.vue comment: "Do not tell whether an account exists"'
+    source: 'app/pages/login.vue comment: "Do not tell whether an account exists"; README "Self-service sign-up"'
+- name: signed-in-user-without-a-role
+  scope: in
+  capabilities:
+  - while sign-up is open, register an operator and become its owner
+  - send the function any value
+  excluded_capabilities:
+  - a role at an existing operator
+  - a second operator (server P-SIGNUP-GATED)
+  goals:
+  - make many operators
+  - reach another operator's data
+  provenance:
+    kind: documented
+    source: README "Self-service sign-up"
 - name: holder-of-a-qr-code
   scope: in
   capabilities:
@@ -1385,20 +1545,23 @@ properties_claimed:
   kind: integrity
   components:
   - spa
+  - staff-sign-up
   tier: security-critical
-  conditions: only the publishable key and the user's own session; no secret key; no account creation; multi-row changes are
-    single server calls
+  conditions: only the publishable key and the user's own session; no secret key; no account creation of its own (accounts
+    and new operators only from the server's functions); a new operator opened only once the reloaded memberships hold it;
+    multi-row changes are single server calls
   violation_symptoms:
   - integrity-bypass
   - info-leak
   provenance:
     kind: documented
     source: 'nuxt.config.ts header: "every request to Supabase runs with the signed-in staff member''s own session"; README
-      "A local staff account": "the console never creates accounts"; README "Build variables"'
+      "A local staff account": "the console itself never creates accounts"; README "Build variables"'
 - id: P-NO-RAW-HTML
   kind: integrity
   components:
   - spa
+  - staff-sign-up
   - engine-status
   - qr-and-print
   tier: security-critical
@@ -1450,14 +1613,29 @@ properties_claimed:
   kind: confidentiality
   components:
   - staff-sign-in
+  - staff-sign-up
   tier: correctness-only
-  conditions: same next step for every address except rate limits and a refused captcha
+  conditions: same next step for every address except rate limits and a refused captcha; the create-account step shows the
+    same note for every address (server P-SIGNUP-NO-ACCOUNT-ORACLE)
   violation_symptoms:
   - info-leak
   provenance:
     kind: documented
     source: 'app/pages/login.vue comment: "Do not tell whether an account exists: the same message either way, except for
-      rate limits and the captcha"'
+      rate limits and the captcha"; app/utils/signUp.ts comment on accountOutcome'
+- id: P-SIGNUP-FORMS-FAIL-CLOSED
+  kind: integrity
+  components:
+  - staff-sign-up
+  tier: correctness-only
+  conditions: the sign-up forms appear only while signup_open() answers true (an error hides them); the operator form not
+    when is_support_account answers true; first steps only to owners; the server decides (server P-SIGNUP-GATED)
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: 'app/pages/login.vue comment: "Sign-up is offered only while it is open; any error hides it"; app/pages/no-access.vue
+      comment'
 - id: P-TOKEN-ONLY-TO-BUILD-ORIGINS
   kind: confidentiality
   components:
@@ -1469,7 +1647,7 @@ properties_claimed:
   - info-leak
   provenance:
     kind: documented
-    source: 'app/pages/status.vue:41; server model R-CLIENT-TOKENS: "never in the URL"'
+    source: 'app/pages/status.vue:49; server model R-CLIENT-TOKENS: "never in the URL"'
 - id: P-SETUP-QR-NO-SECRET
   kind: confidentiality
   components:
@@ -1523,9 +1701,10 @@ properties_disclaimed:
   components:
   - spa
   - staff-sign-in
-  statement: 'access control in the console: which pages, buttons and fields a role sees is for the user only; anyone can
-    change their own browser and call the API directly'
-  conditions: 'spa, staff-sign-in; what the server allows is the boundary (server P-TENANT-RLS). Basis: stated'
+  - staff-sign-up
+  statement: 'access control in the console: which pages, buttons and fields a role sees is for the user only (also which
+    sign-up forms show); anyone can change their own browser and call the API directly'
+  conditions: 'spa, staff-sign-in, staff-sign-up; what the server allows is the boundary (server P-TENANT-RLS). Basis: stated'
   tier: security-critical
   false_friend: true
   provenance:
@@ -1536,9 +1715,10 @@ properties_disclaimed:
   components:
   - spa
   - qr-and-print
+  - staff-sign-up
   statement: 'validation of what is sent: form checks (lengths, times, URLs, file type and size, image bytes) help the user;
     the server and Storage decide'
-  conditions: 'spa, qr-and-print. Basis: stated'
+  conditions: 'spa, qr-and-print, staff-sign-up. Basis: stated'
   tier: security-critical
   false_friend: true
   provenance:
@@ -1622,7 +1802,7 @@ properties_disclaimed:
   false_friend: true
   provenance:
     kind: documented
-    source: buspilot-org/server README "Bus screens"; app/pages/shifts.vue:258
+    source: buspilot-org/server README "Bus screens"; app/pages/shifts.vue:317
 - id: D-SETUP-QR-SHAREABLE
   components:
   - qr-and-print
@@ -1786,6 +1966,14 @@ downstream_responsibilities:
   provenance:
     kind: maintainer
     date: 2026-12
+- id: R-SIGNUP-SETUP
+  component: staff-sign-up
+  statement: deploy Office with the Turnstile site key before turning sign-up on in the server's signup_setting, and give the
+    sign-up functions the same widget's secret; without it both forms answer "not set up" .
+  enforces: []
+  provenance:
+    kind: documented
+    source: README "Self-service sign-up"; server model R-SIGNUP-SETUP
 - id: R-STAFF-MAILBOXES
   component: staff-sign-in
   statement: give staff roles only to addresses whose mailbox the person alone reads, and remove the role when someone leaves

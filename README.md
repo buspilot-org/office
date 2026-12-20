@@ -37,7 +37,7 @@ The console runs on <http://localhost:3100>. `.env.example` holds the local stac
 
 ### A local staff account
 
-Sign-in uses an email one-time code; the console never creates accounts. Create a user in Studio (<http://127.0.0.1:55323>, Authentication → Add user, with "auto confirm") and give it a role at the demo school, as in the server README:
+Sign-in uses an email one-time code; the console itself never creates accounts (self-service sign-up asks the server's `sign-up-account` function, and only while sign-up is open). Create a user in Studio (<http://127.0.0.1:55323>, Authentication → Add user, with "auto confirm") and give it a role at the demo school, as in the server README:
 
 ```sql
 insert into public.staff_role (operator_id, user_id, role)

@@ -13,7 +13,9 @@
   `main` (2026-12-02, buspilot-org/office#62, "Read trip vehicle through the
   staff views"). The repository has no release tags, so the model is bound to
   the commit. A report against a later commit is triaged against the model as
-  it stood at that commit.
+  it stood at that commit. Revisions after it name the change they describe
+  and are bound to its merge: bus screens (buspilot-org/office#132) and
+  self-service sign-up (buspilot-org/office#126).
 - **Date / author**: 2026-12-02, written for the maintainer, who answered
   the first wave of questions on 2026-12-02. Tracking:
   buspilot-org/office#60, part of buspilot-org/internal#29.
@@ -55,6 +57,11 @@
   (buspilot-org/office#131, merged as #132 at `461c3d8`): the dialog that
   makes a one-time code and disconnects a screen, and the shift log's mark;
   those claims are bound to `461c3d8`, the rest stays at the binding above.
+  Revised 2026-12-21 (buspilot-org/office#126): self-service sign-up, the
+  `staff-sign-up` family (the "Create an account" step on the sign-in page,
+  the operator form on `/no-access`, the first steps on Today); those claims
+  are bound to the merge of buspilot-org/office#126. File and line citations
+  elsewhere were moved to where the cited code is now.
 - **Triage policy**: `strict` (by maintainer ruling, 2026-12). Should an
   **assumption** be added in a later revision, it escalates and never
   closes. See §1.17.
@@ -73,7 +80,7 @@
   bullet under "Hosting"; "Routes and stops" is that row of "What it does").
 - **Glossary**: a short plain-language glossary is at the end of this
   document (Appendix A).
-- **Confidence**: 164 documented / 51 maintainer / 0 inferred / 0
+- **Confidence**: 185 documented / 51 maintainer / 0 inferred / 0
   assumption. Counted as the plugin's validator counts, over §1.2 to §1.19:
   one count per parenthesised tag, by its first kind; the tags in this header
   and its legend are not counted.
@@ -81,8 +88,10 @@
 - **Sibling models**: the server model in buspilot-org/server
   (`threat-model.md`, accepted 2026-12-02 in buspilot-org/server#83) covers
   everything Office reaches on the server: row-level security, the RPCs, the
-  `invite-staff` Edge Function, the Storage bucket policy, the Engine's
-  staff endpoints. This model cites it by property ID (for example
+  `invite-staff`, `sign-up-account` and `create-operator` Edge Functions
+  (the last two as its components `edge-sign-up-account` and
+  `edge-create-operator`), the Storage bucket policy, the Engine's staff
+  endpoints. This model cites it by property ID (for example
   "server `P-TENANT-RLS`") and does not re-derive it. The rider app
   (buspilot-org/rider-app#65), the crew app (buspilot-org/vehicle-app#76)
   and the website (buspilot-org/website#36) get models of their own; the QR
@@ -149,7 +158,8 @@ data and runs no code on a server of its own: Cloudflare serves the files of
 Vue router shows the page *(documented, `wrangler.jsonc` header: "Static
 assets only: there is no Worker script"; README "Hosting")*. In the browser it
 talks to the Supabase project the build names (the Data API, Auth, Storage
-and the `invite-staff` Edge Function), to the Engine's staff status endpoint
+and the `invite-staff`, `sign-up-account` and `create-operator` Edge
+Functions), to the Engine's staff status endpoint
 on the Status page, and to the map style and tile hosts *(documented, README
 "Hosting", "Security headers")*.
 
@@ -174,14 +184,21 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 - **Staff member**: a Supabase Auth user with a role per operator in
   `staff_role` (`owner`, `editor`, `driver`), signed in with an email code
   *(documented, README "A local staff account": "Sign-in uses an email
-  one-time code; the console never creates accounts")*. Trusted for their own
+  one-time code; the console itself never creates accounts")*. Accounts are made by
+  the server: by an invitation, or, while self-service sign-up is open, by the
+  `sign-up-account` function *(documented, `app/pages/login.vue` header:
+  "Staff get an account when invited")*. Trusted for their own
   operator within their role; untrusted towards every other operator and
   towards staff of their own operator with another role.
 - **Signed-in user without a role**: an account that exists (a former staff
-  member, an email account made elsewhere) but holds no role; Office shows
-  `/no-access` *(documented, `app/middleware/access.global.ts` header)*.
+  member, an email account made elsewhere, a new sign-up) but holds no role;
+  Office shows `/no-access` *(documented, `app/middleware/access.global.ts`
+  header)*. While sign-up is open, and when the account is not a support
+  account, that page offers a form to register an operator, whose owner the
+  person becomes *(documented, README "Self-service sign-up")*.
 - **Visitor**: anyone who opens `office.buspilot.org` without a session; they
-  get the sign-in page and the public static files.
+  get the sign-in page and the public static files, and, while sign-up is
+  open, the "Create an account" step.
 - **Holder of a printed or shown QR code**: a person who scans the phone
   setup code pinned in a depot, a public stop or route sheet, an invite
   sheet, or a bus phone's code.
@@ -199,6 +216,7 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 | --- | --- | --- | --- |
 | `spa` | the pages in `app/pages/`, their dialogs and `app/utils/`; every read and write through `@supabase/supabase-js`; the MapLibre maps; CSV exports | the Supabase project (Data API, RPCs, Storage, Edge Function), the map style and tile hosts | yes |
 | `staff-sign-in` | `app/pages/login.vue`, `app/pages/confirm.vue`, the route middleware, sign-out; the session kept by `@nuxtjs/supabase` | Supabase Auth | yes |
+| `staff-sign-up` | the "Create an account" step of `app/pages/login.vue`; the operator form (`app/components/OperatorSignUp.vue`) on `app/pages/no-access.vue`; the first steps on Today (`app/components/FirstSteps.vue`); `app/utils/signUp.ts` | the `sign-up-account` and `create-operator` Edge Functions, the `signup_open` RPC, Cloudflare Turnstile | yes |
 | `qr-and-print` | invite QR codes and sheets, public stop and route sheets (PDF, PNG), the phone setup QR, the bus phone QR, all drawn in the browser (`app/utils/brandQr.ts`, `sheetCanvas.ts`) | none (files saved by the browser) | yes |
 | `engine-status` | `app/pages/status.vue`: `GET /v1/staff/operators/:id/status` on the Engine | the Engine origin the build names | yes |
 | `edge-assets` | the Worker `buspilot-office` (`wrangler.jsonc`), the `_headers` file, the SPA fallback, the custom domain, preview URLs | Cloudflare | yes |
@@ -214,8 +232,10 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
   describes, including `pnpm generate` with Office's header script and
   preview builds, so Office's properties and disclaimers apply to it
   *(documented, README "Hosting": "The setup below is what office.buspilot.org uses")*.
-- **The server.** Row-level security, grants, RPCs, the `invite-staff` Edge
-  Function, the Storage policy of the `operator-branding` bucket, Supabase
+- **The server.** Row-level security, grants, RPCs, the `invite-staff`,
+  `sign-up-account` and `create-operator` Edge Functions (whether sign-up is
+  open, its Turnstile check, caps and one operator per person: server
+  `P-SIGNUP-GATED`), the Storage policy of the `operator-branding` bucket, Supabase
   Auth settings and the Engine are covered by the server model (§1.1). A
   report that Office lets a user do something the server should refuse is a
   server report: Office's checks are for the user, not a control (§1.12
@@ -261,7 +281,9 @@ flowchart LR
     PR[Data API + RPCs\nRLS]
     ST[Storage\noperator-branding]
     EF[invite-staff]
+    SU[sign-up-account\ncreate-operator]
   end
+  TS[Cloudflare Turnstile]
   EN[Engine\n/v1/staff/…]
   MAP[Map style host\n+ tile hosts]
   GH[main on GitHub] -- pinned commit --> HR[hosting repository]
@@ -273,6 +295,8 @@ flowchart LR
   SPA -- publishable key + access token --> PR
   SPA -- access token --> ST
   SPA -- access token --> EF
+  SPA -- email or operator form,\nTurnstile token --> SU
+  SPA -- check in a frame --> TS
   SPA -- access token --> EN
   SPA -- style, tiles --> MAP
   SPA -- QR codes, PDF, PNG, CSV --> OUT[Paper, screens, files]
@@ -304,6 +328,16 @@ does"; `nuxt.config.ts` header)*:
    `office.buspilot.org` when the operator moves the hosting repository's pin
    to it; Workers Builds then builds and deploys that repository
    (§1.12 `D-PIN-IS-DEPLOY`). A self-hosted deployment has its own path.
+8. **Browser → sign-up functions.** While the server's `signup_open()` is
+   true, a visitor sends an email address and a Turnstile token (action
+   `sign-up`) to `sign-up-account`, which answers `ok` whether or not the
+   address has an account and sends no email; the person then signs in with
+   the usual code. A signed-in person without a role sends the operator form
+   and a token (action `create-operator`) with their own session to
+   `create-operator`. The server decides everything (server `P-SIGNUP-GATED`,
+   `P-SIGNUP-NO-ACCOUNT-ORACLE`); Office only shows the forms
+   (§1.11 `P-SIGNUP-FORMS-FAIL-CLOSED`) *(documented, README "Self-service
+   sign-up")*.
 
 Reachability preconditions:
 
@@ -312,6 +346,9 @@ Reachability preconditions:
   to that user.
 - `staff-sign-in`: reachable by anyone who opens the site, and through any
   link to the site (the path a visitor is sent back to after signing in).
+- `staff-sign-up`: the account step by any visitor, the operator form by any
+  signed-in user without a role, both only while the server says sign-up is
+  open; the first steps by owners of an operator.
 - `qr-and-print`: reachable by staff who can make a code (what the server lets
   their role read or create), and by anyone who later holds the code.
 - `engine-status`: reachable by signed-in staff on the Status page.
@@ -373,9 +410,10 @@ modeled tree.
 
 - **Outbound network, in the browser**: the Supabase project (Data API,
   Auth, Storage, Functions) through `@supabase/supabase-js`; the Engine's
-  status endpoint (`app/pages/status.vue:40`); the map style and the hosts it
-  names, through MapLibre; on the sign-in page only, when the build has a
-  Turnstile site key, Cloudflare Turnstile's script and frame (office#70);
+  status endpoint (`app/pages/status.vue:48`); the map style and the hosts it
+  names, through MapLibre; on the sign-in page and the operator form only,
+  when the build has a Turnstile site key, Cloudflare Turnstile's script and
+  frame (office#70, office#126);
   nothing else: no analytics, no error reporting, no other third-party
   scripts, and the fonts are served from this site *(maintainer, 2026-12)*. Search: `grep -rn "fetch(\|\$fetch\|XMLHttpRequest\|WebSocket\|sendBeacon" app server` — one `fetch` (the Status page);
   `grep -rn "analytics\|gtag\|sentry" app nuxt.config.ts` — 0 hits. The CSP
@@ -387,13 +425,16 @@ modeled tree.
   header; README "Security headers": "the build needs network access and
   fails if a style cannot be read")*.
 - **Browser storage**: `localStorage` holds the Supabase session, the
-  selected operator ID (`buspilot_operator`) and the screen colour choice
-  (`buspilot_theme`); cookies hold the locale (`buspilot_locale`) and the
+  selected operator ID (`buspilot_operator`), the screen colour choice
+  (`buspilot_theme`) and the IDs of the operators whose first steps an owner
+  hid (`buspilot_first_steps_hidden`, at most 20) *(documented,
+  `app/components/FirstSteps.vue` header: "remembered per operator in this
+  browser")*; cookies hold the locale (`buspilot_locale`) and the
   return path after sign-in *(documented, `app/composables/useOperator.ts`;
   `app/composables/useThemeMode.ts` header: "localStorage only, never sent";
   `nuxt.config.ts` `i18n.detectBrowserLanguage`, `redirectOptions`)*. The
   stored operator ID is used only when it is one of the user's own
-  memberships (`app/composables/useOperator.ts:67`).
+  memberships (`app/composables/useOperator.ts:116`).
 - **Files**: Office writes no file itself; the browser saves the PDF, PNG and
   CSV files staff ask for (`saveBlob` at `app/utils/sheetCanvas.ts:229`;
   the CSV download in `app/pages/shifts.vue`) *(maintainer, 2026-12)*.
@@ -419,7 +460,7 @@ configuration is in-model even when the configuration is not the default.
 | `NUXT_PUBLIC_MAP_STYLE_URL` | build variable | the Buspilot style on `buspilot.org` | the style host and every host the style loads from are added to the CSP | supported; another style for local development | *(documented, README "Configuration")* |
 | `NUXT_PUBLIC_POSITIONS_URL`, `NUXT_PUBLIC_ENGINE_URL` | build variables | empty | the Engine origin in the setup QR codes and the CSP `connect-src`; empty: no phone QR codes and no Status page | supported | *(documented, README "Configuration")* |
 | `NUXT_PUBLIC_TRACCAR_URL` | build variable | empty | used only while the positions URL is empty | deprecated | *(documented, README "Configuration": "Deprecated old name")* |
-| `NUXT_PUBLIC_TURNSTILE_SITE_KEY` | build variable | empty | the sign-in page shows the Turnstile check and sends its token with the code request; the CSP adds Turnstile's origin to `script-src` and `frame-src` | supported; empty means no captcha, and sign-in fails once captcha is on for the Supabase project | *(documented, README "Configuration", "Sign-in captcha")* |
+| `NUXT_PUBLIC_TURNSTILE_SITE_KEY` | build variable | empty | the sign-in page shows the Turnstile check and sends its token with the code request, and the sign-up forms send theirs (with their own action) to the server's sign-up functions; the CSP adds Turnstile's origin to `script-src` and `frame-src` | supported; empty means no captcha, and sign-in fails once captcha is on for the Supabase project | *(documented, README "Configuration", "Sign-in captcha")* |
 | `NUXT_PUBLIC_RIDER_JOIN_URL` | build variable | `https://buspilot.org/join#code={code}` | the link in invite QR codes; the code is in the fragment | supported; a template that puts the code in the path or query is unsupported (it would reach server logs) | *(documented, README "Configuration": "the code sits in the fragment, so it does not reach server logs")*; posture *(maintainer, 2026-12)* |
 | `NUXT_PUBLIC_PUBLIC_SITE_URL` | build variable | `https://buspilot.org` | the origin printed in public QR sheets | supported | *(documented, README "Configuration")* |
 | `NUXT_PUBLIC_STALE_POSITION_SECONDS` | build variable | `120` | when Today calls a position stale | supported, not security-relevant | *(documented, README "Configuration")* |
@@ -433,7 +474,7 @@ configuration is in-model even when the configuration is not the default.
 
 ### Per-input-operand trust table
 
-Coverage: 28 rows. They cover the sign-in flow, the route middleware, the URL
+Coverage: 32 rows. They cover the sign-in flow, the sign-up forms, the route middleware, the URL
 paths and parameters, the data Office reads from the server and renders or
 exports (grouped by who writes it), the values Office writes through the
 server (grouped: the server decides), the branding upload, the QR payload
@@ -444,7 +485,11 @@ build's inputs. The server's own inputs are in the server model.
 | --- | --- | --- | --- | --- | --- |
 | `/login` email step | email address | yes: any visitor | data, rate | none — `P-NO-ACCOUNT-HINT-IN-UI`; Supabase Auth's limits apply | *(documented, `app/pages/login.vue` comment: "Do not tell whether an account exists")* |
 | `/login` code step | the one-time code | yes: any visitor | data, rate | none — server-side check by Supabase Auth; Office checks only the form (6–10 digits) | *(documented, `app/pages/login.vue` header: "Sign-in with an email one-time code (Supabase Auth). No passwords.")* |
-| return path after sign-in | the path saved in the redirect cookie (from the link the visitor followed) | yes: whoever sends a staff member a link | data | none — `P-REDIRECT-SAME-SITE` | *(documented, `nuxt.config.ts` `redirectOptions`; `app/pages/login.vue:72` `safeTarget`)* |
+| `/login` "Create an account" step | email address and the Turnstile token (action `sign-up`) | yes: any visitor, while sign-up is open | data, rate | none — server `P-SIGNUP-GATED`, `P-SIGNUP-NO-ACCOUNT-ORACLE`; Office shows the same note for every address (`P-NO-ACCOUNT-HINT-IN-UI`) | *(documented, `app/utils/signUp.ts` comment on `accountOutcome`: "the same for new and existing addresses")* |
+| `/login`, `/no-access` | the answer of `signup_open()` | no: the server; a user can change it only in their own browser | data | none — it only shows or hides the forms (`P-SIGNUP-FORMS-FAIL-CLOSED`); the functions check it again | *(documented, `app/pages/login.vue` comment: "Sign-up is offered only while it is open; any error hides it")* |
+| `/no-access` operator form | name, languages, time zone, optional referral code, the Turnstile token (action `create-operator`), the user's session | yes: any signed-in user without a role | data, rate | none — server `P-SIGNUP-GATED` (one operator per person, caps); Office's checks (name up to 100 characters, referral code 1–32 letters, digits or hyphens) are for the user (`D-CLIENT-CHECKS-ADVISORY`) | *(documented, `app/components/OperatorSignUp.vue` header: "The create-operator function checks everything again")* |
+| `create-operator` answer | the new operator's ID | no: the server | data | trusted; Office selects it only after reloading the memberships, and `select` accepts only one of them (`P-SESSION-OWN-RIGHTS`) | *(documented, `app/pages/no-access.vue` comment on `created`: "load the memberships again and open Today")* |
+| return path after sign-in | the path saved in the redirect cookie (from the link the visitor followed) | yes: whoever sends a staff member a link | data | none — `P-REDIRECT-SAME-SITE` | *(documented, `nuxt.config.ts` `redirectOptions`; `app/pages/login.vue:138` `safeTarget`)* |
 | any page | URL path and parameters (`/routes/:id`, `/audiences/:id`) | yes: whoever sends a link | resource-name | none — `P-SESSION-OWN-RIGHTS`: the server returns only rows the user may read | *(documented, README "What it does")* |
 | route middleware | page `roles` meta, the user's role | yes: a signed-in staff member can change their own browser's state | data | none — `D-UI-NOT-A-CONTROL` | *(documented, `app/middleware/access.global.ts` comment: "RLS enforces the same rules on the data; this only keeps the navigation honest")* |
 | Data API and RPC answers | text written by staff of the same operator (route, stop, vehicle, audience names, posts, checklist answers and notes, display names, live trip titles) | yes: any staff member of the operator, within their role | data | none — `P-NO-RAW-HTML`, `P-CSV-DEFUSED` | *(documented, `app/utils/shiftLog.ts` comment on `csvField`: "names and notes are typed by staff")* |
@@ -461,9 +506,9 @@ build's inputs. The server's own inputs are in the server model.
 | bus phone QR | the vehicle's phone ID from `issue_vehicle_phone_id` | no: generated by the server | data | trusted; the ID is a credential (`D-BUS-PHONE-QR-IS-CREDENTIAL`) | *(documented, `app/utils/busPhone.ts` header)* |
 | bus screen dialog | the one-time code from `issue_bus_screen_code` (12 letters and digits, 30 minutes) | no: generated by the server; Office shows it only if it has the expected shape | data | trusted; the code is a credential while it works (`D-BUS-SCREEN-CODE-IS-CREDENTIAL`) | *(documented, `app/utils/busScreen.ts` header; `app/components/BusScreenDialog.vue` header: "The code lives only in this dialog")* |
 | public stop and route sheet | the short code and sheet ID from the server; route and stop names | names: yes, editors | data | none — `P-PUBLIC-SHEET-ONLY-SHORT-LINK` | *(documented, `app/utils/printSheet.ts` header)* |
-| Engine status answer | JSON body (`v: 1`) | no: the Engine, a trusted collaborator | collaborator-implementation | trusted for content; checked for format version only | *(documented, `app/utils/systemStatus.ts` header; `app/pages/status.vue:48`)* |
+| Engine status answer | JSON body (`v: 1`) | no: the Engine, a trusted collaborator | collaborator-implementation | trusted for content; checked for format version only | *(documented, `app/utils/systemStatus.ts` header; `app/pages/status.vue:56`)* |
 | map style at run time | style JSON, sprites, glyphs, tiles | no: the style host is trusted (the Buspilot website); tile hosts are trusted for content | collaborator-implementation | trusted; the CSP limits which hosts can be reached | *(documented, README "Configuration", `NUXT_PUBLIC_MAP_STYLE_URL`)* |
-| `localStorage` | `buspilot_operator`, `buspilot_theme`, the session | only by script running in the origin or by the user | data | none — the operator ID is used only if it is one of the user's memberships; the theme only if `light` or `dark` | *(documented, `app/utils/themeScript.ts`; `app/composables/useOperator.ts` `select`)* |
+| `localStorage` | `buspilot_operator`, `buspilot_theme`, `buspilot_first_steps_hidden`, the session | only by script running in the origin or by the user | data | none — the operator ID is used only if it is one of the user's memberships; the theme only if `light` or `dark`; the hidden list only hides the first steps | *(documented, `app/utils/themeScript.ts`; `app/composables/useOperator.ts` `select`)* |
 | sign-out | the session | no | — | trusted | *(documented, `app/layouts/default.vue` `signOut`)* |
 | build variables | `SUPABASE_URL`, `SUPABASE_KEY`, `NUXT_PUBLIC_*` | no: the operator of the deployment | data | trusted (`R-BUILD-VARIABLES`) | *(documented, README "Build variables")* |
 | build: map style | style JSON and TileJSON read at build time | no: the style host, trusted | collaborator-implementation | trusted: it decides which origins the CSP adds to `img-src` and `connect-src`, never `script-src` | *(documented, `scripts/write-headers.mjs` header; `scripts/map-origins.mjs` header)* |
@@ -481,7 +526,7 @@ build's inputs. The server's own inputs are in the server model.
   first bytes before upload, and again by Storage *(documented,
   `app/components/BrandingImageUpload.vue` header)*.
 - The Status page's Engine request times out after 10 seconds
-  (`app/pages/status.vue:42`); the build's style reads after 20 seconds
+  (`app/pages/status.vue:50`); the build's style reads after 20 seconds
   *(documented, `scripts/map-origins.mjs` comment: "A stalled host must not
   hang the build for minutes")*.
 - `_headers` lines are at most 2,000 characters, or the build fails
@@ -515,11 +560,20 @@ a §1.11 ID.
 | staff-sign-in | failure atomicity | claimed | a failed code shows one message; no session is kept | §1.11 `P-NO-ACCOUNT-HINT-IN-UI` | *(documented, `app/pages/login.vue`)* |
 | staff-sign-in | recursive/cyclic topology | N/A — flat form fields | — | — | *(maintainer, 2026-12)* |
 | staff-sign-in | callback execution | N/A — no user-supplied code | — | — | *(maintainer, 2026-12)* |
-| staff-sign-in | serialization/reconstruction | claimed | the return path is used only when it is a path on this site | §1.11 `P-REDIRECT-SAME-SITE` | *(documented, `app/pages/login.vue:72`)* |
+| staff-sign-in | serialization/reconstruction | claimed | the return path is used only when it is a path on this site | §1.11 `P-REDIRECT-SAME-SITE` | *(documented, `app/pages/login.vue:138`)* |
 | staff-sign-in | reference lifecycle | disclaimed | sign-out ends the session in this browser; an access token copied before stays valid until it expires | §1.12 `D-TOKEN-AFTER-SIGN-OUT` | *(maintainer, 2026-12)* |
 | staff-sign-in | concurrency/reentrancy | N/A — one sign-in per browser tab | — | — | *(maintainer, 2026-12)* |
 | staff-sign-in | resource complexity | N/A — limits are Supabase Auth's | — | — | *(documented, `app/pages/login.vue` comment on rate limits)* |
 | staff-sign-in | x-script-injection | claimed | the session is in `localStorage`; the CSP is what keeps foreign script from reading it | §1.11 `P-CSP-SCRIPTS` | *(documented, `nuxt.config.ts` comment: "the session lives in the browser only")* |
+| staff-sign-up | numeric domain | disclaimed | the name (up to 100 characters) and referral code (1–32 letters, digits or hyphens) are checked for the user; the server checks again | §1.12 `D-CLIENT-CHECKS-ADVISORY` | *(documented, `app/utils/signUp.ts` header: "The server checks everything again")* |
+| staff-sign-up | failure atomicity | claimed | the account, and the operator with its owner, are each made by one function call; a failed reload after registering loads the app afresh instead of leaving the form | §1.11 `P-SESSION-OWN-RIGHTS` | *(documented, `app/pages/no-access.vue` comment: "The operator exists; a fresh load of the app reads it")* |
+| staff-sign-up | recursive/cyclic topology | N/A — flat form fields and flat JSON answers | — | — | *(documented, `app/utils/signUp.ts` `operatorOutcome`)* |
+| staff-sign-up | callback execution | N/A — no user-supplied code; the Turnstile script comes from Cloudflare (§1.9) | — | — | *(documented, README "Sign-in captcha")* |
+| staff-sign-up | serialization/reconstruction | claimed | the functions' JSON answers are mapped to a fixed set of outcomes, anything else to "failed", and shown as fixed texts | §1.11 `P-NO-RAW-HTML` | *(documented, `app/utils/signUp.ts` header: "the answers of the two Edge Functions, turned into what the pages show")* |
+| staff-sign-up | reference lifecycle | claimed | the new operator is opened only after the memberships are read again; the forms appear only while `signup_open()` answers true | §1.11 `P-SIGNUP-FORMS-FAIL-CLOSED` | *(documented, `app/pages/no-access.vue` comments)* |
+| staff-sign-up | concurrency/reentrancy | N/A — one request per form at a time; a Turnstile token is taken before the request, so it is sent once | — | — | *(documented, `app/pages/login.vue` comment: "A token works only once")* |
+| staff-sign-up | resource complexity | N/A — the caps and rate limits are the server's (server `P-SIGNUP-GATED`) | — | — | *(documented, README "Self-service sign-up")* |
+| staff-sign-up | x-tenant-isolation | claimed | the first steps count routes, vehicles and drivers of the selected operator only, with the owner's session | §1.11 `P-SESSION-OWN-RIGHTS` | *(documented, `app/components/FirstSteps.vue` header)* |
 | qr-and-print | numeric domain | claimed | names cut to fixed lengths; payload versions fixed (`v: 1`) | §1.11 `P-SETUP-QR-NO-SECRET` | *(documented, `app/utils/busPhone.ts` header)* |
 | qr-and-print | failure atomicity | claimed | a code is not drawn when its inputs fail the checks (no position URL, a non-HTTPS URL, a secret key, a malformed phone ID) | §1.11 `P-SETUP-QR-NO-SECRET` | *(documented, `app/utils/phoneSetup.ts` `phoneSetupPayload`: "The QR payload, or what stops it")* |
 | qr-and-print | recursive/cyclic topology | N/A — flat JSON payloads | — | — | *(maintainer, 2026-12)* |
@@ -533,10 +587,10 @@ a §1.11 ID.
 | engine-status | failure atomicity | claimed | an unknown format, a timeout or an error shows "cannot check"; a `401` shows "sign in again" | §1.11 `P-TOKEN-ONLY-TO-BUILD-ORIGINS` | *(documented, `app/pages/status.vue` comment: "A newer answer format this page does not know: say it cannot check")* |
 | engine-status | recursive/cyclic topology | N/A | — | — | *(maintainer, 2026-12)* |
 | engine-status | callback execution | N/A | — | — | *(maintainer, 2026-12)* |
-| engine-status | serialization/reconstruction | claimed | JSON parsed and checked for `v: 1`; values rendered as text | §1.11 `P-NO-RAW-HTML` | *(documented, `app/pages/status.vue:48`)* |
+| engine-status | serialization/reconstruction | claimed | JSON parsed and checked for `v: 1`; values rendered as text | §1.11 `P-NO-RAW-HTML` | *(documented, `app/pages/status.vue:56`)* |
 | engine-status | reference lifecycle | N/A — one request per load | — | — | *(maintainer, 2026-12)* |
 | engine-status | concurrency/reentrancy | N/A — stale answers are dropped (`isStale`) | — | — | *(documented, `app/composables/useOperatorLoader.ts` usage in `app/pages/status.vue`)* |
-| engine-status | resource complexity | claimed | one request per load, 10-second timeout | §1.11 `P-TOKEN-ONLY-TO-BUILD-ORIGINS` | *(documented, `app/pages/status.vue:42`)* |
+| engine-status | resource complexity | claimed | one request per load, 10-second timeout | §1.11 `P-TOKEN-ONLY-TO-BUILD-ORIGINS` | *(documented, `app/pages/status.vue:50`)* |
 | edge-assets | numeric domain | N/A — static files | — | — | *(documented, `wrangler.jsonc` header)* |
 | edge-assets | failure atomicity | claimed | every path, including the SPA fallback, is served with the same headers | §1.11 `P-CSP-SCRIPTS` | *(documented, `scripts/write-headers.mjs` writes one `/*` rule; README "After the first deploy")* |
 | edge-assets | recursive/cyclic topology | N/A | — | — | *(maintainer, 2026-12)* |
@@ -566,7 +620,8 @@ a §1.11 ID.
 | bus phone QR (`buspilot-fixed`, v1) | qr-and-print | positions URL, the vehicle's phone ID, vehicle and operator names (≤ 30, ≤ 50) | that it is not a credential (`D-BUS-PHONE-QR-IS-CREDENTIAL`) | *(documented, `app/utils/busPhone.ts` header)* |
 | CSV exports (shift log, checklist records) | spa | staff-written names and answers; formula starters prefixed with `'` | that a field is free of text a person typed | *(documented, `app/utils/shiftLog.ts` comment on `csvField`)* |
 | requests to Supabase | spa | the user's access token and the publishable key; the arguments the user chose | that Office validated them (`D-CLIENT-CHECKS-ADVISORY`) | *(documented, README "What it does")* |
-| request to the Engine | engine-status | the access token in the `Authorization` header; the operator ID in the path | — | *(documented, `app/pages/status.vue:41`)* |
+| requests to the sign-up functions | staff-sign-up | the email address and a Turnstile token; or, with the user's access token, the operator form | that Office checked them, or that the forms were hidden when sign-up is closed (the server checks both, server `P-SIGNUP-GATED`) | *(documented, README "Self-service sign-up")* |
+| request to the Engine | engine-status | the access token in the `Authorization` header; the operator ID in the path | — | *(documented, `app/pages/status.vue:49`)* |
 | requests to the map hosts | spa | the viewer's IP address, the map area and zoom, the screen language and theme in the style URL | that the hosts do not learn them (`D-MAP-REQUESTS`) | *(documented, README "Configuration", `NUXT_PUBLIC_MAP_STYLE_URL`)* |
 | platform logs (Cloudflare, Supabase) | edge-assets | request metadata kept by each platform by its own rules | that Office's code decides them | *(maintainer, 2026-12)* |
 
@@ -611,7 +666,8 @@ operator *(documented, README "Hosting", "Build variables")*.
 | **Staff of another operator** (the co-tenant) | yes | a valid staff session; any request Office can send, changed at will in their own browser | a role at the target operator; script in another staff member's browser | read or change another operator's data through Office | *(documented, README "What it does")* |
 | **Staff within their own operator** (a driver or editor) | yes, as a limited actor | write text that other staff of the operator see and export (names, checklist answers, posts, live trip titles); open any page by URL | a higher role on the server | run script or a spreadsheet formula in an owner's session or file; see pages their role does not open | *(documented, `app/utils/shiftLog.ts` comment on `csvField`; `app/middleware/access.global.ts` comment)* |
 | **Link sender** (phishing) | yes | send a staff member a link to the site with any path | the staff member's mailbox or code | send the staff member to another site after sign-in (also through the return-path cookie, which another host of the domain could set; `safeTarget` checks it either way); open a page with chosen parameters | *(documented, `app/pages/login.vue` `safeTarget`)* |
-| **Visitor without a session** | yes | load the static files; request sign-in codes for any address | a valid code | learn whether an address is staff; flood a staff address with sign-in emails (bounded by Supabase Auth's limits, server model) | *(documented, `app/pages/login.vue` comment: "Do not tell whether an account exists")* |
+| **Visitor without a session** | yes | load the static files; request sign-in codes for any address; while sign-up is open (the server decides), create an account for any address, which sends no email | a valid code; the mailbox of the address | learn whether an address is staff or has an account; flood a staff address with sign-in emails (bounded by Supabase Auth's limits, server model); make many accounts (server `P-SIGNUP-GATED`) | *(documented, `app/pages/login.vue` comment: "Do not tell whether an account exists"; README "Self-service sign-up")* |
+| **Signed-in user without a role** | yes | while sign-up is open, register an operator and become its owner; send the function any value | a role at an existing operator; a second operator (server `P-SIGNUP-GATED`) | make many operators; reach another operator's data | *(documented, README "Self-service sign-up")* |
 | **Holder of a QR code** (a pinned setup code, a public sheet, an invite sheet, a bus phone's code) | yes | read the payload | anything the payload does not carry | track a bus, join an audience, learn more about the operator | *(documented, `app/utils/phoneSetup.ts` and `app/utils/busPhone.ts` headers)* |
 | **Network attacker between a browser and Cloudflare** | no — the site is HTTPS-only: for `http://` the edge answers only with a redirect, and browsers that have seen HSTS send no plain HTTP while the one-month `max-age` lasts; a first plain-HTTP request before HSTS is a residual limit of HSTS without preload (preload, which needs `includeSubDomains` and a `max-age` of at least one year, is the operator's choice), out of scope by maintainer ruling, so a report that needs it closes as `OUT-OF-MODEL: adversary-not-in-scope` | read and change plain-HTTP traffic, which carries only the redirect | breaking TLS; rewriting a browser's first plain-HTTP request before it has seen HSTS | serve changed script to a staff member | *(maintainer, 2026-12)* |
 | **Holder of a staff member's mailbox** | no — owns that account's sign-in | receive the sign-in codes | — | — | *(maintainer, 2026-12)* |
@@ -628,13 +684,14 @@ what voids it. The tier says whether a violation is a vulnerability
 (security-critical) or a bug (correctness-only). Symptoms outside the
 plugin's closed set use an `x-` value.
 
-- **`P-SESSION-OWN-RIGHTS`** — every request Office sends to Supabase carries only the publishable key and the signed-in staff member's own session, so Office can never read or change more than the server allows that user; Office holds no secret or service-role key, makes no account (`shouldCreateUser: false`), and adds staff only through the `invite-staff` Edge Function. Multi-row changes are single server calls (`save_live_trip`, `save_pattern_stops`, `revoke_invite_code`), never a sequence of client writes. Symptom: `integrity-bypass`, `info-leak`. Tier: security-critical. *(documented, `nuxt.config.ts` header: "every request to Supabase runs with the signed-in staff member's own session"; README "A local staff account": "the console never creates accounts"; README "Build variables")*. Voided by: a build whose `SUPABASE_KEY` is a secret or service-role key (§1.6, unsupported; nothing in the build refuses it, only the setup QR does). Search: `grep -rn "service_role\|sb_secret\|SECRET" app nuxt.config.ts` — only `isSecretKey` (`app/utils/phoneSetup.ts:51`) and its refusal (`app/utils/phoneSetup.ts:71`).
-- **`P-NO-RAW-HTML`** — text that people wrote (staff names, route and stop names, posts, checklist answers, the operator's name and settings, link URLs) and values from the Engine are rendered only through Vue's escaped text and attribute bindings, never as markup; the one `v-html` renders the QR code SVG that Office builds itself from its own encoder output; links that staff enter are shown as text, not as clickable `href`s. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `app/components/QrCode.vue` comment: "SVG generated locally from our own string")*. That link URLs stay plain text is the code's behaviour (`app/pages/news.vue:176`) rather than a stated rule *(maintainer, 2026-12)*. Voided by: nothing a user can switch. Search: `grep -rn 'v-html\|innerHTML\|insertAdjacentHTML' app` — one `v-html` at `app/components/QrCode.vue:10`, and `innerHTML` only in `nuxt.config.ts` for the build-time theme script.
-- **`P-CSV-DEFUSED`** — every CSV export quotes fields that need it and prefixes a string field that begins with `=`, `+`, `-`, `@`, a tab or a carriage return with `'`, so a name or note a staff member typed is not run as a formula when an owner opens the file in a spreadsheet. Symptom: `x-formula-injection`. Tier: security-critical. *(documented, `app/utils/shiftLog.ts` comment on `csvField`: "defuses values a spreadsheet would run as a formula … since names and notes are typed by staff")*. Voided by: a spreadsheet that runs formulas starting with other characters. Search: `grep -rn "text/csv" app` — one download, in `app/pages/shifts.vue`, whose two exports (`shiftsCsv`, `recordsCsv`) end in `toCsv` (`app/utils/shiftLog.ts:262`, `app/utils/shiftLog.ts:310`), which runs every field through `csvField` (`app/utils/shiftLog.ts:197`).
-- **`P-CSP-SCRIPTS`** — every response of the production Worker, including the SPA fallback for unknown paths, carries a Content Security Policy that allows scripts only from the site itself and the build's own inline scripts by their SHA-256 hashes (plus Cloudflare Turnstile's origin, the host of this site, when the build has a Turnstile site key), network requests only to the site, the Supabase project, the map hosts the build found and the Engine, images only from the site, `data:`, `blob:`, the Supabase project and the map hosts, no plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no frames except Turnstile's (`frame-src`), and `base-uri` and `form-action` limited to the site; plus `nosniff`, a referrer policy, a permissions policy that turns off camera, microphone and geolocation, and `noindex`. The build fails rather than ship a policy that does not match it. Symptom: `x-script-injection`. Tier: security-critical *(maintainer, 2026-12)*. *(documented, `scripts/write-headers.mjs` header; README "Security headers")*. Voided by: a deployment built with `pnpm build` instead of `pnpm generate` (§1.6), Cloudflare rules that change or drop the headers; inline styles stay allowed (`D-STYLE-INLINE`). Search: the policy is assembled at `scripts/write-headers.mjs:111`; `curl -sI https://office.buspilot.org/routes` shows it on an SPA route.
-- **`P-REDIRECT-SAME-SITE`** — after sign-in Office sends the user only to a path on this site: the saved return path is used when it begins with `/` not followed by `/` or `\`, and `/` otherwise (the router then resolves it inside the app), so a link cannot send a staff member to another site after they signed in. Symptom: `x-open-redirect`. Tier: security-critical. *(documented, `app/pages/login.vue` `safeTarget`)*. Voided by: nothing a user can switch. Search: `grep -n "safeTarget" app/pages/login.vue` — the check at `app/pages/login.vue:73`.
-- **`P-NO-ACCOUNT-HINT-IN-UI`** — the sign-in page shows the same next step for every address, whether or not it belongs to an account, except when Supabase Auth says the rate limit is reached or refuses the captcha token (it checks the captcha before it looks up the address, so neither depends on the address); a wrong code shows one message. Symptom: `info-leak`. Tier: correctness-only. *(documented, `app/pages/login.vue` comment: "Do not tell whether an account exists: the same message either way, except for rate limits and the captcha")*. Voided by: Supabase Auth's own answers, which a visitor can read without Office (`D-AUTH-API-ACCOUNT-HINT`).
-- **`P-TOKEN-ONLY-TO-BUILD-ORIGINS`** — the staff member's access token goes only to the Supabase project and the Engine origin that the build embedded, and only in the `Authorization` header, never in a URL, a log or a QR code. Symptom: `info-leak`. Tier: security-critical. *(documented, `app/pages/status.vue:41`; server model `R-CLIENT-TOKENS`: "never in the URL")*; "never in a QR code or log" *(maintainer, 2026-12)*. Voided by: build variables that name another host (trusted, `R-BUILD-VARIABLES`). Search: `grep -rn "access_token" app --exclude-dir=types` — one use, the Status page header (`app/pages/status.vue:41`).
+- **`P-SESSION-OWN-RIGHTS`** — every request Office sends to Supabase carries only the publishable key and the signed-in staff member's own session, so Office can never read or change more than the server allows that user; Office holds no secret or service-role key, makes no account itself (`shouldCreateUser: false`; accounts and new operators come only from the server's `sign-up-account` and `create-operator` functions), and adds staff only through the `invite-staff` Edge Function; a new operator is opened only once the reloaded memberships hold it. Multi-row changes are single server calls (`save_live_trip`, `save_pattern_stops`, `revoke_invite_code`), never a sequence of client writes. Symptom: `integrity-bypass`, `info-leak`. Tier: security-critical. *(documented, `nuxt.config.ts` header: "every request to Supabase runs with the signed-in staff member's own session"; README "A local staff account": "the console never creates accounts"; README "Build variables")*. Voided by: a build whose `SUPABASE_KEY` is a secret or service-role key (§1.6, unsupported; nothing in the build refuses it, only the setup QR does). Search: `grep -rn "service_role\|sb_secret\|SECRET" app nuxt.config.ts` — only `isSecretKey` (`app/utils/phoneSetup.ts:51`) and its refusal (`app/utils/phoneSetup.ts:71`).
+- **`P-NO-RAW-HTML`** — text that people wrote (staff names, route and stop names, posts, checklist answers, the operator's name and settings, link URLs) and values from the Engine are rendered only through Vue's escaped text and attribute bindings, never as markup; the one `v-html` renders the QR code SVG that Office builds itself from its own encoder output; links that staff enter are shown as text, not as clickable `href`s. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `app/components/QrCode.vue` comment: "SVG generated locally from our own string")*. That link URLs stay plain text is the code's behaviour (`app/pages/news.vue:232`) rather than a stated rule *(maintainer, 2026-12)*. Voided by: nothing a user can switch. Search: `grep -rn 'v-html\|innerHTML\|insertAdjacentHTML' app` — one `v-html` at `app/components/QrCode.vue:10`, and `innerHTML` only in `nuxt.config.ts` for the build-time theme script.
+- **`P-CSV-DEFUSED`** — every CSV export quotes fields that need it and prefixes a string field that begins with `=`, `+`, `-`, `@`, a tab or a carriage return with `'`, so a name or note a staff member typed is not run as a formula when an owner opens the file in a spreadsheet. Symptom: `x-formula-injection`. Tier: security-critical. *(documented, `app/utils/shiftLog.ts` comment on `csvField`: "defuses values a spreadsheet would run as a formula … since names and notes are typed by staff")*. Voided by: a spreadsheet that runs formulas starting with other characters. Search: `grep -rn "text/csv" app` — one download, in `app/pages/shifts.vue`, whose two exports (`shiftsCsv`, `recordsCsv`) end in `toCsv` (`app/utils/shiftLog.ts:381`, `app/utils/shiftLog.ts:431`), which runs every field through `csvField` (`app/utils/shiftLog.ts:312`).
+- **`P-CSP-SCRIPTS`** — every response of the production Worker, including the SPA fallback for unknown paths, carries a Content Security Policy that allows scripts only from the site itself and the build's own inline scripts by their SHA-256 hashes (plus Cloudflare Turnstile's origin, the host of this site, when the build has a Turnstile site key), network requests only to the site, the Supabase project, the map hosts the build found and the Engine, images only from the site, `data:`, `blob:`, the Supabase project and the map hosts, no plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no frames except Turnstile's (`frame-src`), and `base-uri` and `form-action` limited to the site; plus `nosniff`, a referrer policy, a permissions policy that turns off camera, microphone and geolocation, and `noindex`. The build fails rather than ship a policy that does not match it. Symptom: `x-script-injection`. Tier: security-critical *(maintainer, 2026-12)*. *(documented, `scripts/write-headers.mjs` header; README "Security headers")*. Voided by: a deployment built with `pnpm build` instead of `pnpm generate` (§1.6), Cloudflare rules that change or drop the headers; inline styles stay allowed (`D-STYLE-INLINE`). Search: the policy is assembled at `scripts/write-headers.mjs:116`; `curl -sI https://office.buspilot.org/routes` shows it on an SPA route.
+- **`P-REDIRECT-SAME-SITE`** — after sign-in Office sends the user only to a path on this site: the saved return path is used when it begins with `/` not followed by `/` or `\`, and `/` otherwise (the router then resolves it inside the app), so a link cannot send a staff member to another site after they signed in. Symptom: `x-open-redirect`. Tier: security-critical. *(documented, `app/pages/login.vue` `safeTarget`)*. Voided by: nothing a user can switch. Search: `grep -n "safeTarget" app/pages/login.vue` — the check at `app/pages/login.vue:139`.
+- **`P-NO-ACCOUNT-HINT-IN-UI`** — the sign-in page shows the same next step for every address, whether or not it belongs to an account, except when Supabase Auth says the rate limit is reached or refuses the captcha token (it checks the captcha before it looks up the address, so neither depends on the address); a wrong code shows one message. The "Create an account" step shows the same "account ready" note for every address, since `sign-up-account` answers `ok` either way (server `P-SIGNUP-NO-ACCOUNT-ORACLE`); its other messages come from that function's errors. Symptom: `info-leak`. Tier: correctness-only. *(documented, `app/utils/signUp.ts` comment on `accountOutcome`; `app/pages/login.vue` comment: "Do not tell whether an account exists: the same message either way, except for rate limits and the captcha")*. Voided by: Supabase Auth's own answers, which a visitor can read without Office (`D-AUTH-API-ACCOUNT-HINT`).
+- **`P-SIGNUP-FORMS-FAIL-CLOSED`** — the "Create an account" step and the operator form appear only while the server's `signup_open()` answers `true`; an error or any other answer hides them. The operator form is shown only when `is_support_account` answers `false`, so a failed check never shows it to a support account, and the first steps only to owners. These are for the user: the functions check sign-up, the captcha and who may register again (server `P-SIGNUP-GATED`). Symptom: `wrong-output`. Tier: correctness-only. *(documented, `app/pages/login.vue` comment: "Sign-up is offered only while it is open; any error hides it"; `app/pages/no-access.vue` comment: "While self-service sign-up is open (office#126), anyone else may register their operator here")*. Voided by: nothing a user can switch; the server's checks stand either way (`app/pages/no-access.vue` comment: "a failed support check never shows the form"). Search: `grep -n "signup_open" app/pages/login.vue app/pages/no-access.vue` — `app/pages/login.vue:71`, `app/pages/no-access.vue:17`.
+- **`P-TOKEN-ONLY-TO-BUILD-ORIGINS`** — the staff member's access token goes only to the Supabase project and the Engine origin that the build embedded, and only in the `Authorization` header, never in a URL, a log or a QR code. Symptom: `info-leak`. Tier: security-critical. *(documented, `app/pages/status.vue:49`; server model `R-CLIENT-TOKENS`: "never in the URL")*; "never in a QR code or log" *(maintainer, 2026-12)*. Voided by: build variables that name another host (trusted, `R-BUILD-VARIABLES`). Search: `grep -rn "access_token" app --exclude-dir=types` — one use, the Status page header (`app/pages/status.vue:49`).
 - **`P-SETUP-QR-NO-SECRET`** — the operator's phone setup QR code holds only the Supabase URL, the publishable key, the positions URL, the operator's ID and name and the phone kind; Office refuses to draw it when the key is a secret key or a service-role JWT, when a URL is not HTTPS (other than `http` on this computer), or when no positions URL is set. A phone set up with it still needs a staff sign-in to send positions. Symptom: `info-leak`. Tier: security-critical. *(documented, `app/utils/phoneSetup.ts` header: "holds no secrets (publishable key only) and can be printed and pinned in the depot. Staff sign in on the phone afterwards")*. Voided by: nothing a user can switch. Search: `grep -n "isSecretKey" app/utils/phoneSetup.ts` — the refusal at `app/utils/phoneSetup.ts:71`.
 - **`P-PUBLIC-SHEET-ONLY-SHORT-LINK`** — a printed sheet for a public stop or route encodes only the short-code link with its sheet ID (`…/r/<code>?src=<id>` or `…/s/<code>?src=<id>`), never the operator's name or a readable path; a new code retires the old sheets. Symptom: `info-leak`. Tier: security-critical. *(documented, `app/utils/printSheet.ts` header: "The QR code holds only the short-code link … Never the operator's name, never a readable path"; README "Routes and stops": "For a public route: printable QR sheets")*. Office offers a sheet only for a public route, or for a stop while a public route serves it (`app/components/PublicQrCard.vue` comment: "a stop's code still works while another public route serves the stop") *(maintainer, 2026-12)*. Voided by: staff who make a route public (server `D-SCHOOL-PUBLIC-BY-CHOICE`). Search: `grep -n "sheetUrl" app/utils/printSheet.ts` — the link at `app/utils/printSheet.ts:60`.
 - **`P-INVITE-CODE-IN-FRAGMENT`** — the invite QR code puts the code in the URL fragment of the join link (by default `https://buspilot.org/join#code=…`), so opening it sends the code to no server; Office shows a new code once, as the server returns it. Symptom: `info-leak`. Tier: security-critical. *(documented, README "Configuration", `NUXT_PUBLIC_RIDER_JOIN_URL`: "the code sits in the fragment, so it does not reach server logs"; `nuxt.config.ts` comment on `riderJoinUrl`)*. Voided by: a join URL template without `#` (§1.6).
@@ -660,15 +717,15 @@ statement. A disclaimer on absence never closes a security-critical report.
 
 | ID | The project does not provide | Conditions / boundary | Tier | False friend? | Provenance |
 | --- | --- | --- | --- | --- | --- |
-| `D-UI-NOT-A-CONTROL` | access control in the console: which pages, buttons and fields a role sees is for the user only; anyone can change their own browser and call the API directly | `spa`, `staff-sign-in`; what the server allows is the boundary (server `P-TENANT-RLS`). Basis: stated | security-critical | yes: a hidden button looks like a refused action | *(documented, `app/middleware/access.global.ts` comment: "RLS enforces the same rules on the data; this only keeps the navigation honest"; README "What it does")* |
-| `D-CLIENT-CHECKS-ADVISORY` | validation of what is sent: form checks (lengths, times, URLs, file type and size, image bytes) help the user; the server and Storage decide | `spa`, `qr-and-print`. Basis: stated | security-critical | yes | *(documented, `app/components/BrandingImageUpload.vue` header: "checked here before the upload and again by Storage")* |
+| `D-UI-NOT-A-CONTROL` | access control in the console: which pages, buttons and fields a role sees is for the user only (also which sign-up forms show); anyone can change their own browser and call the API directly | `spa`, `staff-sign-in`, `staff-sign-up`; what the server allows is the boundary (server `P-TENANT-RLS`). Basis: stated | security-critical | yes: a hidden button looks like a refused action | *(documented, `app/middleware/access.global.ts` comment: "RLS enforces the same rules on the data; this only keeps the navigation honest"; README "What it does")* |
+| `D-CLIENT-CHECKS-ADVISORY` | validation of what is sent: form checks (lengths, times, URLs, file type and size, image bytes) help the user; the server and Storage decide | `spa`, `qr-and-print`, `staff-sign-up`. Basis: stated | security-critical | yes | *(documented, `app/components/BrandingImageUpload.vue` header: "checked here before the upload and again by Storage")* |
 | `D-SESSION-IN-BROWSER` | protection of the session from script in the Office origin: access and refresh tokens are in `localStorage`, readable by any script the page runs | `staff-sign-in`; `P-CSP-SCRIPTS` and `P-NO-RAW-HTML` keep foreign script out. Basis: stated | security-critical | no | *(documented, `nuxt.config.ts` comment: "Static SPA: the session lives in the browser only")* |
 | `D-TOKEN-AFTER-SIGN-OUT` | revocation of a copied access token: sign-out ends the session in this browser, and an access token copied before keeps working until it expires, against the Data API and the Engine alike | `staff-sign-in`; the server's `supabase/config.toml`, which the Supabase GitHub integration applies to the hosted project (server `P-MIGRATIONS-FROM-MAIN`), sets one-hour access tokens and refresh-token rotation. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)* |
 | `D-SINGLE-FACTOR-SIGN-IN` | a second factor: whoever reads a staff member's mailbox can sign in as them; passkeys are planned (buspilot-org/office#12) | `staff-sign-in`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)* |
 | `D-AUTH-API-ACCOUNT-HINT` | hiding from Supabase Auth's own API whether an address has an account: a visitor can ask Auth directly, without Office | `staff-sign-in`; Supabase Auth's behaviour. Basis: a maintainer ruling: a stated limit | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-BUS-PHONE-QR-IS-CREDENTIAL` | a bus phone QR code that is safe to share: it holds the vehicle's phone ID, the credential for that bus's positions; owners and editors can show it, "replace code" makes a new ID and the old phone stops | `qr-and-print`; server `D-POSITION-ID-IS-CREDENTIAL`. Basis: stated | security-critical | yes: it looks like a setup code and is a credential | *(documented, `app/utils/busPhone.ts` header: "holds the vehicle's phone ID, which is the credential for that bus's location: only owners and editors see it")* |
 | `D-BUS-SCREEN-CODE-IS-CREDENTIAL` | a bus screen code that is safe to share: whoever enters it first, within its 30 minutes, connects a screen to that bus, and the screen connected before stops working. Office shows the code only to owners and editors, keeps it only in the open dialog (never in storage, a URL or a QR code) and says to keep it private; "Disconnect screen" signs the screen out at once, but the bus's open shift stays and keeps the screen's device ID, so a stolen screen can still send positions until that shift ends (server `D-BUS-SCREEN-REVOKE-KEEPS-SHIFT`) | `spa`; server `P-BUS-SCREEN-CODE`. Basis: stated | security-critical | yes: it looks like a short setup code and is a credential | *(documented, `i18n/locales/en.json` `busScreen.keepPrivate`: "Anyone with this code can connect a screen to this bus."; `app/components/BusScreenDialog.vue` header)* |
-| `D-BUS-SCREEN-WHO-TAPPED` | who used a bus screen: on a bus screen the crew pick their name without a PIN (server `D-BUS-SCREEN-PICK-NOT-AUTHENTICATED`); the shift log page marks a shift started on a bus screen, but the CSV export and the checklist records do not (buspilot-org/office#134) | `spa`. Basis: stated | security-critical | yes: a checklist record from a bus screen looks as if the named person answered it | *(documented, buspilot-org/server README "Bus screens"; `app/pages/shifts.vue:258`)* |
+| `D-BUS-SCREEN-WHO-TAPPED` | who used a bus screen: on a bus screen the crew pick their name without a PIN (server `D-BUS-SCREEN-PICK-NOT-AUTHENTICATED`); the shift log page marks a shift started on a bus screen, but the CSV export and the checklist records do not (buspilot-org/office#134) | `spa`. Basis: stated | security-critical | yes: a checklist record from a bus screen looks as if the named person answered it | *(documented, buspilot-org/server README "Bus screens"; `app/pages/shifts.vue:317`)* |
 | `D-SETUP-QR-SHAREABLE` | secrecy of the phone setup QR: it may be printed and pinned; whoever reads it learns the Supabase URL and publishable key, the positions URL, the operator's ID and name | `qr-and-print`; it lets nobody send positions without a staff sign-in. Basis: stated | correctness-only | no | *(documented, `app/utils/phoneSetup.ts` header: "can be printed and pinned in the depot")* |
 | `D-MAP-REQUESTS` | keeping the map hosts from learning where staff look: loading a map sends the viewer's IP address, the map area and the screen language and theme to the style host and the tile hosts it names | `spa`; the CSP limits the hosts to those the build found. Basis: a maintainer ruling: a stated limit | correctness-only | no | *(maintainer, 2026-12)* |
 | `D-STYLE-INLINE` | a CSP without `'unsafe-inline'` for styles: Vuetify sets its theme with a `<style>` element and style attributes | `edge-assets`. Basis: stated | correctness-only | no | *(documented, `scripts/write-headers.mjs` header: "Inline styles stay allowed")* |
@@ -723,6 +780,11 @@ alike) must do for §1.5–§1.11 to hold.
 - **`R-EXPORTED-FILES`** — keep exported shift logs and checklist records,
   and printed invite and bus phone codes, as the operator keeps other staff
   records; delete them when no longer needed *(maintainer, 2026-12)*.
+- **`R-SIGNUP-SETUP`** — deploy Office with the Turnstile site key before
+  turning sign-up on in the server's `signup_setting`, and give the sign-up
+  functions the same widget's secret; without it both forms answer "not set
+  up" *(documented, README "Self-service sign-up"; server model
+  `R-SIGNUP-SETUP`)*.
 - **`R-STAFF-MAILBOXES`** — give staff roles only to addresses whose mailbox
   the person alone reads, and remove the role when someone leaves *(maintainer,
   2026-12)*.
@@ -769,6 +831,9 @@ Revise the model when any of these happens:
   or cookies for the session.
 - A change to sign-in: passkeys (buspilot-org/office#12), password sign-in, a
   second factor, another identity provider.
+- A change to sign-up: a new field or step, a sign-up form outside `/login`
+  and `/no-access`, a form shown without asking `signup_open()`, sign-up
+  answers that differ by address, or support accounts that may register.
 - A new outbound integration: machine translation of posts, analytics, error
   reporting, a third-party script or font host.
 - A new export or import: GTFS feeds (buspilot-org/office#32), GeoJSON or GPX
