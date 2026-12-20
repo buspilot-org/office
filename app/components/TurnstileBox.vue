@@ -7,7 +7,9 @@
 import { useTheme } from 'vuetify'
 import { loadTurnstile } from '~/utils/turnstile'
 
-const props = defineProps<{ siteKey: string }>()
+// action: the widget's action, which the server checks (sign-up forms,
+// server#307); none on the sign-in page, which Supabase Auth checks.
+const props = defineProps<{ siteKey: string, action?: string }>()
 const emit = defineEmits<{ token: [token: string | null] }>()
 
 const { t, locale } = useI18n()
@@ -39,6 +41,7 @@ onMounted(async () => {
       'size': 'flexible',
       // The form is never posted; the page passes the token itself.
       'response-field': false,
+      ...(props.action ? { action: props.action } : {}),
     })
   }
   catch {

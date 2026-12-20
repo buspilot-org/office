@@ -76,6 +76,49 @@
     "supportTitle": "No operator has let the Buspilot team edit right now",
     "supportText": "When an owner lets the Buspilot team edit on the Support page, their operator appears here. Reload this page once they have done so."
   },
+  "signUp": {
+    "newHere": "New to Buspilot? You can create an account",
+    "createAccount": "Create an account",
+    "accountTitle": "Create a Buspilot account",
+    "accountHint": "An account to start using Buspilot for your organisation. Enter your email address. No password needed.",
+    "accountSubmit": "Create account",
+    "accountReady": "Your account is ready. Press “Send code” and we email you a code to sign in.",
+    "backToSignIn": "Back to sign-in",
+    "operatorTitle": "Register your organisation",
+    "operatorText": "Register your company or group in Buspilot. You become its owner and can then add routes, vehicles and drivers.",
+    "operatorName": "Name",
+    "operatorNameHint": "Your company or group name. Riders see it in their app.",
+    "languages": "Languages for riders",
+    "timeZone": "Time zone",
+    "referralCode": "Referral code (optional)",
+    "referralCodeHint": "Only if someone referred you.",
+    "submit": "Register",
+    "orSignOut": "If an owner is going to invite you to their organisation, wait for their invitation instead.",
+    "problems": {
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "The name can be at most {max} characters.",
+      "languagesRequired": "Choose at least one language.",
+      "timezone": "This time zone cannot be used. Choose another one.",
+      "referralCode": "A referral code has up to 32 letters, digits or hyphens.",
+      "invalidEmail": "This email address cannot be used. Enter another one.",
+      "captchaFailed": "We could not check that you are not a robot. Wait for the check to finish, then press the button again.",
+      "closed": "New registrations are closed right now.",
+      "rateLimited": "Many people registered today, so we have paused new registrations. Please try again tomorrow.",
+      "notSetUp": "Registration is not set up correctly. Please tell the Buspilot team.",
+      "alreadyHasOperator": "This account has already registered an organisation. Reload the page.",
+      "notAllowed": "This account cannot register an organisation.",
+      "signedOut": "You were signed out. Please sign in again.",
+      "failed": "That did not work. Wait a moment and try again."
+    }
+  },
+  "firstSteps": {
+    "title": "First steps",
+    "text": "Once these three are done, you can start running buses.",
+    "routes": "Add your routes and timetables",
+    "vehicles": "Add your vehicles",
+    "staff": "Invite your drivers",
+    "done": "Done"
+  },
   "form": {
     "oneLanguageRequired": "Fill in at least one language."
   },
