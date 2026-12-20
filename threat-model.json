@@ -1,12 +1,12 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/buspilot-org/office",
-  "commit": "6881d18b4ab529badfe729c1566092085419197f",
-  "date": "2026-12-10",
+  "commit": "3d09b885498d307c07790358b448ae1f0b65c8ea",
+  "date": "2026-12-21",
   "scope_subpath": null,
   "description": "Buspilot Office, the operators' web console: a Nuxt single-page app built to static files and served by a Cloudflare Worker with static assets, with its Content Security Policy in _headers. office.buspilot.org is built from a separate repository that uses Office as a Nuxt layer and pins a commit from main; this repository no longer deploys. Staff sign in with an email code; every request to Supabase runs with the staff member's own session, so the server's row-level security decides what they may read and change.",
   "confidence": {
-    "documented": 211,
+    "documented": 236,
     "inferred": 0
   },
   "components": [
@@ -16,10 +16,11 @@
         "any page",
         "Data API and RPC answers",
         "Data API answers",
-        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code)",
+        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, issue_bus_screen_code, revoke_bus_screen, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
         "invite-staff Edge Function",
         "branding upload",
         "branding deletion after a save",
+        "bus screen dialog",
         "map style at run time",
         "localStorage"
       ],
@@ -43,6 +44,19 @@
       "in_scope": true,
       "provenance": "documented",
       "source": "app/pages/login.vue header"
+    },
+    {
+      "name": "staff-sign-up",
+      "entry_points": [
+        "/login create-account step",
+        "/login, /no-access",
+        "/no-access operator form",
+        "create-operator answer"
+      ],
+      "touches": [],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "README \"Self-service sign-up\""
     },
     {
       "name": "qr-and-print",
@@ -114,6 +128,12 @@
       "reachability_precondition": "anyone who opens the site, and through any link to the site"
     },
     {
+      "component": "staff-sign-up",
+      "boundary": "Browser to the server's sign-up functions: while signup_open() is true, a visitor sends an email address and a Turnstile token to sign-up-account, which answers ok whether or not the address has an account; a signed-in person without a role sends the operator form and a token with their own session to create-operator. The server decides everything; Office only shows the forms.",
+      "provenance": "documented",
+      "reachability_precondition": "the account step by any visitor and the operator form by any signed-in user without a role, both only while the server's signup_open() is true; the first steps by owners"
+    },
+    {
       "component": "qr-and-print",
       "boundary": "Office to the holders of QR codes and printed sheets: payloads and links leave the browser on paper and screens and are read by people and by the other Buspilot apps.",
       "provenance": "documented",
@@ -158,13 +178,49 @@
       "source": "app/pages/login.vue header: \"Sign-in with an email one-time code (Supabase Auth"
     },
     {
+      "entry_point": "/login create-account step",
+      "parameter": "email address and the Turnstile token (action sign-up)",
+      "attacker_controllable": "yes",
+      "component": "staff-sign-up",
+      "caller_must_enforce": "none — server P-SIGNUP-GATED, P-SIGNUP-NO-ACCOUNT-ORACLE; Office shows the same note for every address (P-NO-ACCOUNT-HINT-IN-UI)",
+      "provenance": "documented",
+      "source": "app/utils/signUp.ts comment on accountOutcome: \"the same for new and existing addresses\""
+    },
+    {
+      "entry_point": "/login, /no-access",
+      "parameter": "the answer of signup_open()",
+      "attacker_controllable": "no",
+      "component": "staff-sign-up",
+      "caller_must_enforce": "none — it only shows or hides the forms (P-SIGNUP-FORMS-FAIL-CLOSED); the functions check it again",
+      "provenance": "documented",
+      "source": "app/pages/login.vue comment: \"Sign-up is offered only while it is open; any error hides it\""
+    },
+    {
+      "entry_point": "/no-access operator form",
+      "parameter": "name, languages, time zone, optional referral code, the Turnstile token (action create-operator), the user's session",
+      "attacker_controllable": "yes",
+      "component": "staff-sign-up",
+      "caller_must_enforce": "none — server P-SIGNUP-GATED (one operator per person, caps); Office's checks are for the user (D-CLIENT-CHECKS-ADVISORY)",
+      "provenance": "documented",
+      "source": "app/components/OperatorSignUp.vue header: \"The create-operator function checks everything again\""
+    },
+    {
+      "entry_point": "create-operator answer",
+      "parameter": "the new operator's ID",
+      "attacker_controllable": "no",
+      "component": "staff-sign-up",
+      "caller_must_enforce": "trusted; Office selects it only after reloading the memberships, and select accepts only one of them (P-SESSION-OWN-RIGHTS)",
+      "provenance": "documented",
+      "source": "app/pages/no-access.vue comment on created: \"load the memberships again and open Today\""
+    },
+    {
       "entry_point": "return path after sign-in",
       "parameter": "the path saved in the redirect cookie (from the link the visitor followed)",
       "attacker_controllable": "yes",
       "component": "staff-sign-in",
       "caller_must_enforce": "none — P-REDIRECT-SAME-SITE",
       "provenance": "documented",
-      "source": "nuxt.config.ts redirectOptions; app/pages/login.vue:72 safeTarget"
+      "source": "nuxt.config.ts redirectOptions; app/pages/login.vue:138 safeTarget"
     },
     {
       "entry_point": "any page",
@@ -221,7 +277,7 @@
       "source": "README \"Audiences and invite codes\": \"member counts (never who"
     },
     {
-      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code)",
+      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, issue_bus_screen_code, revoke_bus_screen, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
       "parameter": "every argument",
       "attacker_controllable": "yes",
       "component": "spa",
@@ -293,6 +349,15 @@
       "source": "app/utils/busPhone.ts header"
     },
     {
+      "entry_point": "bus screen dialog",
+      "parameter": "the one-time code from issue_bus_screen_code",
+      "attacker_controllable": "no",
+      "component": "spa",
+      "caller_must_enforce": "trusted; the code is a credential while it works (D-BUS-SCREEN-CODE-IS-CREDENTIAL)",
+      "provenance": "documented",
+      "source": "app/utils/busScreen.ts header; app/components/BusScreenDialog.vue header"
+    },
+    {
       "entry_point": "public stop and route sheet",
       "parameter": "the short code and sheet ID from the server; route and stop names",
       "attacker_controllable": "no",
@@ -308,7 +373,7 @@
       "component": "engine-status",
       "caller_must_enforce": "trusted for content; checked for format version only",
       "provenance": "documented",
-      "source": "app/utils/systemStatus.ts header; app/pages/status.vue:48"
+      "source": "app/utils/systemStatus.ts header; app/pages/status.vue:56"
     },
     {
       "entry_point": "map style at run time",
@@ -321,10 +386,10 @@
     },
     {
       "entry_point": "localStorage",
-      "parameter": "buspilot_operator, buspilot_theme, the session",
+      "parameter": "buspilot_operator, buspilot_theme, buspilot_first_steps_hidden, the session",
       "attacker_controllable": "no",
       "component": "spa",
-      "caller_must_enforce": "none — the operator ID is used only if it is one of the user's memberships; the theme only if light or dark",
+      "caller_must_enforce": "none — the operator ID is used only if it is one of the user's memberships; the theme only if light or dark; the hidden list only hides the first steps",
       "provenance": "documented",
       "source": "app/utils/themeScript.ts; app/composables/useOperator.ts select"
     },
@@ -390,14 +455,14 @@
       "**Build-time configuration**: `NUXT_PUBLIC_*` values, `SUPABASE_URL` and `SUPABASE_KEY` are read at build time and embedded in the static files; the CSP is computed from the same build.",
       "**Concurrency**: several staff can edit the same operator at once; races are settled by the server (an optimistic lock on `save_pattern_stops`, one transaction per `save_live_trip`).",
       "**Outbound network, at build time**: the npm registry (install), and the map style URL in its four variants plus the TileJSON documents they name, each with a 20-second timeout.",
-      "**Browser storage**: `localStorage` holds the Supabase session, the selected operator ID (`buspilot_operator`) and the screen colour choice (`buspilot_theme`); cookies hold the locale (`buspilot_locale`) and the return path after sign-in. The stored operator ID is used only when it is one of the user's own memberships (`app/composables/useOperator.ts:67`).",
+      "**Browser storage**: `localStorage` holds the Supabase session, the selected operator ID (`buspilot_operator`), the screen colour choice (`buspilot_theme`) and the IDs of the operators whose first steps an owner hid (`buspilot_first_steps_hidden`, at most 20); cookies hold the locale (`buspilot_locale`) and the return path after sign-in. The stored operator ID is used only when it is one of the user's own memberships (`app/composables/useOperator.ts:116`).",
       "**Storage writes**: branding images under `<operator id>/` in the `operator-branding` bucket, and deletion of the operator's replaced images after a save.",
       "**Logs**: Office logs nothing of its own; Cloudflare keeps request metadata for the site by its own rules (§1.8)."
     ],
     "does_not": [
       "**Runtime**: a current desktop or mobile browser with JavaScript, ES modules, `localStorage` and the Canvas API. No server code: no Worker script, no server rendering (`ssr: false`), Nitro's `static` preset. The one Nitro plugin (`server/plugins/theme-color.ts`) runs at build time only, writing tags into the generated HTML.",
       "**Origin**: production is served only on the custom domain `office.buspilot.org`, not on `workers.dev`. This repository's branches get no preview. In the README's setup for a deployment, which the hosted one uses with its own branches, a branch's version uploaded with `wrangler versions upload` gets a preview URL on `workers.dev`, sent with `X-Robots-Tag: noindex`, built with the same build variables and so talking to the same Supabase project.",
-      "**Outbound network, in the browser**: the Supabase project (Data API, Auth, Storage, Functions) through `@supabase/supabase-js`; the Engine's status endpoint (`app/pages/status.vue:40`); the map style and the hosts it names, through MapLibre; on the sign-in page only, when the build has a Turnstile site key, Cloudflare Turnstile's script and frame (office#70); nothing else: no analytics, no error reporting, no other third-party scripts, and the fonts are served from this site. Search: `grep -rn \"fetch(\\|\\$fetch\\|XMLHttpRequest\\|WebSocket\\|sendBeacon\" app server` — one `fetch` (the Status page); `grep -rn \"analytics\\|gtag\\|sentry\" app nuxt.config.ts` — 0 hits. The CSP also allows the Supabase Realtime (`wss:`) origin, which the code does not use: `grep -rn \"\\.channel(\" app` — 0 hits.",
+      "**Outbound network, in the browser**: the Supabase project (Data API, Auth, Storage, Functions) through `@supabase/supabase-js`; the Engine's status endpoint (`app/pages/status.vue:48`); the map style and the hosts it names, through MapLibre; on the sign-in page and the operator form only, when the build has a Turnstile site key, Cloudflare Turnstile's script and frame (office#70, office#126); nothing else: no analytics, no error reporting, no other third-party scripts, and the fonts are served from this site. Search: `grep -rn \"fetch(\\|\\$fetch\\|XMLHttpRequest\\|WebSocket\\|sendBeacon\" app server` — one `fetch` (the Status page); `grep -rn \"analytics\\|gtag\\|sentry\" app nuxt.config.ts` — 0 hits. The CSP also allows the Supabase Realtime (`wss:`) origin, which the code does not use: `grep -rn \"\\.channel(\" app` — 0 hits.",
       "**Files**: Office writes no file itself; the browser saves the PDF, PNG and CSV files staff ask for (`saveBlob` at `app/utils/sheetCanvas.ts:229`; the CSV download in `app/pages/shifts.vue`).",
       "**Child processes, server code, scheduled jobs**: none in the app. The build runs Nuxt, `write-headers.mjs` and `map-origins.mjs`."
     ],
@@ -523,6 +588,7 @@
       "staff-within-their-own-operator",
       "link-sender",
       "visitor-without-a-session",
+      "signed-in-user-without-a-role",
       "holder-of-a-qr-code"
     ],
     "out_of_scope": [
@@ -541,9 +607,9 @@
       "property": "P-SESSION-OWN-RIGHTS",
       "violation_symptom": "integrity-bypass, info-leak",
       "severity_tier": "security",
-      "conditions": "only the publishable key and the user's own session; no secret key; no account creation; multi-row changes are single server calls",
+      "conditions": "only the publishable key and the user's own session; no secret key; no account creation of its own (accounts and new operators only from the server's functions); a new operator opened only once the reloaded memberships hold it; multi-row changes are single server calls",
       "provenance": "documented",
-      "source": "nuxt.config.ts header: \"every request to Supabase runs with the signed-in staff member's own session\"; README \"A local staff account\": \"the console never creates accounts\"; README \"Build variables\""
+      "source": "nuxt.config.ts header: \"every request to Supabase runs with the signed-in staff member's own session\"; README \"A local staff account\": \"the console itself never creates accounts\"; README \"Build variables\""
     },
     {
       "property": "P-NO-RAW-HTML",
@@ -581,9 +647,17 @@
       "property": "P-NO-ACCOUNT-HINT-IN-UI",
       "violation_symptom": "info-leak",
       "severity_tier": "correctness",
-      "conditions": "same next step for every address except rate limits and a refused captcha",
+      "conditions": "same next step for every address except rate limits and a refused captcha; the create-account step shows the same note for every address (server P-SIGNUP-NO-ACCOUNT-ORACLE)",
       "provenance": "documented",
-      "source": "app/pages/login.vue comment: \"Do not tell whether an account exists: the same message either way, except for rate limits and the captcha\""
+      "source": "app/pages/login.vue comment: \"Do not tell whether an account exists: the same message either way, except for rate limits and the captcha\"; app/utils/signUp.ts comment on accountOutcome"
+    },
+    {
+      "property": "P-SIGNUP-FORMS-FAIL-CLOSED",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "the sign-up forms appear only while signup_open() answers true (an error hides them); the operator form not when is_support_account answers true; first steps only to owners; the server decides (server P-SIGNUP-GATED)",
+      "provenance": "documented",
+      "source": "app/pages/login.vue comment: \"Sign-up is offered only while it is open; any error hides it\"; app/pages/no-access.vue comment"
     },
     {
       "property": "P-TOKEN-ONLY-TO-BUILD-ORIGINS",
@@ -591,7 +665,7 @@
       "severity_tier": "security",
       "conditions": "access token only to the build's Supabase and Engine origins, in the Authorization header",
       "provenance": "documented",
-      "source": "app/pages/status.vue:41; server model R-CLIENT-TOKENS: \"never in the URL\""
+      "source": "app/pages/status.vue:49; server model R-CLIENT-TOKENS: \"never in the URL\""
     },
     {
       "property": "P-SETUP-QR-NO-SECRET",
@@ -629,14 +703,14 @@
   "properties_not_provided": [
     {
       "property": "D-UI-NOT-A-CONTROL",
-      "reason": "spa, staff-sign-in; what the server allows is the boundary (server P-TENANT-RLS). Basis: stated",
+      "reason": "spa, staff-sign-in, staff-sign-up; what the server allows is the boundary (server P-TENANT-RLS). Basis: stated",
       "false_friend": true,
       "provenance": "documented",
       "source": "app/middleware/access.global.ts comment: \"RLS enforces the same rules on the data; this only keeps the navigation honest\"; README \"What it does\""
     },
     {
       "property": "D-CLIENT-CHECKS-ADVISORY",
-      "reason": "spa, qr-and-print. Basis: stated",
+      "reason": "spa, qr-and-print, staff-sign-up. Basis: stated",
       "false_friend": true,
       "provenance": "documented",
       "source": "app/components/BrandingImageUpload.vue header: \"checked here before the upload and again by Storage\""
@@ -675,6 +749,20 @@
       "false_friend": true,
       "provenance": "documented",
       "source": "app/utils/busPhone.ts header: \"holds the vehicle's phone ID, which is the credential for that bus's location: only owners and editors see it\""
+    },
+    {
+      "property": "D-BUS-SCREEN-CODE-IS-CREDENTIAL",
+      "reason": "spa; server P-BUS-SCREEN-CODE. Basis: stated",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "i18n/locales/en.json busScreen.keepPrivate; app/components/BusScreenDialog.vue header"
+    },
+    {
+      "property": "D-BUS-SCREEN-WHO-TAPPED",
+      "reason": "spa; server D-BUS-SCREEN-PICK-NOT-AUTHENTICATED. Basis: stated",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "buspilot-org/server README \"Bus screens\"; app/pages/shifts.vue:317"
     },
     {
       "property": "D-SETUP-QR-SHAREABLE",
@@ -733,8 +821,11 @@
     "send the staff member to another site after sign-in (also through the return-path cookie, which another host of the domain could set",
     "safeTarget checks it either way)",
     "open a page with chosen parameters",
-    "learn whether an address is staff",
+    "learn whether an address is staff or has an account",
     "flood a staff address with sign-in emails (bounded by Supabase Auth's limits, server model)",
+    "make many accounts (server P-SIGNUP-GATED)",
+    "make many operators",
+    "reach another operator's data",
     "track a bus, join an audience, learn more about the operator"
   ],
   "downstream_responsibilities": [
@@ -745,8 +836,10 @@
     "in a deployment with previews, put preview URLs behind Cloudflare Access when a branch must not be public .",
     "build Office again when the map style moves to another tile host .",
     "treat a bus phone's QR code as the bus's credential: show it only to the person setting up that phone, and use \"replace code\" when it leaked .",
+    "show a bus screen code only on the screen it is for, and disconnect a screen that is lost, stolen or no longer in the bus, then end the bus's open shift .",
     "set public only on routes whose stops may be public; a public route's printed sheet shows it to anyone .",
     "keep exported shift logs and checklist records, and printed invite and bus phone codes, as the operator keeps other staff records; delete them when no longer needed .",
+    "deploy Office with the Turnstile site key before turning sign-up on in the server's signup_setting, and give the sign-up functions the same widget's secret; without it both forms answer \"not set up\" .",
     "give staff roles only to addresses whose mailbox the person alone reads, and remove the role when someone leaves ."
   ],
   "known_misuse": [
@@ -764,6 +857,11 @@
       "pattern": "sharing a bus phone's QR code",
       "why_unsafe": "**Sharing a bus phone's QR code** in a chat or a photo: whoever holds it can send positions for that bus (`D-BUS-PHONE-QR-IS-CREDENTIAL`).",
       "instead": "show it only to the person setting up that phone; replace the code if it leaked"
+    },
+    {
+      "pattern": "sending a photo of a bus screen code or putting it up",
+      "why_unsafe": "**Sending a photo of a bus screen code** or putting it up: whoever uses it first gets the bus's screen and the one in the bus stops working (`D-BUS-SCREEN-CODE-IS-CREDENTIAL`).",
+      "instead": "show it only on the screen it is for; disconnect the screen if it leaked"
     },
     {
       "pattern": "making a school route public to print a sheet",

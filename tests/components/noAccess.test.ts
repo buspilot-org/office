@@ -5,7 +5,12 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import NoAccess from '~/pages/no-access.vue'
 
 const rpc = vi.fn()
-mockNuxtImport('useSupabaseClient', () => () => ({ rpc: (...a: unknown[]) => rpc(...a), auth: { signOut: vi.fn() } }))
+const invoke = vi.fn()
+mockNuxtImport('useSupabaseClient', () => () => ({
+  rpc: (...a: unknown[]) => rpc(...a),
+  functions: { invoke: (...a: unknown[]) => invoke(...a) },
+  auth: { signOut: vi.fn(), getSession: () => Promise.resolve({ data: { session: null } }) },
+}))
 
 async function text() {
   const wrapper = await mountSuspended(NoAccess)
@@ -17,6 +22,7 @@ async function text() {
 beforeEach(async () => {
   await useNuxtApp().$i18n.setLocale('ja')
   rpc.mockReset()
+  invoke.mockReset()
 })
 
 describe('no-access page', () => {
@@ -53,5 +59,65 @@ describe('no-access page', () => {
     expect(wrapper.text()).toContain('事業者へのアクセス権がありません')
     expect(wrapper.text()).not.toContain('オーナーに追加を依頼')
     expect(wrapper.text()).not.toContain('「サポート」画面')
+  })
+
+  it('sign-up open: anyone but support registers their organisation here', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve({ data: name === 'signup_open', error: null }))
+    invoke.mockResolvedValue({ data: { error: 'rate_limited' }, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="operator-sign-up"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('オーナーに追加を依頼')
+    await wrapper.find('input[name="organization"]').setValue('  北野   バス ')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(invoke).toHaveBeenCalledWith('create-operator', {
+      body: { name: '北野   バス', languages: ['ja'], timezone: 'Asia/Tokyo', referral_code: null, captcha_token: '' },
+    })
+    expect(wrapper.text()).toContain('明日もう一度')
+  })
+
+  it('sign-up open, but a support account: no form', async () => {
+    rpc.mockResolvedValue({ data: true, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="operator-sign-up"]').exists()).toBe(false)
+  })
+
+  it('a field the server refuses is marked at the field', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve({ data: name === 'signup_open', error: null }))
+    invoke.mockResolvedValue({ data: null, error: null })
+    invoke.mockResolvedValueOnce({ data: { error: 'invalid_request', field: 'timezone' }, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    await wrapper.find('input[name="organization"]').setValue('北野バス')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('このタイムゾーンは使えません')
+  })
+
+  it('already signed up once: says so plainly, no reload loop', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve({ data: name === 'signup_open', error: null }))
+    invoke.mockResolvedValue({ data: { error: 'already_has_operator' }, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    await wrapper.find('input[name="organization"]').setValue('北野バス')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('登録は1人1つまで')
+    expect(wrapper.text()).not.toContain('再読み込み')
+  })
+
+  it('support check fails while sign-up is open: no form', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve(name === 'signup_open'
+      ? { data: true, error: null }
+      : { data: null, error: { message: 'x' } }))
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="operator-sign-up"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('オーナーに追加を依頼')
   })
 })

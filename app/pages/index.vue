@@ -128,6 +128,8 @@ async function cancelLive() {
       <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
     </PageHeader>
 
+    <FirstSteps />
+
     <v-alert v-if="holiday" type="info" variant="tonal" density="compact" icon="mdi-flag-variant" class="mb-4" data-testid="today-holiday">
       {{ t('today.holiday', { name: text(holiday.name) }) }}
     </v-alert>

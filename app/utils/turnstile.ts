@@ -17,6 +17,7 @@ export interface TurnstileApi {
     'language': string
     'size': 'flexible'
     'response-field': boolean
+    'action'?: string
   }) => string | undefined
   reset: (widgetId: string) => void
   remove: (widgetId: string) => void

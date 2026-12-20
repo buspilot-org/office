@@ -1,6 +1,12 @@
 <script setup lang="ts">
 // Sign-in with an email one-time code (Supabase Auth). No passwords.
-// Accounts are not created here: staff get an account when invited.
+// Staff get an account when invited. While self-service sign-up is open
+// (signup_open(), office#126), a new person can create one here first: the
+// sign-up-account function makes it, then the usual code signs them in, and
+// /no-access asks for their operator.
+import { FunctionsHttpError } from '@supabase/supabase-js'
+import { accountOutcome, SIGN_UP_ACTION } from '~/utils/signUp'
+
 definePageMeta({ layout: 'blank', public: true })
 
 const { t } = useI18n()
@@ -8,7 +14,8 @@ const supabase = useSupabaseClient()
 const session = useSupabaseSession()
 const redirect = useSupabaseCookieRedirect()
 
-const step = ref<'email' | 'code'>('email')
+const step = ref<'email' | 'code' | 'account'>('email')
+const info = ref<string | null>(null)
 const email = ref('')
 const code = ref('')
 const busy = ref(false)
@@ -52,7 +59,66 @@ async function sendCode() {
     error.value = t('auth.rateLimited')
     return
   }
+  info.value = null
   step.value = 'code'
+}
+
+// Sign-up is offered only while it is open; any error hides it.
+const signUpOpen = ref(false)
+onMounted(async () => {
+  try {
+    const { data, error: err } = await supabase.rpc('signup_open')
+    signUpOpen.value = !err && data === true
+  }
+  catch {
+    signUpOpen.value = false
+  }
+})
+
+function showAccount() {
+  step.value = 'account'
+  error.value = null
+  info.value = null
+  captchaToken.value = null
+}
+
+function backToSignIn() {
+  step.value = 'email'
+  error.value = null
+  captchaToken.value = null
+}
+
+async function createAccount() {
+  if (!canSend.value || busy.value) return
+  busy.value = true
+  error.value = null
+  const token = captchaToken.value ?? ''
+  captchaToken.value = null
+  const { data, error: err } = await supabase.functions.invoke('sign-up-account', {
+    body: { email: email.value.trim(), captcha_token: token },
+  })
+  let answer: Record<string, unknown> | null = data
+  if (err instanceof FunctionsHttpError) {
+    try {
+      answer = await err.context.json()
+    }
+    catch {
+      answer = null
+    }
+  }
+  else if (err) {
+    answer = null
+  }
+  busy.value = false
+  const outcome = accountOutcome(answer)
+  if (outcome === 'ok') {
+    // The sign-in widget starts afresh (the sign-up widget's token is used).
+    step.value = 'email'
+    info.value = t('signUp.accountReady')
+    return
+  }
+  captcha.value?.reset()
+  error.value = t(`signUp.problems.${outcome}`)
 }
 
 async function verify() {
@@ -86,14 +152,30 @@ watchEffect(() => {
           <img src="/favicon.svg" alt="" width="32" height="32">
           <span class="text-h5 brand-wordmark">Buspilot</span>
         </div>
-        <v-card-title class="px-0">{{ t('auth.title') }}</v-card-title>
+        <v-card-title class="px-0">{{ step === 'account' ? t('signUp.accountTitle') : t('auth.title') }}</v-card-title>
         <v-card-subtitle class="px-0 text-wrap">
-          {{ step === 'email' ? t('auth.emailHint') : t('auth.codeHint', { email }) }}
+          {{ step === 'email' ? t('auth.emailHint') : step === 'account' ? t('signUp.accountHint') : t('auth.codeHint', { email }) }}
         </v-card-subtitle>
       </v-card-item>
       <v-card-text>
         <v-alert v-if="error" type="error" variant="tonal" class="mb-4" density="compact">{{ error }}</v-alert>
-        <v-form v-if="step === 'email'" @submit.prevent="sendCode">
+        <v-alert v-if="info && step === 'email'" type="success" variant="tonal" class="mb-4" density="compact" data-testid="account-ready">{{ info }}</v-alert>
+        <v-form v-if="step === 'account'" @submit.prevent="createAccount">
+          <v-text-field
+            v-model="email"
+            :label="t('auth.email')"
+            type="email"
+            autocomplete="email"
+            autofocus
+            name="email"
+          />
+          <TurnstileBox v-if="siteKey" ref="captcha" :site-key="siteKey" :action="SIGN_UP_ACTION" @token="captchaToken = $event" />
+          <v-btn type="submit" color="primary" block :loading="busy" :disabled="!canSend" data-testid="create-account">
+            {{ t('signUp.accountSubmit') }}
+          </v-btn>
+          <v-btn variant="text" block class="mt-2" :disabled="busy" @click="backToSignIn">{{ t('signUp.backToSignIn') }}</v-btn>
+        </v-form>
+        <v-form v-else-if="step === 'email'" @submit.prevent="sendCode">
           <v-text-field
             v-model="email"
             :label="t('auth.email')"
@@ -106,6 +188,10 @@ watchEffect(() => {
           <v-btn type="submit" color="primary" block :loading="busy" :disabled="!canSend">
             {{ t('auth.sendCode') }}
           </v-btn>
+          <div v-if="signUpOpen && !info" class="text-center mt-4 text-body-2">
+            {{ t('signUp.newHere') }}
+            <v-btn variant="text" color="primary" class="mt-1" data-testid="show-sign-up" @click="showAccount">{{ t('signUp.createAccount') }}</v-btn>
+          </div>
         </v-form>
         <v-form v-else @submit.prevent="verify">
           <v-text-field

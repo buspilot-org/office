@@ -6,7 +6,13 @@ import Login from '~/pages/login.vue'
 import type { TurnstileApi } from '~/utils/turnstile'
 
 const signInWithOtp = vi.fn()
-mockNuxtImport('useSupabaseClient', () => () => ({ auth: { signInWithOtp: (...a: unknown[]) => signInWithOtp(...a) } }))
+const rpc = vi.fn()
+const invoke = vi.fn()
+mockNuxtImport('useSupabaseClient', () => () => ({
+  auth: { signInWithOtp: (...a: unknown[]) => signInWithOtp(...a) },
+  rpc: (...a: unknown[]) => rpc(...a),
+  functions: { invoke: (...a: unknown[]) => invoke(...a) },
+}))
 mockNuxtImport('useSupabaseSession', () => () => ref(null))
 mockNuxtImport('useSupabaseCookieRedirect', () => () => ({ pluck: () => null }))
 
@@ -40,6 +46,8 @@ beforeEach(async () => {
   window.turnstile = turnstile
   options = undefined
   signInWithOtp.mockReset().mockResolvedValue({ data: {}, error: null })
+  rpc.mockReset().mockResolvedValue({ data: false, error: null })
+  invoke.mockReset().mockResolvedValue({ data: { status: 'ok' }, error: null })
   turnstile.render.mockClear()
   turnstile.reset.mockClear()
   turnstile.remove.mockClear()
@@ -162,5 +170,49 @@ describe('sign-in page', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('We could not confirm that you are not a robot')
+  })
+})
+
+describe('creating an account (office#126)', () => {
+  it('sign-up closed: no link to it', async () => {
+    const wrapper = await mountWithEmail()
+    expect(rpc).toHaveBeenCalledWith('signup_open')
+    expect(wrapper.find('[data-testid="show-sign-up"]').exists()).toBe(false)
+  })
+
+  it('sign-up open: creates the account with its own check, then asks for the sign-in code', async () => {
+    rpc.mockResolvedValue({ data: true, error: null })
+    setSiteKey('1x00000000000000000000AA')
+    const wrapper = await mountSuspended(Login)
+    await flushPromises()
+    await wrapper.find('[data-testid="show-sign-up"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Buspilot のアカウントを作成')
+    expect(options).toMatchObject({ action: 'sign-up' })
+    await wrapper.find('input[name="email"]').setValue('new@example.jp')
+    options!.callback('token-s')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(invoke).toHaveBeenCalledWith('sign-up-account', { body: { email: 'new@example.jp', captcha_token: 'token-s' } })
+    expect(wrapper.find('[data-testid="account-ready"]').exists()).toBe(true)
+    // Back on the sign-in step, with a fresh check without an action.
+    expect(options).not.toHaveProperty('action')
+    expect((wrapper.find('input[name="email"]').element as HTMLInputElement).value).toBe('new@example.jp')
+    expect(signInWithOtp).not.toHaveBeenCalled()
+  })
+
+  it('a refused request says why and starts a new check', async () => {
+    rpc.mockResolvedValue({ data: true, error: null })
+    invoke.mockResolvedValue({ data: null, error: { name: 'FunctionsFetchError', message: 'offline' } })
+    const wrapper = await mountSuspended(Login)
+    await flushPromises()
+    await wrapper.find('[data-testid="show-sign-up"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('input[name="email"]').setValue('new@example.jp')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('うまくいきませんでした')
+    expect(wrapper.find('[data-testid="create-account"]').exists()).toBe(true)
   })
 })
