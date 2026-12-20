@@ -73,7 +73,7 @@ describe('no-access page', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(invoke).toHaveBeenCalledWith('create-operator', {
-      body: { name: '北野 バス', languages: ['ja'], timezone: 'Asia/Tokyo', referral_code: null, captcha_token: '' },
+      body: { name: '北野   バス', languages: ['ja'], timezone: 'Asia/Tokyo', referral_code: null, captcha_token: '' },
     })
     expect(wrapper.text()).toContain('明日もう一度')
   })
@@ -84,4 +84,31 @@ describe('no-access page', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="operator-sign-up"]').exists()).toBe(false)
   })
+
+  it('a field the server refuses is marked at the field', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve({ data: name === 'signup_open', error: null }))
+    invoke.mockResolvedValue({ data: null, error: null })
+    invoke.mockResolvedValueOnce({ data: { error: 'invalid_request', field: 'timezone' }, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    await wrapper.find('input[name="organization"]').setValue('北野バス')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('このタイムゾーンは使えません')
+  })
+
+  it('already signed up once: says so plainly, no reload loop', async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve({ data: name === 'signup_open', error: null }))
+    invoke.mockResolvedValue({ data: { error: 'already_has_operator' }, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    await wrapper.find('input[name="organization"]').setValue('北野バス')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('登録は1人1つまで')
+    expect(wrapper.text()).not.toContain('再読み込み')
+  })
 })
+

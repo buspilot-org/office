@@ -1,11 +1,10 @@
 <script setup lang="ts">
 // Self-service sign-up (office#126, server#259): a signed-in person who is
-// staff nowhere registers their organisation and becomes its owner. Shown on
+// staff nowhere registers their operator and becomes its owner. Shown on
 // /no-access only while signup_open() is true. The create-operator function
 // checks everything again; its Turnstile widget has its own action.
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import {
-  cleanOperatorName,
   CREATE_OPERATOR_ACTION,
   DEFAULT_TIME_ZONE,
   OPERATOR_NAME_MAX,
@@ -38,7 +37,9 @@ const captchaToken = ref<string | null>(null)
 
 const nameRules = [(v: string) => {
   const p = operatorNameProblem(v)
-  return p === 'tooLong' ? t('signUp.problems.nameTooLong', { max: OPERATOR_NAME_MAX }) : true
+  if (p === 'tooLong') return t('signUp.problems.nameTooLong', { max: OPERATOR_NAME_MAX })
+  if (p === 'required') return t('signUp.problems.nameRequired')
+  return true
 }]
 const referralRules = [(v: string) => referralCodeValid(v) || t('signUp.problems.referralCode')]
 
@@ -70,7 +71,7 @@ async function submit() {
   const chosen = SIGN_UP_LANGUAGES.filter(l => languages.value.includes(l))
   const { data, error } = await supabase.functions.invoke('create-operator', {
     body: {
-      name: cleanOperatorName(name.value),
+      name: name.value.trim(),
       languages: chosen,
       timezone: timezone.value,
       referral_code: referral.value.trim() || null,
@@ -111,7 +112,7 @@ async function submit() {
       <v-card-subtitle class="text-wrap">{{ t('signUp.operatorText') }}</v-card-subtitle>
     </v-card-item>
     <v-card-text>
-      <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-4">{{ problem }}</v-alert>
+      <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-4" role="alert">{{ problem }}</v-alert>
       <v-form @submit.prevent="submit">
         <v-text-field
           v-model="name"
@@ -126,8 +127,8 @@ async function submit() {
           autocomplete="organization"
           class="mb-2"
         />
-        <div class="text-body-2 mt-2">{{ t('signUp.languages') }}</div>
-        <div class="d-flex ga-4">
+        <div id="sign-up-languages" class="text-body-2 mt-2">{{ t('signUp.languages') }}</div>
+        <div class="d-flex ga-4" role="group" aria-labelledby="sign-up-languages">
           <v-checkbox
             v-for="l in SIGN_UP_LANGUAGES"
             :key="l"
@@ -138,7 +139,7 @@ async function submit() {
             density="compact"
           />
         </div>
-        <div v-if="languages.length === 0 || fieldError('languages')" class="text-caption text-error mb-2">
+        <div v-if="languages.length === 0 || fieldError('languages')" class="text-caption text-error mb-2" aria-live="polite">
           {{ t('signUp.problems.languagesRequired') }}
         </div>
         <v-autocomplete
@@ -163,7 +164,7 @@ async function submit() {
           {{ t('signUp.submit') }}
         </v-btn>
       </v-form>
-      <p class="text-body-2 text-medium-emphasis mt-4">{{ t('signUp.orSignOut') }}</p>
+      <p class="text-body-2 text-medium-emphasis mt-4">{{ t('signUp.waitForInvite') }}</p>
     </v-card-text>
   </v-card>
 </template>

@@ -9,7 +9,7 @@ const op = useOperator()
 // check fails, the usual text is shown.
 const kind = ref<'unknown' | 'support' | 'other'>('unknown')
 // While self-service sign-up is open (office#126), anyone else may register
-// their organisation here instead of waiting for an invitation.
+// their operator here instead of waiting for an invitation.
 const signUpOpen = ref(false)
 onMounted(async () => {
   const [support, open] = await Promise.all([
@@ -23,11 +23,17 @@ onMounted(async () => {
 // The new operator: load the memberships again and open Today, where the
 // first steps wait.
 async function created(operatorId: string) {
-  const { data } = await supabase.auth.getSession()
-  const userId = data.session?.user.id
-  if (userId) await op.load(userId, true)
-  op.select(operatorId)
-  await navigateTo('/')
+  try {
+    const { data } = await supabase.auth.getSession()
+    const userId = data.session?.user.id
+    if (userId) await op.load(userId, true)
+    op.select(operatorId)
+    await navigateTo('/')
+  }
+  catch {
+    // The operator exists; a fresh load of the app reads it.
+    window.location.assign('/')
+  }
 }
 
 async function signOut() {

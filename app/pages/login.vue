@@ -3,7 +3,7 @@
 // Staff get an account when invited. While self-service sign-up is open
 // (signup_open(), office#126), a new person can create one here first: the
 // sign-up-account function makes it, then the usual code signs them in, and
-// /no-access asks for their organisation.
+// /no-access asks for their operator.
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { accountOutcome, SIGN_UP_ACTION } from '~/utils/signUp'
 
@@ -59,6 +59,7 @@ async function sendCode() {
     error.value = t('auth.rateLimited')
     return
   }
+  info.value = null
   step.value = 'code'
 }
 
@@ -172,7 +173,7 @@ watchEffect(() => {
           <v-btn type="submit" color="primary" block :loading="busy" :disabled="!canSend" data-testid="create-account">
             {{ t('signUp.accountSubmit') }}
           </v-btn>
-          <v-btn variant="text" block class="mt-2" @click="backToSignIn">{{ t('signUp.backToSignIn') }}</v-btn>
+          <v-btn variant="text" block class="mt-2" :disabled="busy" @click="backToSignIn">{{ t('signUp.backToSignIn') }}</v-btn>
         </v-form>
         <v-form v-else-if="step === 'email'" @submit.prevent="sendCode">
           <v-text-field

@@ -56,9 +56,13 @@ export function operatorOutcome(answer: Answer): OperatorOutcome {
   }
 }
 
-/** The name as the server keeps it: spaces collapsed, trimmed. */
+/**
+ * The name for the checks: ASCII whitespace collapsed, trimmed. The form
+ * sends it only trimmed and the server collapses spaces itself, so a
+ * full-width space (U+3000) stays as typed.
+ */
 export function cleanOperatorName(name: string): string {
-  return name.replace(/\s+/g, ' ').trim()
+  return name.replace(/[ \t\n\r\f\v]+/g, ' ').trim()
 }
 
 // eslint-disable-next-line no-control-regex

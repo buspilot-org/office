@@ -46,6 +46,7 @@ describe('operatorOutcome', () => {
 describe('form checks', () => {
   it('cleans and checks the name as the server does', () => {
     expect(cleanOperatorName('  北野   バス ')).toBe('北野 バス')
+    expect(cleanOperatorName('北野　バス')).toBe('北野　バス')
     expect(operatorNameProblem('   ')).toBe('required')
     expect(operatorNameProblem('a\u0007b')).toBe('required')
     expect(operatorNameProblem('バ'.repeat(100))).toBeNull()
