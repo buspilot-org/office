@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Operator settings (owners): display name per language, branding, languages,
-// time zone and default route visibility. Staff are managed on the drivers
+// time zone, default route visibility, and how long records are kept
+// (RetentionSettings, saved on its own). Staff are managed on the drivers
 // page (invitations, names, removal).
 import type { Database } from '~/types/database.types'
 import type { Branding } from '~/utils/branding'
@@ -161,6 +162,7 @@ async function save() {
           <v-spacer />
           <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
         </div>
+        <RetentionSettings />
       </v-col>
       <v-col cols="12" lg="5">
         <v-card border flat :title="t('settings.preview')" :subtitle="t('settings.previewHint')">
