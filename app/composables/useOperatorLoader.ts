@@ -8,9 +8,10 @@
  *
  * Reference data read through utils/referenceCache (office#117) is kept
  * between pages. `reload()` is for after a change: it forgets the
- * operator's reference data first, so the page and the next ones read it
- * again. `refresh()` is for timers and other reads without a change: it
- * keeps what is cached.
+ * operator's reference data first (`reloadKinds(kinds)`: only those kinds), so
+ * the page and the next ones read it again. `refresh()` is for timers and
+ * for saves that change no reference data (office#143): it keeps what is
+ * cached.
  */
 export function useOperatorLoader(load: (operatorId: string, isStale: () => boolean) => Promise<void>) {
   const op = useOperator()
@@ -43,6 +44,12 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
     return runLoad()
   }
 
+  /** reload() that forgets only these kinds (office#143). */
+  function reloadKinds(kinds: readonly ReferenceKind[]) {
+    forgetReferences(op.currentId.value, kinds)
+    return runLoad()
+  }
+
   watch(op.currentId, runLoad, { immediate: true })
-  return { loading, error, reload, refresh: runLoad }
+  return { loading, error, reload, reloadKinds, refresh: runLoad }
 }

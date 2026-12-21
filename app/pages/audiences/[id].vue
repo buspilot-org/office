@@ -26,7 +26,7 @@ const access = ref<Record<string, 'none' | 'eta' | 'map'>>({})
 const savedAccess = ref<Record<string, 'none' | 'eta' | 'map'>>({})
 
 const reference = useReferenceData()
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+const { loading, error, refresh, reloadKinds } = useOperatorLoader(async (operatorId, isStale) => {
   const [a, r, ar, c, m] = await Promise.all([
     supabase.from('audience').select('*').eq('id', id.value).eq('operator_id', operatorId).maybeSingle(),
     reference.routes(operatorId),
@@ -58,7 +58,7 @@ async function saveName() {
   busy.value = false
   if (err) return notify.error(err)
   notify.success(t('common.saved'))
-  await reload()
+  await reloadKinds(['audiences'])
 }
 
 const accessChanged = computed(() => Object.keys(access.value).some(k => access.value[k] !== savedAccess.value[k]))
@@ -77,7 +77,7 @@ async function saveAccess() {
   const err = results.find(r => r?.error)?.error
   if (err) return notify.error(err)
   notify.success(t('common.saved'))
-  await reload()
+  await refresh()
 }
 
 const routeVisibility = (r: RouteRow) => r.visibility ?? op.operator.value?.default_visibility ?? 'invited_eta'
@@ -118,7 +118,7 @@ async function revoke() {
   revoking.value = null
   alsoMemberships.value = false
   notify.success(withMemberships ? t('invite.revokedWithMemberships', { n: revokedMemberships }) : t('invite.revoked'))
-  await reload()
+  await refresh()
 }
 
 const statusColor: Record<InviteStatus, string> = { active: 'success', revoked: 'error', expired: 'default', used_up: 'warning' }
@@ -133,6 +133,7 @@ async function deleteAudience() {
   busy.value = false
   if (err) return notify.error(err)
   notify.success(t('common.deleted'))
+  forgetReferences(op.currentId.value, ['audiences'])
   await navigateTo('/audiences')
 }
 </script>
@@ -226,7 +227,7 @@ async function deleteAudience() {
         </v-col>
       </v-row>
 
-      <InviteCodeDialog v-model="createOpen" :audience-id="audience.id" :audience-name="text(audience.name)" :reissue="reissuing" @created="reload" />
+      <InviteCodeDialog v-model="createOpen" :audience-id="audience.id" :audience-name="text(audience.name)" :reissue="reissuing" @created="refresh" />
 
       <ConfirmDialog v-model="revokeOpen" :title="t('invite.revokeTitle')" :text="t('invite.revokeText')" :confirm-label="t('invite.revoke')" :busy="busy" @confirm="revoke">
         <v-card-text class="pt-0">

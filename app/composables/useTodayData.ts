@@ -92,13 +92,13 @@ export function useTodayData(options: { paused: () => boolean }) {
       // Paged: PostgREST returns at most 1000 rows (office#116).
       fetchAllPages<{ id: string, name: unknown }>((from, to) => supabase.from('stop').select('id, name').eq('operator_id', operatorId).order('id').range(from, to)),
       // Drivers may not read audiences (RLS), so they cannot choose them.
-      driver ? null : supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
+      driver ? null : reference.audiences(operatorId),
       driver && user.value?.sub
         ? supabase.from('driver_vehicle').select('vehicle_id').eq('operator_id', operatorId).eq('user_id', user.value.sub)
         : null,
       loadHolidays(),
     ])
-    for (const res of [au, dv]) if (res?.error) throw res.error
+    if (dv?.error) throw dv.error
     return {
       apply() {
         schedule.value = { patterns: sch.patterns, trips: sch.trips }
@@ -106,7 +106,7 @@ export function useTodayData(options: { paused: () => boolean }) {
         vehicles.value = [...veh]
         routes.value = [...rt]
         stops.value = [...sp.rows].sort((a, b) => text(a.name).localeCompare(text(b.name)))
-        audiences.value = au ? au.data ?? [] : null
+        audiences.value = au ? [...au] : null
         ownVehicleIds.value = driver ? (dv?.data ?? []).map(x => x.vehicle_id) : null
       },
     }
@@ -221,10 +221,20 @@ export function useTodayData(options: { paused: () => boolean }) {
     if (errors.length > 0) throw errors[0]
   })
 
-  /** Reads everything again: after a save, or when the person asks. */
+  /** Reads everything again, reference data included: when the person asks. */
   function reloadAll() {
     loaded = nothingLoaded()
     return reload()
+  }
+
+  /**
+   * Reads everything again after a live trip was saved or cancelled. That
+   * changes no reference data, so vehicles, routes and the schedule stay
+   * cached (office#143).
+   */
+  function reloadTrips() {
+    loaded = nothingLoaded()
+    return refresh()
   }
 
   // Scheduled trips the engine has not created an instance for (yet). The
@@ -314,6 +324,6 @@ export function useTodayData(options: { paused: () => boolean }) {
 
   return {
     today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
-    routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll,
+    routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
   }
 }

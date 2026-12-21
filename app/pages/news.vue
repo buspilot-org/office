@@ -16,6 +16,7 @@ type LinkRow = T['operator_link']['Row']
 
 const { t } = useI18n()
 const supabase = useSupabaseClient<Database>()
+const reference = useReferenceData()
 const op = useOperator()
 const text = useText()
 const notify = useNotify()
@@ -30,22 +31,23 @@ const links = shallowRef<LinkRow[]>([])
 const audiences = shallowRef<{ id: string, name: unknown }[]>([])
 const routes = shallowRef<{ id: string, name: unknown }[]>([])
 
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   const shown = postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE
+  // Audiences and routes from the reference cache (office#143).
   const [p, l, a, r] = await Promise.all([
     postPage(operatorId, null, shown),
     supabase.from('operator_link').select('*').eq('operator_id', operatorId).order('sort_order'),
-    supabase.from('audience').select('id, name').eq('operator_id', operatorId).order('created_at'),
-    supabase.from('route').select('id, name').eq('operator_id', operatorId).order('sort_order'),
+    reference.audiences(operatorId),
+    reference.routes(operatorId),
   ])
   if (isStale()) return
-  for (const res of [p, l, a, r]) if (res.error) throw res.error
+  for (const res of [p, l]) if (res.error) throw res.error
   posts.value = (p.data ?? []).slice(0, shown)
   morePosts.value = (p.data?.length ?? 0) > shown
   postsOf = operatorId
   links.value = l.data ?? []
-  audiences.value = a.data ?? []
-  routes.value = r.data ?? []
+  audiences.value = [...a]
+  routes.value = [...r]
 })
 
 // One row more than asked for tells whether older posts are left. The next
@@ -113,7 +115,7 @@ async function deletePost() {
   busy.value = false
   if (err) return notify.error(err)
   deletingPost.value = null
-  await reload()
+  await refresh()
 }
 
 // Links
@@ -141,12 +143,12 @@ async function saveLink() {
   if (err) return notify.error(err)
   linkDialog.value = false
   notify.success(t('common.saved'))
-  await reload()
+  await refresh()
 }
 async function deleteLink(l: LinkRow) {
   const { error: err } = await supabase.from('operator_link').delete().eq('id', l.id)
   if (err) return notify.error(err)
-  await reload()
+  await refresh()
 }
 </script>
 
@@ -243,7 +245,7 @@ async function deleteLink(l: LinkRow) {
       </v-window-item>
     </v-window>
 
-    <PostDialog v-model="postDialog" :post="postSelected" :audiences="audiences" :routes="routes" @saved="reload" />
+    <PostDialog v-model="postDialog" :post="postSelected" :audiences="audiences" :routes="routes" @saved="refresh" />
     <ConfirmDialog
       v-model="deletePostOpen"
       :title="t('news.deleteTitle')"

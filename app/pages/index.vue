@@ -27,7 +27,7 @@ const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!
 // What is read when: see utils/todayRefresh (office#115).
 const {
   today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
-  routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll,
+  routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
 } = useTodayData({ paused: () => liveDialog.value || cancelOpen.value })
 
 // The holiday table lists Japanese national holidays.
@@ -117,7 +117,7 @@ async function cancelLive() {
   if (err) return notify.error(err)
   cancelling.value = null
   notify.success(t('live.cancelled'))
-  await reloadAll()
+  await reloadTrips()
 }
 </script>
 
@@ -274,7 +274,7 @@ async function cancelLive() {
       :stops="stops"
       :audiences="audiences"
       :own-vehicle-ids="ownVehicleIds"
-      @saved="reloadAll"
+      @saved="reloadTrips"
     />
     <ConfirmDialog
       v-model="cancelOpen"

@@ -67,7 +67,7 @@ async function loadAll() {
   loadError.value = null
   try {
     // The routes that serve each stop are not shown here (office#118).
-    stops.value = (await loadStops(supabase, op.currentId.value, { routes: false })).stops
+    stops.value = (await cachedStops(supabase, op.currentId.value, { routes: false })).stops
   }
   catch (err) {
     loadError.value = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : String(err)
@@ -139,6 +139,7 @@ function drop(index: number) {
   rows.value = rows.value.filter((_, i) => i !== index)
 }
 async function created(id: string) {
+  forgetReferences(op.currentId.value, ['stops', 'stopsBare'])
   await loadAll()
   add(id)
 }
@@ -186,7 +187,10 @@ async function save() {
     }
     // Nothing was saved: keep the dialog and the list for another try.
     saveProblem.value = why
-    if (why === 'stopGone') await loadAll()
+    if (why === 'stopGone') {
+      forgetReferences(op.currentId.value, ['stops', 'stopsBare'])
+      await loadAll()
+    }
   }
   finally {
     busy.value = false

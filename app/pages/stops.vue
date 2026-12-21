@@ -31,7 +31,7 @@ const printOpen = ref(false)
 const printTarget = ref<PrintTarget | null>(null)
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
-  const result = await loadStops(supabase, operatorId)
+  const result = await cachedStops(supabase, operatorId)
   if (isStale()) return
   stops.value = result.stops
   truncated.value = result.truncated

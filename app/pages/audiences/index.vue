@@ -47,6 +47,8 @@ async function create() {
   busy.value = false
   if (err) return notify.error(err)
   dialog.value = false
+  // Kept for News and Today (office#143).
+  forgetReferences(op.currentId.value, ['audiences'])
   await navigateTo(`/audiences/${data.id}`)
 }
 </script>
