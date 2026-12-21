@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/buspilot-org/office",
-  "commit": "3d09b885498d307c07790358b448ae1f0b65c8ea",
+  "commit": "e4c42743d3bd9dd0ba33e969d87306326223c400",
   "date": "2026-12-21",
   "scope_subpath": null,
   "description": "Buspilot Office, the operators' web console: a Nuxt single-page app built to static files and served by a Cloudflare Worker with static assets, with its Content Security Policy in _headers. office.buspilot.org is built from a separate repository that uses Office as a Nuxt layer and pins a commit from main; this repository no longer deploys. Staff sign in with an email code; every request to Supabase runs with the staff member's own session, so the server's row-level security decides what they may read and change.",
