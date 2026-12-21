@@ -29,13 +29,6 @@ const engine = shallowRef<EngineStatus | null>(null)
 const engineUnreachable = ref(false)
 // The engine refused the session (expired): sign in again, not "no connection".
 const engineSignedOut = ref(false)
-let namesLoadedFor: string | null = null
-// People on a shift the names were read fresh for (office#117): someone who
-// has left stays unknown, and is not a reason to read the names again.
-const namesTried = new Set<string>()
-// Buses on a shift the vehicles were read fresh for: a bus added or turned
-// back on in another tab shows at once, without reading on every poll.
-const vehiclesTried = new Set<string>()
 const checkedAt = ref<Date | null>(null)
 
 class SignedOutError extends Error {}
@@ -72,35 +65,20 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   ])
   if (isStale()) return
   if (sh.error) throw sh.error
-  if (namesLoadedFor !== operatorId) vehiclesTried.clear()
-  let list = veh
+  // A bus on a shift missing from the cached list: read the vehicles fresh
+  // once (useReferenceData, office#143).
   const shiftBuses = (sh.data ?? []).map(x => x.vehicle_id).filter((id): id is string => !!id)
-  const missing = shiftBuses.filter(id => !list.some(v => v.id === id && v.active) && !vehiclesTried.has(id))
-  if (missing.length > 0) {
-    forgetReferences(operatorId, ['vehicles'])
-    list = await reference.vehicles(operatorId)
-    if (isStale()) return
-    for (const id of missing) vehiclesTried.add(id)
-  }
+  const list = shiftBuses.length > 0 ? await reference.vehiclesIncluding(operatorId, shiftBuses, isStale) : veh
+  if (isStale()) return
   vehicles.value = list.filter(v => v.active)
   shifts.value = sh.data as unknown as OpenShiftRow[]
   engine.value = eng.e
   engineUnreachable.value = eng.failed
   engineSignedOut.value = eng.signedOut
   checkedAt.value = new Date()
-  // Names once per operator (another page may have read them). Someone on
-  // a shift still unknown: read them fresh, since the person may have just
-  // joined; once that read worked, the same people never read them again.
-  const ids = shifts.value.flatMap(x => x.shift_crew.map(c => c.user_id))
-  if (namesLoadedFor !== operatorId) {
-    namesTried.clear()
-    namesLoadedFor = operatorId
-    await staffNames.load(operatorId, isStale)
-    if (isStale()) return
-  }
-  if (ids.some(id => !staffNames.names.value.has(id) && !namesTried.has(id))) {
-    if (await staffNames.load(operatorId, isStale, { fresh: true })) for (const id of ids) namesTried.add(id)
-  }
+  // Names of the crews: once per operator, fresh once for someone unknown
+  // (useStaffNames, office#143).
+  await staffNames.ensureNames(operatorId, shifts.value.flatMap(x => x.shift_crew.map(c => c.user_id)), isStale)
 })
 
 // Every 30 s, as before: a bus that falls silent or a trip that becomes due

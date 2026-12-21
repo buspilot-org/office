@@ -38,5 +38,30 @@ export function useReferenceData() {
     })
   }
 
-  return { vehicles, routes, audiences }
+  // vehiclesIncluding (office#143): the operator, and the buses a fresh read
+  // was already done for.
+  let triedFor: string | null = null
+  const vehiclesTried = new Set<string>()
+
+  /**
+   * The vehicles, read fresh once when one of `ids` is not among the active
+   * ones (Status: a bus on a shift that was added or turned back on in another
+   * tab). A bus still missing after that read never causes another one.
+   */
+  async function vehiclesIncluding(operatorId: string, ids: readonly string[], isStale: () => boolean = () => false): Promise<readonly VehicleRow[]> {
+    if (triedFor !== operatorId) {
+      vehiclesTried.clear()
+      triedFor = operatorId
+    }
+    let list = await vehicles(operatorId)
+    const missing = ids.filter(id => !list.some(v => v.id === id && v.active) && !vehiclesTried.has(id))
+    if (missing.length === 0) return list
+    forgetReferences(operatorId, ['vehicles'])
+    list = await vehicles(operatorId)
+    // A superseded run leaves them untried: the next run checks again.
+    if (!isStale()) for (const id of missing) vehiclesTried.add(id)
+    return list
+  }
+
+  return { vehicles, vehiclesIncluding, routes, audiences }
 }
