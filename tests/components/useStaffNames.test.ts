@@ -238,4 +238,34 @@ describe('useStaffNames between pages (office#117)', () => {
     expect(rpc).toHaveBeenCalledTimes(2)
     expect(n.names.value.get('u1')).toBe('Aoki')
   })
+
+  it('ensureNames loads once per operator and reads fresh once for someone unknown (office#143)', async () => {
+    staffAnswer = { data: [driver], error: null }
+    const n = names()
+    await n.ensureNames(OP, ['u1'])
+    expect(rpc).toHaveBeenCalledTimes(1)
+    // Known people: no further read.
+    await n.ensureNames(OP, ['u1'])
+    expect(rpc).toHaveBeenCalledTimes(1)
+    // Someone unknown (may have just joined): one fresh read.
+    await n.ensureNames(OP, ['u1', 'new'])
+    expect(rpc).toHaveBeenCalledTimes(2)
+    // Still unknown after that read (has left): no more reads for them.
+    await n.ensureNames(OP, ['u1', 'new'])
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(n.names.value.get('u1')).toBe('Aoki')
+  })
+
+  it('ensureNames reads fresh again for someone after a fresh read failed (office#143)', async () => {
+    staffAnswer = { data: [driver], error: null }
+    const n = names()
+    await n.ensureNames(OP, ['u1'])
+    staffAnswer = { data: null, error: { message: 'down' } }
+    await n.ensureNames(OP, ['new'])
+    expect(rpc).toHaveBeenCalledTimes(2)
+    staffAnswer = { data: [driver, { ...driver, user_id: 'new', display_name: 'Baba' }], error: null }
+    await n.ensureNames(OP, ['new'])
+    expect(rpc).toHaveBeenCalledTimes(3)
+    expect(n.names.value.get('new')).toBe('Baba')
+  })
 })

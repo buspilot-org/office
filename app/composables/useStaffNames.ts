@@ -126,6 +126,30 @@ export function useStaffNames() {
     names.value = merge()
   }
 
+  // ensureNames (office#143): the operator its names were loaded for, and the
+  // people a fresh read was already done for.
+  let ensuredFor: string | null = null
+  const freshTried = new Set<string>()
+
+  /**
+   * Names for these people (Status: the crew on open shifts). Loads once per
+   * operator (another page may have read them). Someone still unknown may
+   * have just joined, so the names are read fresh once; after a fresh read
+   * that worked, the same people never cause another one (someone who has
+   * left stays unknown).
+   */
+  async function ensureNames(operatorId: string, userIds: readonly string[], isStale: () => boolean = () => false): Promise<void> {
+    if (ensuredFor !== operatorId) {
+      freshTried.clear()
+      ensuredFor = operatorId
+      await load(operatorId, isStale)
+      if (isStale()) return
+    }
+    if (userIds.some(id => !names.value.has(id) && !freshTried.has(id))) {
+      if (await load(operatorId, isStale, { fresh: true })) for (const id of userIds) freshTried.add(id)
+    }
+  }
+
   const label = (userId: string | null) => personLabel(userId, names.value, user.value?.sub ?? null, {
     you: t('drivers.you'),
     // Neutral: the person may be an owner or editor (for example "confirmed by").
@@ -133,7 +157,7 @@ export function useStaffNames() {
     unknown: t('drivers.unknown'),
   })
 
-  return { names, staff, load, addFrom, label }
+  return { names, staff, load, ensureNames, addFrom, label }
 }
 
 /**
