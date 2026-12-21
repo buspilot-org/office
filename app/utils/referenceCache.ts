@@ -1,17 +1,20 @@
 // Operator reference data kept between pages (office#117, #143): vehicles,
-// routes, the schedule, the stops, the audiences and the staff list change rarely, and every page used to read
-// them again when it opened. A read is kept for REFERENCE_MAX_AGE_MS; after
-// that the next page that needs it reads it again.
+// routes, the schedule, the stops, the audiences and the staff list change
+// rarely, and every page used to read them again when it opened. A read is
+// kept for REFERENCE_MAX_AGE_MS; after that the next page that needs it
+// reads it again.
 //
 // Changes made in this tab clear the operator's entries: pages call
 // useOperatorLoader's reload() after a save, and reload() forgets the
-// operator's reference data (reloadKinds: only some kinds) before it loads. A save that changes none of it calls refresh() instead. Changes made elsewhere (another
-// person, another tab) show after the max age at the latest.
+// operator's reference data before it loads (reloadKinds: only some kinds).
+// A save that changes none of it calls refresh() instead. Changes made
+// elsewhere (another person, another tab) show after the max age at the
+// latest.
 //
 // The cache lives in this tab's memory only (Office is a single-page app,
 // ssr: false). It is cleared when someone signs out here and when another
-// person's memberships load (useOperator). Callers must not change what they get:
-// the same arrays go to every page that asks.
+// person's memberships load (useOperator). Callers must not change what they
+// get: the same arrays go to every page that asks.
 
 export const REFERENCE_MAX_AGE_MS = 5 * 60_000
 
