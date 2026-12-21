@@ -48,7 +48,7 @@ export function useReferenceData() {
    * ones (Status: a bus on a shift that was added or turned back on in another
    * tab). A bus still missing after that read never causes another one.
    */
-  async function vehiclesIncluding(operatorId: string, ids: readonly string[]): Promise<readonly VehicleRow[]> {
+  async function vehiclesIncluding(operatorId: string, ids: readonly string[], isStale: () => boolean = () => false): Promise<readonly VehicleRow[]> {
     if (triedFor !== operatorId) {
       vehiclesTried.clear()
       triedFor = operatorId
@@ -58,7 +58,8 @@ export function useReferenceData() {
     if (missing.length === 0) return list
     forgetReferences(operatorId, ['vehicles'])
     list = await vehicles(operatorId)
-    for (const id of missing) vehiclesTried.add(id)
+    // A superseded run leaves them untried: the next run checks again.
+    if (!isStale()) for (const id of missing) vehiclesTried.add(id)
     return list
   }
 

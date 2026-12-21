@@ -126,7 +126,7 @@ export function useStaffNames() {
     names.value = merge()
   }
 
-  // ensureNames (office#143): the operator its names were loaded for, and the
+  // ensureNames (office#143): the operator the names were loaded for, and the
   // people a fresh read was already done for.
   let ensuredFor: string | null = null
   const freshTried = new Set<string>()

@@ -268,4 +268,16 @@ describe('useStaffNames between pages (office#117)', () => {
     expect(rpc).toHaveBeenCalledTimes(3)
     expect(n.names.value.get('new')).toBe('Baba')
   })
+
+  it('ensureNames starts over for another operator (office#143)', async () => {
+    const OTHER = 'd0000000-0000-4000-8000-000000000002'
+    staffAnswer = { data: [driver], error: null }
+    const n = names()
+    await n.ensureNames(OP, ['u1', 'new'])
+    expect(rpc).toHaveBeenCalledTimes(2)
+    useState<string | null>('operator-current').value = OTHER
+    // A first load for the other operator, then one fresh read for the unknown person there.
+    await n.ensureNames(OTHER, ['u1', 'new'])
+    expect(rpc).toHaveBeenCalledTimes(4)
+  })
 })

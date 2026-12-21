@@ -68,7 +68,7 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   // A bus on a shift missing from the cached list: read the vehicles fresh
   // once (useReferenceData, office#143).
   const shiftBuses = (sh.data ?? []).map(x => x.vehicle_id).filter((id): id is string => !!id)
-  const list = shiftBuses.length > 0 ? await reference.vehiclesIncluding(operatorId, shiftBuses) : veh
+  const list = shiftBuses.length > 0 ? await reference.vehiclesIncluding(operatorId, shiftBuses, isStale) : veh
   if (isStale()) return
   vehicles.value = list.filter(v => v.active)
   shifts.value = sh.data as unknown as OpenShiftRow[]
