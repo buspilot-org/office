@@ -24,7 +24,7 @@ const alcoholSetting = shallowRef<AlcoholSetting>({ kind: 'full', hours: ALCOHOL
 const loaded = ref(false)
 
 const reference = useReferenceData()
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   const [c, v, o] = await Promise.all([
     supabase
       .from('checklist')
@@ -75,7 +75,7 @@ async function remove() {
   if (err) return notify.error(err)
   deleteDialog.value = false
   notify.success(t('common.deleted'))
-  await reload()
+  await refresh()
 }
 </script>
 
@@ -86,7 +86,7 @@ async function remove() {
     </PageHeader>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
 
-    <AlcoholCheckCard v-if="loaded && !error" :saved="alcoholSetting" :missing="missingAlcohol.length > 0" :none="noAlcohol" @saved="reload" />
+    <AlcoholCheckCard v-if="loaded && !error" :saved="alcoholSetting" :missing="missingAlcohol.length > 0" :none="noAlcohol" @saved="refresh" />
 
     <section v-for="g in byMoment" :key="g.moment" class="mb-6">
       <h2 class="text-subtitle-1 font-weight-bold mb-2">{{ t(`moment.${g.moment}`) }}</h2>
@@ -118,7 +118,7 @@ async function remove() {
     </section>
     <EmptyState v-if="!loading && checklists.length === 0" icon="mdi-clipboard-check-outline" :title="t('checklists.empty')" :text="t('checklists.emptyText')" />
 
-    <ChecklistDialog v-model="dialog" :checklist="editing" :vehicles="vehicles" @saved="reload" />
+    <ChecklistDialog v-model="dialog" :checklist="editing" :vehicles="vehicles" @saved="refresh" />
 
     <ConfirmDialog
       v-model="deleteDialog"

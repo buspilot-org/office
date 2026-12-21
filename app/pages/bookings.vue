@@ -30,7 +30,7 @@ const days = computed(() => viewDays(view.value, anchor.value))
 const range = computed(() => daysRange(days.value, tz.value))
 
 const reference = useReferenceData()
-const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId, isStale) => {
+const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   today.value = dateInTimeZone(new Date(), tz.value)
   const { from, to } = range.value
   const [v, b] = await Promise.all([
@@ -290,7 +290,7 @@ const personLabel = (id: string | null) => (id ? knownName(id) ?? t('bookings.so
       :vehicles="vehicles"
       :people="people"
       :person-label="personLabel"
-      @saved="reload"
+      @saved="refresh"
     />
   </div>
 </template>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 
 function deferred() {
@@ -71,6 +72,37 @@ describe('useOperatorLoader', () => {
     await gates['op-b']!.promise
     await nextTick()
     expect(loader.loading.value).toBe(false)
+    current.value = null
+  })
+
+  it('forgets all reference data on reload, only some kinds on reloadKinds, none on refresh (office#143)', async () => {
+    const current = useState<string | null>('operator-current')
+    current.value = 'op-k'
+    forgetReferences()
+    const reads = { routes: 0, audiences: 0 }
+    let loader!: ReturnType<typeof useOperatorLoader>
+
+    await mountSuspended(defineComponent({
+      setup() {
+        loader = useOperatorLoader(async (id) => {
+          await cachedReference(id, 'routes', async () => ++reads.routes)
+          await cachedReference(id, 'audiences', async () => ++reads.audiences)
+        })
+        return () => h('div')
+      },
+    }))
+    await flushPromises()
+    expect(reads).toEqual({ routes: 1, audiences: 1 })
+
+    await loader.refresh()
+    expect(reads).toEqual({ routes: 1, audiences: 1 })
+
+    await loader.reloadKinds(['audiences'])
+    expect(reads).toEqual({ routes: 1, audiences: 2 })
+
+    await loader.reload()
+    expect(reads).toEqual({ routes: 2, audiences: 3 })
+    forgetReferences()
     current.value = null
   })
 })

@@ -49,7 +49,7 @@ const CHANGE_SELECT = 'id, shift_id, from_vehicle_id, from_vehicle_name, to_vehi
 const CHANGE_ID_CHUNK = 150
 const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind, device_id'
 
-const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   if (!rangeValid.value) return
   now.value = new Date()
   const range = { from: from.value, to: to.value }
@@ -215,7 +215,7 @@ async function confirm(id: string) {
   if (err?.code === '42501') return notify.info(t('checks.notAllowed'))
   if (err) return notify.error(err)
   notify.success(t('checks.confirmedNotice'))
-  await reload()
+  await refresh()
 }
 
 // CSV export
@@ -273,7 +273,7 @@ function exportChecks(onlyAlcohol: boolean) {
     <div class="d-flex flex-wrap align-center ga-3 mb-2">
       <v-text-field v-model="from" type="date" :label="t('shifts.from')" density="compact" hide-details style="max-width: 180px" data-testid="range-from" />
       <v-text-field v-model="to" type="date" :label="t('shifts.to')" density="compact" hide-details style="max-width: 180px" data-testid="range-to" />
-      <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" :disabled="!rangeValid" data-testid="range-apply" @click="reload">{{ t('shifts.show') }}</v-btn>
+      <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" :disabled="!rangeValid" data-testid="range-apply" @click="refresh">{{ t('shifts.show') }}</v-btn>
     </div>
     <p class="text-caption text-medium-emphasis mb-4">{{ t('shifts.privacy') }}</p>
     <v-alert v-if="rangeChanged" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-changed">{{ t('shifts.rangeChanged') }}</v-alert>

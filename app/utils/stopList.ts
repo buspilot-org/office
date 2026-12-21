@@ -6,6 +6,7 @@ import type { Database } from '~/types/database.types'
 import type { LngLat } from './wkb'
 import { tryParseWkb } from './wkb'
 import { fetchAllPages } from './paging'
+import { cachedReference } from './referenceCache'
 
 type RouteRow = Database['public']['Tables']['route']['Row']
 export type StopRoute = Pick<RouteRow, 'id' | 'name' | 'short_name' | 'color' | 'text_color' | 'visibility' | 'active'>
@@ -117,4 +118,18 @@ export function stopRoutes(patterns: readonly PatternRow[], routes: readonly Sto
 /** A stop's page and QR sheet work while an active public route serves it (server: public_routes_of_stop). */
 export function isPublicStop(stop: Pick<StopItem, 'routes'>, defaultVisibility: string | null | undefined): boolean {
   return stop.routes.some(r => r.active && (r.visibility ?? defaultVisibility ?? 'invited_eta') === 'public')
+}
+
+/**
+ * loadStops through the reference cache (office#143): kept between pages
+ * like the routes (utils/referenceCache). The stops page and the pattern
+ * dialog share it; changes to stops, routes or patterns forget it (reload()).
+ * Do not change what it gives.
+ */
+export function cachedStops(
+  supabase: SupabaseClient<Database>,
+  operatorId: string,
+  { routes: withRoutes = true }: { routes?: boolean } = {},
+): Promise<{ stops: StopItem[], truncated: boolean }> {
+  return cachedReference(operatorId, withRoutes ? 'stops' : 'stopsBare', () => loadStops(supabase, operatorId, { routes: withRoutes }))
 }
