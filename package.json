@@ -28,7 +28,7 @@
     "vue": "^3.5.47",
     "vue-router": "^5.7.1",
     "vuetify": "^4.4.0",
-    "vuetify-nuxt-module": "1.0.0-rc.7"
+    "vuetify-nuxt-module": "1.0.0-rc.9"
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",
