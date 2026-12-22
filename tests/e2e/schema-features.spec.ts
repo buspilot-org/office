@@ -1,4 +1,4 @@
-// The admin console on the server's schema from buspilot-org/server#4: post
+// Buspilot Office on the server's schema from buspilot-org/server#4: post
 // categories, revoking codes with their memberships, reissuing codes
 // (server#28), branding upload,
 // drivers and vehicles, live trips. Everything created here is labelled
