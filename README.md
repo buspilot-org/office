@@ -1,4 +1,4 @@
-# Buspilot admin console
+# Buspilot Office
 
 Web app for operator staff of [Buspilot](https://buspilot.org), a bus tracking service for privately operated buses (schools, kindergartens, driving schools, hotel shuttles, sports clubs): set up routes and schedules, run the day, manage vehicles and invite codes, and post announcements.
 

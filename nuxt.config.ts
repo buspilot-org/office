@@ -1,4 +1,4 @@
-// Buspilot admin console. A static single-page app (no server rendering):
+// Buspilot Office. A static single-page app (no server rendering):
 // every request to Supabase runs with the signed-in staff member's own
 // session, so row-level security decides what they may read and change.
 import brand from './app/assets/brand/colors.json'

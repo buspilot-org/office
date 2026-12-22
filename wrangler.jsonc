@@ -1,4 +1,4 @@
-// Cloudflare Worker for the admin console. office.buspilot.org is built from
+// Cloudflare Worker for Buspilot Office. office.buspilot.org is built from
 // a separate repository with Office as a layer and the same settings
 // (office#121); this file is the setup for a self-hosted copy. Change the
 // name and the custom domain to yours. Static assets only: there is no Worker
