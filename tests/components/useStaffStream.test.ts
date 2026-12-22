@@ -122,7 +122,7 @@ describe('useStaffStream', () => {
   })
 
   it('backs off when the engine cannot be reached, up to 3 minutes', async () => {
-    answers = [503, 503, 503, 503, 503, 503, 503, 503]
+    answers = Array.from({ length: 9 }, () => 503)
     await mountStream()
     // 5, 10, 20, 40, 80, 160, 180 s (±20 %).
     await after(6_000)
@@ -130,7 +130,8 @@ describe('useStaffStream', () => {
     await after(12_000)
     expect(opened).toHaveLength(3)
     await after(10 * 60_000)
-    expect(opened.length).toBeLessThanOrEqual(8)
+    // 8 with the plain waits; up to 9 when they come out short.
+    expect(opened.length).toBeLessThanOrEqual(9)
   })
 
   it('not for drivers', async () => {

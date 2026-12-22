@@ -5,7 +5,7 @@
 // sign-up-account function makes it, then the usual code signs them in, and
 // /no-access asks for their operator.
 import { FunctionsHttpError } from '@supabase/supabase-js'
-import { accountOutcome, SIGN_UP_ACTION } from '~/utils/signUp'
+import { accountOutcome, rememberReferralCode, SIGN_UP_ACTION } from '~/utils/signUp'
 
 definePageMeta({ layout: 'blank', public: true })
 
@@ -13,6 +13,9 @@ const { t } = useI18n()
 const supabase = useSupabaseClient()
 const session = useSupabaseSession()
 const redirect = useSupabaseCookieRedirect()
+// A sign-up link with a referral code (office#166): the person is most likely
+// new, so the page starts with creating an account while that is open.
+const invited = rememberReferralCode(useRoute().query.ref)
 
 const step = ref<'email' | 'code' | 'account'>('email')
 const info = ref<string | null>(null)
@@ -69,6 +72,7 @@ onMounted(async () => {
   try {
     const { data, error: err } = await supabase.rpc('signup_open')
     signUpOpen.value = !err && data === true
+    if (signUpOpen.value && invited && !session.value && step.value === 'email' && !email.value) showAccount()
   }
   catch {
     signUpOpen.value = false
