@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import NoAccess from '~/pages/no-access.vue'
+import { forgetReferralCode, rememberedReferralCode, rememberReferralCode } from '~/utils/signUp'
 
 const rpc = vi.fn()
 const invoke = vi.fn()
@@ -76,6 +77,22 @@ describe('no-access page', () => {
       body: { name: '北野   バス', languages: ['ja'], timezone: 'Asia/Tokyo', referral_code: null, captcha_token: '' },
     })
     expect(wrapper.text()).toContain('明日もう一度')
+  })
+
+  it('starts with the referral code of the link, and sends it (office#166)', async () => {
+    rememberReferralCode('ABCD2345')
+    rpc.mockImplementation((name: string) => Promise.resolve({ data: name === 'signup_open', error: null }))
+    invoke.mockResolvedValue({ data: { error: 'rate_limited' }, error: null })
+    const wrapper = await mountSuspended(NoAccess)
+    await flushPromises()
+    await wrapper.find('input[name="organization"]').setValue('北野バス')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(invoke.mock.calls[0]![1].body.referral_code).toBe('ABCD2345')
+    expect(rememberedReferralCode(), 'kept until the operator is created').toBe('ABCD2345')
+    forgetReferralCode()
+    expect(rememberedReferralCode()).toBe('')
   })
 
   it('sign-up open, but a support account: no form', async () => {

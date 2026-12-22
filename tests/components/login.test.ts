@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import Login from '~/pages/login.vue'
+import { rememberedReferralCode, rememberReferralCode } from '~/utils/signUp'
 import type { TurnstileApi } from '~/utils/turnstile'
 
 const signInWithOtp = vi.fn()
@@ -214,5 +215,23 @@ describe('creating an account (office#126)', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('うまくいきませんでした')
     expect(wrapper.find('[data-testid="create-account"]').exists()).toBe(true)
+  })
+})
+
+describe('sign-up link with a referral code (office#166)', () => {
+  beforeEach(() => sessionStorage.clear())
+  afterEach(() => sessionStorage.clear())
+
+  it('keeps the code for the operator form', async () => {
+    await mountSuspended(Login, { route: '/login?ref=ABCD2345' })
+    expect(rememberedReferralCode()).toBe('ABCD2345')
+  })
+
+  it('ignores what is not a code, and keeps the first link\'s code without one', async () => {
+    await mountSuspended(Login, { route: '/login?ref=%3Cscript%3E' })
+    expect(rememberedReferralCode()).toBe('')
+    rememberReferralCode('ABCD2345')
+    await mountSuspended(Login, { route: '/login' })
+    expect(rememberedReferralCode()).toBe('ABCD2345')
   })
 })

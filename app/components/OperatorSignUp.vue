@@ -7,10 +7,12 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import {
   CREATE_OPERATOR_ACTION,
   DEFAULT_TIME_ZONE,
+  forgetReferralCode,
   OPERATOR_NAME_MAX,
   operatorNameProblem,
   operatorOutcome,
   referralCodeValid,
+  rememberedReferralCode,
   SIGN_UP_LANGUAGES,
   type OperatorField,
   type SignUpLanguage,
@@ -25,7 +27,8 @@ const supabase = useSupabaseClient()
 const name = ref('')
 const languages = ref<SignUpLanguage[]>(['ja'])
 const timezone = ref(DEFAULT_TIME_ZONE)
-const referral = ref('')
+// From the link the person came with, if any (office#166); they can change it.
+const referral = ref(rememberedReferralCode())
 const busy = ref(false)
 const problem = ref<string | null>(null)
 const fieldProblem = ref<{ field: OperatorField, text: string } | null>(null)
@@ -93,6 +96,7 @@ async function submit() {
   busy.value = false
   const outcome = operatorOutcome(answer)
   if (outcome.kind === 'created') {
+    forgetReferralCode()
     emit('created', outcome.operatorId)
     return
   }

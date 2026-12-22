@@ -5,7 +5,7 @@
 // sign-up-account function makes it, then the usual code signs them in, and
 // /no-access asks for their operator.
 import { FunctionsHttpError } from '@supabase/supabase-js'
-import { accountOutcome, SIGN_UP_ACTION } from '~/utils/signUp'
+import { accountOutcome, rememberReferralCode, SIGN_UP_ACTION } from '~/utils/signUp'
 
 definePageMeta({ layout: 'blank', public: true })
 
@@ -13,6 +13,8 @@ const { t } = useI18n()
 const supabase = useSupabaseClient()
 const session = useSupabaseSession()
 const redirect = useSupabaseCookieRedirect()
+// A sign-up link with a referral code (office#166).
+rememberReferralCode(useRoute().query.ref)
 
 const step = ref<'email' | 'code' | 'account'>('email')
 const info = ref<string | null>(null)

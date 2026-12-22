@@ -81,6 +81,39 @@ export function referralCodeValid(code: string): boolean {
   return c === '' || /^[A-Za-z0-9-]{1,32}$/.test(c)
 }
 
+const REFERRAL_KEY = 'buspilot-referral-code'
+
+/**
+ * Keeps the code of a link /login?ref=CODE for this browser tab until the
+ * operator form asks for it (office#166): sign-in comes in between. Anything
+ * that is not a code is ignored.
+ */
+export function rememberReferralCode(ref: unknown): void {
+  if (typeof ref !== 'string' || !ref.trim() || !referralCodeValid(ref)) return
+  try {
+    sessionStorage.setItem(REFERRAL_KEY, ref.trim())
+  }
+  catch { /* no storage: the person can type the code */ }
+}
+
+/** The code of the link this tab was opened with, or ''. */
+export function rememberedReferralCode(): string {
+  try {
+    const code = sessionStorage.getItem(REFERRAL_KEY) ?? ''
+    return referralCodeValid(code) ? code : ''
+  }
+  catch {
+    return ''
+  }
+}
+
+export function forgetReferralCode(): void {
+  try {
+    sessionStorage.removeItem(REFERRAL_KEY)
+  }
+  catch { /* nothing kept */ }
+}
+
 /** Time zones for the form, the default first; the browser's list when it has one. */
 export function timeZones(): string[] {
   let all: string[]
