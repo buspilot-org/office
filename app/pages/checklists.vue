@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Checklists (server#29): checks staff run in the vehicle app at shift
+// Checklists (server#29): checks staff run in Buspilot Crew at shift
 // start, shift end or before each trip, like a pilot's pre-flight checks.
 // The built-in alcohol check (アルコールチェック) is created by the server
 // (create_alcohol_check_template) as a short self-declaration or the full

@@ -162,7 +162,7 @@ test('owners remove an editor, but not themselves', async ({ page }) => {
     await expect(row.getByTestId('staff-role')).toHaveText('編集者')
     await row.getByTestId('remove-staff').click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('車両アプリにログインできなくなります')
+    await expect(dialog).toContainText('Buspilot Crew にログインできなくなります')
     await dialog.getByRole('button', { name: '削除' }).click()
     await expect(row).toBeHidden()
     expect(await select('staff_role', `user_id=eq.${leaverId}`)).toHaveLength(0)

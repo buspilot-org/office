@@ -424,7 +424,7 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     const shiftLines = shiftsCsv.split('\r\n').filter(l => l.includes(shiftVehicleName))
     expect(shiftLines).toHaveLength(2)
     expect(shiftLines.some(l => l.includes('e2e 田中') && l.includes('e2e 佐藤') && l.includes('引き継ぎ'))).toBe(true)
-    // Started in the vehicle app, not on a bus screen (office#134).
+    // Started in Buspilot Crew, not on a bus screen (office#134).
     expect(shiftsCsv.split('\r\n')[0]).toContain('運転手のID,バス用画面で開始,添乗員')
     expect(shiftLines.some(l => l.includes(`e2e 田中,${driverId},いいえ,`))).toBe(true)
 

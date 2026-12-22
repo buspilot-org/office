@@ -1,4 +1,4 @@
-// "Connect a phone": the setup QR code the vehicle app scans (payload v1,
+// "Connect a phone": the setup QR code Buspilot Crew scans (payload v1,
 // defined by vehicle-app#15 on office#19). It is per operator, holds no
 // secrets (publishable key only) and can be printed and pinned in the depot.
 // Staff sign in on the phone afterwards; the app makes the phone's own

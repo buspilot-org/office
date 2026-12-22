@@ -1,5 +1,5 @@
 // "Connect a phone that stays in this bus" (vehicle-app#34, server#50): a QR
-// code for the vehicle app's "Phone fixed in one bus" mode. Unlike the
+// code for Buspilot Crew's "Phone fixed in one bus" mode. Unlike the
 // operator's setup code (phoneSetup.ts) it is per vehicle and holds the
 // vehicle's phone ID, which is the credential for that bus's location: only
 // owners and editors see it, and "replace code" makes a new ID (the old
