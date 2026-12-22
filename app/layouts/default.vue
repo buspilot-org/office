@@ -136,11 +136,12 @@ async function signOut() {
 
   <v-app-bar flat border="b" density="comfortable">
     <v-app-bar-nav-icon :aria-label="t('nav.menu')" @click="drawer = !drawer" />
-    <!-- Symbol, wordmark and the 管理画面 badge (brand Web board). -->
-    <NuxtLink to="/" class="brand-lockup mr-4" aria-label="Buspilot">
+    <!-- Symbol, wordmark and the Office badge for every role (office#158;
+         the brand board's 管理画面 badge). -->
+    <NuxtLink to="/" class="brand-lockup mr-4" aria-label="Buspilot Office">
       <img src="/favicon.svg" alt="" width="28" height="28">
       <span class="brand-wordmark d-none d-sm-inline">Buspilot</span>
-      <span class="brand-badge d-none d-md-inline">{{ t('nav.adminBadge') }}</span>
+      <span class="brand-badge d-none d-md-inline">{{ t('nav.appBadge') }}</span>
     </NuxtLink>
     <OperatorSwitcher />
     <v-spacer />
