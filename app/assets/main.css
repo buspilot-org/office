@@ -68,7 +68,7 @@ html[data-theme="dark"] {
   }
 }
 
-/* App bar: symbol, wordmark (weight 800) and the 管理画面 badge (brand Web board). */
+/* App bar: symbol, wordmark (weight 800) and the Office badge (office#158). */
 .brand-lockup {
   display: inline-flex;
   align-items: center;

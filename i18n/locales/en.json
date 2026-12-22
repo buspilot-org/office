@@ -29,7 +29,7 @@
     "account": "Account",
     "language": "Language",
     "menu": "Menu",
-    "adminBadge": "Admin",
+    "appBadge": "Office",
     "drivers": "Drivers and assistants",
     "checklists": "Checklists",
     "shifts": "Shift log",
@@ -55,7 +55,7 @@
     "switch": "Switch operator"
   },
   "auth": {
-    "title": "Sign in to the admin console",
+    "title": "Sign in to Buspilot Office",
     "emailHint": "We send a one-time code to your email address. No password needed.",
     "codeHint": "If {email} has an account, a code is on its way. Enter it here.",
     "email": "Email address",
@@ -68,7 +68,7 @@
     "rateLimited": "Too many requests. Please wait a minute and try again.",
     "captchaFailed": "We could not confirm that you are not a robot. Wait until the check below is done, then press “Send code” again.",
     "captchaNotLoaded": "The check that you are not a robot could not load. Reload the page.",
-    "captchaNotSetUp": "Sign-in is not set up correctly. Please tell your administrator."
+    "captchaNotSetUp": "Sign-in is not set up correctly. Please tell the Buspilot team."
   },
   "noAccess": {
     "title": "No operator access",
