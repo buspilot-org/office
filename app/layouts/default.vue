@@ -188,6 +188,7 @@ async function signOut() {
   <v-main>
     <v-container fluid class="pa-4 pa-md-6" style="max-width: 1400px">
       <SupportBanner />
+      <PageNotices />
       <slot />
     </v-container>
   </v-main>
