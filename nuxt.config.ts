@@ -103,7 +103,7 @@ export default defineNuxtConfig({
       // A vehicle position older than this (seconds) during an active trip is
       // reported as stale on the Today page.
       stalePositionSeconds: 120,
-      // Where the vehicle app sends positions: the engine's position URL
+      // Where Buspilot Crew sends positions: the engine's position URL
       // (https://engine.buspilot.org/v1/positions), part of the phone setup QR
       // code ("Connect a phone"). Empty: no QR code.
       positionsUrl: '',
