@@ -227,6 +227,17 @@ describe('sign-up link with a referral code (office#166)', () => {
     expect(rememberedReferralCode()).toBe('ABCD2345')
   })
 
+  it('starts with creating an account while sign-up is open, else with sign-in', async () => {
+    rpc.mockResolvedValue({ data: true, error: null })
+    const open = await mountSuspended(Login, { route: '/login?ref=ABCD2345' })
+    await flushPromises()
+    expect(open.text()).toContain('Buspilot のアカウントを作成')
+    rpc.mockResolvedValue({ data: false, error: null })
+    const closed = await mountSuspended(Login, { route: '/login?ref=ABCD2345' })
+    await flushPromises()
+    expect(closed.text()).not.toContain('Buspilot のアカウントを作成')
+  })
+
   it('ignores what is not a code, and keeps the first link\'s code without one', async () => {
     await mountSuspended(Login, { route: '/login?ref=%3Cscript%3E' })
     expect(rememberedReferralCode()).toBe('')

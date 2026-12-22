@@ -86,14 +86,15 @@ const REFERRAL_KEY = 'buspilot-referral-code'
 /**
  * Keeps the code of a link /login?ref=CODE for this browser tab until the
  * operator form asks for it (office#166): sign-in comes in between. Anything
- * that is not a code is ignored.
+ * that is not a code is ignored. Returns whether the link had one.
  */
-export function rememberReferralCode(ref: unknown): void {
-  if (typeof ref !== 'string' || !ref.trim() || !referralCodeValid(ref)) return
+export function rememberReferralCode(ref: unknown): boolean {
+  if (typeof ref !== 'string' || !ref.trim() || !referralCodeValid(ref)) return false
   try {
     sessionStorage.setItem(REFERRAL_KEY, ref.trim())
   }
   catch { /* no storage: the person can type the code */ }
+  return true
 }
 
 /** The code of the link this tab was opened with, or ''. */
