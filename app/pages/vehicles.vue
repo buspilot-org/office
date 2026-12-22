@@ -149,7 +149,7 @@ async function pauseChanged() {
   await reload()
 }
 
-// "Connect a phone" (setup QR code for the vehicle app)
+// "Connect a phone" (setup QR code for Buspilot Crew)
 const phoneDialog = ref(false)
 
 // "Connect a phone that stays in this bus" (per vehicle without sign-in)

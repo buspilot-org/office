@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "Connect a phone": the setup QR code for the vehicle app (utils/phoneSetup.ts).
+// "Connect a phone": the setup QR code for Buspilot Crew (utils/phoneSetup.ts).
 // One code per operator; the person signs in on the phone afterwards.
 const open = defineModel<boolean>({ required: true })
 
