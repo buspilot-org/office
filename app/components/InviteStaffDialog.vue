@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Owners add a person by email with a role (invite-staff Edge Function,
 // server#32). A new address gets an invitation email (Japanese and English);
-// an address that already has a Buspilot account just gets the role. The
-// answer is the same for both, so Office cannot tell whether an address has
-// an account. Staff then sign in with an email code; there are no passwords.
+// an address that already has a Buspilot account gets the role and, after the
+// answer, a short notice by email (server#346, only when the server has SMTP
+// set up). The answer is the same for both, so Office cannot tell whether an
+// address has an account. Staff then sign in with an email code; there are no passwords.
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { StaffRoleKind } from '~/utils/drivers'

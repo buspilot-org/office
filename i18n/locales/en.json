@@ -671,7 +671,7 @@
     "invite": {
       "button": "Invite staff",
       "title": "Invite staff",
-      "text": "Enter their email address and role. People new to Buspilot get an invitation email. They sign in with a code sent by email, so no password is needed.",
+      "text": "Enter their email address and role. We email them to let them know. They sign in with a code sent by email, so no password is needed.",
       "email": "Email address",
       "role": "Role",
       "roleHint": {
@@ -682,7 +682,7 @@
       "name": "Suggested name (optional)",
       "nameHint": "A suggestion for their name. They see it when they first sign in, and decide.",
       "send": "Invite",
-      "added": "Added {email}. If they are new to Buspilot, we sent them an invitation email. They can sign in with this email address.",
+      "added": "Added {email}. We'll email them to let them know. They can sign in with this email address.",
       "alreadyStaff": "This person is already on your staff. Their role was not changed.",
       "notAllowed": "Only owners can invite staff.",
       "invalidEmail": "Please check the email address.",
