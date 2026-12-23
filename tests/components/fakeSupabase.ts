@@ -22,7 +22,7 @@ export function fakeSupabase(data: unknown | ((table: string, ops: Call[]) => un
   function builder(table: string) {
     const chain: Record<string, unknown> = {}
     const mine: Call[] = []
-    for (const op of ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'gt', 'lte', 'in', 'is', 'or', 'order', 'range', 'single', 'maybeSingle']) {
+    for (const op of ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'gt', 'gte', 'lt', 'lte', 'limit', 'in', 'is', 'or', 'order', 'range', 'single', 'maybeSingle']) {
       chain[op] = (...args: unknown[]) => {
         calls.push({ table, op, args })
         mine.push({ table, op, args })

@@ -14,10 +14,15 @@ const op = useOperator()
 const todayNow = () => dateInTimeZone(new Date(), op.timezone.value)
 const today = ref(todayNow())
 const date = ref(today.value)
-watch(date, () => {
+const { loading, error, refresh, reload, loaded, vehicles, around, shifts, trips, bookings, inactiveVehicles, staffNames, mayDrive } = useDayPlan(date)
+
+// Left open overnight, or an operator in another time zone: what "today" is moves on.
+function updateToday() {
   today.value = todayNow()
-})
-const { loading, error, refresh, reload, loaded, vehicles, around, shifts, trips, bookings, staffNames, mayDrive } = useDayPlan(date)
+}
+watch([loading, op.timezone], updateToday)
+onMounted(() => document.addEventListener('visibilitychange', updateToday))
+onUnmounted(() => document.removeEventListener('visibilitychange', updateToday))
 
 const past = computed(() => date.value < today.value)
 const dayTitle = computed(() => (/^\d{4}-\d{2}-\d{2}$/.test(date.value)
@@ -28,7 +33,7 @@ function pick(value: string | null) {
   if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) date.value = value
 }
 
-const context = computed<PlanContext>(() => ({ shifts: around.value, trips: trips.value, bookings: bookings.value, mayDrive }))
+const context = computed<PlanContext>(() => ({ shifts: around.value, trips: trips.value, bookings: bookings.value, inactiveVehicles: inactiveVehicles.value, mayDrive }))
 const cards = computed(() => shifts.value.map(s => ({
   shift: s,
   trips: s.tripIds.flatMap(id => trips.value.get(id) ?? []).sort(byStart),
@@ -36,6 +41,8 @@ const cards = computed(() => shifts.value.map(s => ({
   warnings: past.value ? [] : planWarnings(s, context.value),
 })))
 const open = computed(() => unplannedTrips(trips.value.values(), shifts.value))
+const noPerson = computed(() => tripsWithoutPerson(trips.value, shifts.value))
+const tripsLater = computed(() => date.value > addDays(today.value, 1))
 const toCheck = computed(() => cards.value.filter(c => c.warnings.length > 0).length)
 
 const time = (iso: string) => plannedInput(iso, date.value, op.timezone.value) || formatClock(iso, op.timezone.value)
@@ -57,7 +64,8 @@ function warningText(w: PlanWarning): string {
     case 'personBooked':
       return t('dayPlan.warn.personBooked', { span: formatSpan(w.booking, op.timezone.value), vehicle: vehicleName(w.booking.vehicle_id) })
     case 'mayNotDrive':
-      return t('dayPlan.warn.mayNotDrive')
+    case 'vehicleInactive':
+      return t(`dayPlan.warn.${w.kind}`)
     case 'tripOtherVehicle':
       return t('dayPlan.warn.tripOtherVehicle', { trip: w.trip.label, vehicle: vehicleName(w.trip.vehicle_id) })
     case 'tripsOverlap':
@@ -118,11 +126,12 @@ function edit(shift: PlannedShift | null) {
 
       <section v-if="!past" class="mt-6" data-testid="plan-open-trips">
         <h2 class="text-subtitle-1 font-weight-bold mb-1">{{ t('dayPlan.openTrips', { n: open.length }) }}</h2>
-        <p v-if="date > addDays(today, 1)" class="text-body-2 text-medium-emphasis mb-2" data-testid="plan-trips-later">{{ t('dayPlan.tripsLater') }}</p>
+        <p v-if="tripsLater" class="text-body-2 text-medium-emphasis mb-2" data-testid="plan-trips-later">{{ t('dayPlan.tripsLater') }}</p>
         <div v-if="open.length > 0" class="d-flex flex-wrap ga-1">
           <v-chip v-for="trip in open" :key="trip.id" size="small" variant="outlined" data-testid="plan-open-trip">{{ trip.label }}</v-chip>
         </div>
-        <p v-else-if="trips.size > 0" class="text-body-2">{{ t('dayPlan.allPlanned') }}</p>
+        <p v-else-if="trips.size > 0 && noPerson === 0 && !tripsLater" class="text-body-2" data-testid="plan-all">{{ t('dayPlan.allPlanned') }}</p>
+        <p v-if="noPerson > 0" class="text-body-2 mt-2" data-testid="plan-no-person">{{ t('dayPlan.tripsNoPerson', { n: noPerson }) }}</p>
       </section>
     </template>
 

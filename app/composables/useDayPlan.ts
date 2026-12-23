@@ -12,7 +12,7 @@ interface TripRow {
   vehicle_id: string | null
   pattern_id: string | null
   not_before: string | null
-  trip: { start_time: number } | null
+  trip: { start_time: number, vehicle_id: string | null } | null
   route: { name: unknown, short_name: string | null } | null
   trip_pattern: { name: string } | null
 }
@@ -20,8 +20,8 @@ type ShiftRow = Omit<PlannedShift, 'tripIds'> & { planned_shift_trip: { trip_ins
 
 // Plain strings keep the type checker from expanding the nested selects.
 export const PLAN_SHIFT_SELECT: string = 'id, service_date, user_id, vehicle_id, starts_at, ends_at, note, updated_at, planned_shift_trip(trip_instance_id)'
-// Through the staff view: a trip's vehicle is for staff only (server#87).
-const TRIP_SELECT: string = 'id, kind, status, title, vehicle_id, pattern_id, not_before, trip(start_time), route(name, short_name), trip_pattern(name)'
+// Through the staff views: a trip's vehicle is for staff only (server#87).
+const TRIP_SELECT: string = 'id, kind, status, title, vehicle_id, pattern_id, not_before, trip:staff_trip(start_time, vehicle_id), route(name, short_name), trip_pattern(name)'
 
 export function useDayPlan(date: Ref<string>) {
   const supabase = useSupabaseClient<Database>()
@@ -88,7 +88,7 @@ export function useDayPlan(date: Ref<string>) {
       staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),
     ])
     if (isStale()) return
-    const patterns = [...new Set(trips.rows.flatMap(x => (x.kind === 'scheduled' && x.pattern_id ? [x.pattern_id] : [])))]
+    const patterns = [...new Set(trips.rows.flatMap(x => (x.pattern_id ? [x.pattern_id] : [])))]
     const live = trips.rows.filter(x => x.kind === 'live').map(x => x.id)
     const [offsets, planned] = await Promise.all([
       inChunks(patterns, ids => fetchAllPages<{ pattern_id: string, arrival_offset: number }>((a, b) => supabase
@@ -134,6 +134,7 @@ export function useDayPlan(date: Ref<string>) {
   const around = computed(() => current.value?.shifts ?? [])
   const shifts = computed(() => around.value.filter(s => s.service_date === date.value))
   const bookings = computed(() => current.value?.bookings ?? [])
+  const inactiveVehicles = computed(() => new Set(vehicles.value.filter(v => !v.active).map(v => v.id)))
 
   const trips = computed(() => new Map((current.value?.trips ?? []).map((x): [string, PlanTrip] => {
     const d = current.value!
@@ -147,14 +148,17 @@ export function useDayPlan(date: Ref<string>) {
     else {
       const times = d.liveTimes.get(x.id)
       start = times?.start ?? x.not_before
-      end = times?.end ?? null
+      // Along a route (server#354): from its earliest start, as long as the route takes.
+      const takes = d.durations.get(x.pattern_id ?? '')
+      end = times?.end ?? (start && takes ? new Date(Date.parse(start) + takes * 1000).toISOString() : null)
     }
     const route = x.route ? x.route.short_name || text(x.route.name) : ''
     const name = x.kind === 'live' ? text(x.title) || route || t('today.liveTrip') : [route, x.trip_pattern?.name].filter(Boolean).join(' · ') || t('shifts.trip')
     return [x.id, {
       id: x.id,
       label: [start ? plannedInput(start, d.date, op.timezone.value) : '', name].filter(Boolean).join(' '),
-      vehicle_id: x.vehicle_id,
+      // As the engine: the day's vehicle, else the timetable's usual one.
+      vehicle_id: x.vehicle_id ?? x.trip?.vehicle_id ?? null,
       start,
       end,
       cancelled: x.status === 'cancelled',
@@ -168,7 +172,7 @@ export function useDayPlan(date: Ref<string>) {
     return person.role !== 'driver' || current.value.driverVehicles.has(`${userId} ${vehicleId}`)
   }
 
-  return { loading, error, refresh, reload, loaded: computed(() => !!current.value), vehicles, around, shifts, trips, bookings, staffNames, mayDrive }
+  return { loading, error, refresh, reload, loaded: computed(() => !!current.value), vehicles, around, shifts, trips, bookings, inactiveVehicles, staffNames, mayDrive }
 }
 
 /** IDs per request, so the address stays short. */

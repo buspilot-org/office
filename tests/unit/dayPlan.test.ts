@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planWarnings, tripChanges, tripsSpan, unplannedTrips } from '../../app/utils/dayPlan'
+import { planWarnings, tripChanges, tripsSpan, tripsWithoutPerson, unplannedTrips } from '../../app/utils/dayPlan'
 import type { PlanBooking, PlanContext, PlannedShift, PlanTrip } from '../../app/utils/dayPlan'
 
 const at = (hhmm: string) => `2026-11-26T${hhmm}:00.000Z`
@@ -11,7 +11,7 @@ const trip = (id: string, from: string | null, to: string | null, over: Partial<
 })
 const booking = (over: Partial<PlanBooking>): PlanBooking => ({ id: 'b', vehicle_id: 'v1', kind: 'booking', starts_at: at('09:00'), ends_at: at('10:00'), purpose: 'x', driver_id: null, ...over })
 const ctx = (over: Partial<Omit<PlanContext, 'trips'>> & { trips?: PlanTrip[] } = {}): PlanContext => ({
-  shifts: [], bookings: [], mayDrive: () => true, ...over, trips: new Map((over.trips ?? []).map(t => [t.id, t])),
+  shifts: [], bookings: [], mayDrive: () => true, inactiveVehicles: new Set(), ...over, trips: new Map((over.trips ?? []).map(t => [t.id, t])),
 })
 const kinds = (s: PlannedShift, c: PlanContext) => planWarnings(s, c).map(w => w.kind)
 
@@ -38,6 +38,9 @@ describe('planWarnings (office#24)', () => {
     expect(kinds(me, ctx({ mayDrive: () => false }))).toEqual(['mayNotDrive'])
     expect(kinds(me, ctx({ mayDrive: () => null }))).toEqual([])
   })
+  it('says when the vehicle is out of use, even with nobody chosen', () => {
+    expect(kinds(shift('a', '07:00', '12:00', { vehicle_id: 'v1' }), ctx({ inactiveVehicles: new Set(['v1']) }))).toEqual(['vehicleInactive'])
+  })
   it('checks the trips: hours, vehicle, cancelled, at the same time', () => {
     const check = (trips: PlanTrip[]) => kinds(shift('a', '07:00', '12:00', { vehicle_id: 'v1', tripIds: trips.map(t => t.id) }), ctx({ trips }))
     expect(check([trip('t', '07:00', '12:00', { vehicle_id: 'v1' }), trip('open', null, null)])).toEqual([])
@@ -53,6 +56,11 @@ describe('planWarnings (office#24)', () => {
 it('unplannedTrips lists what nobody is planned for, by time', () => {
   const trips = [trip('late', '09:00', null), trip('untimed', null, null), trip('early', '07:00', null), trip('taken', '06:00', null), trip('off', '05:00', null, { cancelled: true })]
   expect(unplannedTrips(trips, [shift('a', '06:00', '07:00', { tripIds: ['taken'] })]).map(t => t.id)).toEqual(['early', 'late', 'untimed'])
+})
+
+it('tripsWithoutPerson counts trips that are planned but have nobody yet', () => {
+  const trips = new Map([trip('a', '07:00', null), trip('b', '08:00', null), trip('off', '09:00', null, { cancelled: true })].map(t => [t.id, t]))
+  expect(tripsWithoutPerson(trips, [shift('x', '07:00', '09:00', { tripIds: ['a', 'off'] }), shift('y', '08:00', '09:00', { user_id: 'u1', tripIds: ['b'] })])).toBe(1)
 })
 
 it('tripsSpan goes from the first start to the last end', () => {

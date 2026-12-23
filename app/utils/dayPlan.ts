@@ -43,12 +43,14 @@ export interface PlanContext {
   bookings: readonly PlanBooking[]
   /** Whether the person may start a shift on the vehicle; null when not known. */
   mayDrive: (userId: string, vehicleId: string) => boolean | null
+  /** Vehicles out of use: nobody can start a shift on them. */
+  inactiveVehicles: ReadonlySet<string>
 }
 
 export type PlanWarning
   = | { kind: 'person' | 'vehicle', other: PlannedShift }
     | { kind: 'vehicleBooked' | 'vehicleAway' | 'personBooked', booking: PlanBooking }
-    | { kind: 'mayNotDrive' }
+    | { kind: 'mayNotDrive' | 'vehicleInactive' }
     | { kind: 'tripOutside' | 'tripOtherVehicle' | 'tripCancelled', trip: PlanTrip }
     | { kind: 'tripsOverlap', trip: PlanTrip, other: PlanTrip }
 
@@ -72,7 +74,8 @@ export function planWarnings(shift: Draft, ctx: PlanContext): PlanWarning[] {
     }
     else if (samePerson && b.kind === 'booking') out.push({ kind: 'personBooked', booking: b })
   }
-  if (shift.user_id && shift.vehicle_id && ctx.mayDrive(shift.user_id, shift.vehicle_id) === false) out.push({ kind: 'mayNotDrive' })
+  if (shift.vehicle_id && ctx.inactiveVehicles.has(shift.vehicle_id)) out.push({ kind: 'vehicleInactive' })
+  else if (shift.user_id && shift.vehicle_id && ctx.mayDrive(shift.user_id, shift.vehicle_id) === false) out.push({ kind: 'mayNotDrive' })
 
   const trips = shift.tripIds.flatMap(id => ctx.trips.get(id) ?? [])
   const running: PlanTrip[] = []
@@ -94,10 +97,15 @@ export function planWarnings(shift: Draft, ctx: PlanContext): PlanWarning[] {
   return out
 }
 
-/** Trips nobody is planned for yet, by start time. */
+/** Trips in no planned shift yet, by start time. */
 export function unplannedTrips(trips: Iterable<PlanTrip>, shifts: readonly PlannedShift[]): PlanTrip[] {
   const planned = new Set(shifts.flatMap(s => s.tripIds))
   return [...trips].filter(t => !t.cancelled && !planned.has(t.id)).sort(byStart)
+}
+
+/** How many trips are in a planned shift that has no person yet. */
+export function tripsWithoutPerson(trips: ReadonlyMap<string, PlanTrip>, shifts: readonly PlannedShift[]): number {
+  return shifts.filter(s => !s.user_id).flatMap(s => s.tripIds).filter(id => trips.get(id)?.cancelled === false).length
 }
 
 export function byStart(a: PlanTrip, b: PlanTrip): number {

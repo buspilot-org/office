@@ -7,6 +7,7 @@ import { useOperator } from '../../app/composables/useOperator'
 
 let answers: { table: string, op: string, error?: { code?: string, message: string }, data?: unknown }[] = []
 const sent: { table: string, op: string, args: unknown }[] = []
+const filters: unknown[][] = []
 const client = {
   from(table: string) {
     let op = ''
@@ -18,7 +19,16 @@ const client = {
         return chain
       }
     }
-    for (const name of ['eq', 'in', 'select']) chain[name] = () => chain
+    for (const name of ['eq', 'neq', 'in']) {
+      chain[name] = (...args: unknown[]) => {
+        filters.push([table, op, name, ...args])
+        return chain
+      }
+    }
+    chain.select = () => {
+      op ||= 'select'
+      return chain
+    }
     chain.then = (resolve: (v: unknown) => unknown) => {
       const i = answers.findIndex(a => a.table === table && a.op === op)
       const a = i >= 0 ? answers.splice(i, 1)[0]! : null
@@ -38,7 +48,7 @@ const trips = new Map([
 ])
 const props = {
   modelValue: true, shift: null, date, dayShifts: [],
-  context: { shifts: [], trips, bookings: [], mayDrive: () => true },
+  context: { shifts: [], trips, bookings: [], inactiveVehicles: new Set(), mayDrive: () => true },
   vehicles: [{ id: 'v1', name: 'Bus 1', active: true }],
   people: [{ id: 'u1', label: 'Sato' }],
   personLabel: () => '', warningText: (w: { kind: string }) => w.kind,
@@ -49,6 +59,12 @@ async function type(id: string, value: string) {
   const input = el(id).querySelector('input') as HTMLInputElement
   input.value = value
   input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+async function chooseTrip() {
+  (el('plan-trips').querySelector('.v-field') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  await flushPromises()
+  ;(document.body.querySelector('[role="option"]') as HTMLElement).click()
   await flushPromises()
 }
 async function open(over: object = {}) {
@@ -62,6 +78,7 @@ async function open(over: object = {}) {
 afterEach(() => {
   document.body.innerHTML = ''
   sent.length = 0
+  filters.length = 0
   answers = []
   vi.clearAllMocks()
 })
@@ -88,18 +105,50 @@ describe('PlannedShiftDialog (office#24)', () => {
     save().click()
     await flushPromises()
     expect(sent.map(s => s.table)).toEqual(['planned_shift'])
+    // Only the version that was opened.
+    expect(filters).toContainEqual(['planned_shift', 'update', 'eq', 'updated_at', 'u1'])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
+  it('deletes only the version that was opened', async () => {
+    answers = [{ table: 'planned_shift', op: 'delete', data: [] }]
+    await open({ shift })
+    el('plan-delete').click()
+    await flushPromises()
+    ;[...document.body.querySelectorAll('button')].filter(b => b.textContent?.trim() === 'Delete').at(-1)!.click()
+    await flushPromises()
+    expect(sent.map(s => s.op)).toEqual(['delete'])
+    expect(filters).toContainEqual(['planned_shift', 'delete', 'eq', 'updated_at', 'u1'])
+  })
+
+  it('says that Crew does not show a start after midnight', async () => {
+    await open()
+    await type('plan-start', '23:30')
+    expect(el('plan-next-day')).toBeNull()
+    await type('plan-start', '24:30')
+    expect(el('plan-next-day')).not.toBeNull()
+  })
+
+  it('leaves out a trip that someone else planned meanwhile, and saves the rest', async () => {
+    answers = [
+      { table: 'planned_shift_trip', op: 'insert', error: { code: '23505', message: 'duplicate' } },
+      { table: 'planned_shift_trip', op: 'select', data: [{ trip_instance_id: 't1' }] },
+    ]
+    const wrapper = await open()
+    await chooseTrip()
+    save().click()
+    await flushPromises()
+    expect(filters).toContainEqual(['planned_shift_trip', 'select', 'neq', 'planned_shift_id', 's1'])
+    expect(sent.map(s => `${s.table} ${s.op}`)).toEqual(['planned_shift insert', 'planned_shift_trip insert'])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
   it('stays open when only the trips failed, and then changes the saved one instead of adding another', async () => {
-    answers = [{ table: 'planned_shift_trip', op: 'insert', error: { code: '23505', message: 'duplicate' } }]
+    answers = [{ table: 'planned_shift_trip', op: 'insert', error: { code: '08000', message: 'network' } }]
     const wrapper = await open()
     // Choosing a trip fills the empty hours.
-    ;(el('plan-trips').querySelector('.v-field') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    await flushPromises()
-    ;(document.body.querySelector('[role="option"]') as HTMLElement).click()
-    await flushPromises()
+    await chooseTrip()
     expect((el('plan-start').querySelector('input') as HTMLInputElement).value).toBe('07:20')
     save().click()
     await flushPromises()
@@ -107,6 +156,7 @@ describe('PlannedShiftDialog (office#24)', () => {
     save().click()
     await flushPromises()
     expect(sent.map(s => `${s.table} ${s.op}`)).toEqual(['planned_shift insert', 'planned_shift_trip insert', 'planned_shift update', 'planned_shift_trip insert'])
+    expect(filters).toContainEqual(['planned_shift', 'update', 'eq', 'updated_at', 'u2'])
     expect(sent[3]!.args).toEqual([{ operator_id: 'op1', planned_shift_id: 's1', trip_instance_id: 't1' }])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
   })

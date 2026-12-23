@@ -82,6 +82,15 @@ test('plan tomorrow: person, bus and trip, a clash, change and delete', async ({
   await expect(dialog).toBeHidden()
   await expect(second.getByTestId('plan-warnings')).toHaveCount(0)
 
+  // Changed by someone else while the form is open: not overwritten.
+  await second.getByTestId('plan-edit').click()
+  const other = await asUser(await tokenOf(OWNER_STATE), `/rest/v1/planned_shift?note=eq.${encodeURIComponent(`${notePrefix} B`)}`, { method: 'PATCH', body: JSON.stringify({ ends_at: at('11:00') }) })
+  expect(other.ok, await other.clone().text()).toBe(true)
+  await dialog.getByTestId('plan-end').locator('input').fill('15:00')
+  await dialog.getByTestId('plan-save').click()
+  await expect(dialog).toBeHidden()
+  await expect(second).toContainText('08:05–11:00')
+
   // Deleting a plan gives its trip back.
   await first.getByTestId('plan-edit').click()
   await dialog.getByTestId('plan-delete').click()

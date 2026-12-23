@@ -1496,15 +1496,15 @@
     "noTripsLeft": "No trips to choose",
     "endBeforeStart": "The end must be after the start",
     "changedMeanwhile": "Someone else changed this planned shift. Check the latest version and enter your change again.",
-    "tripTaken": "The planned shift is saved, but a trip you chose is already in another one. The list is up to date now: please choose the trips again.",
+    "tripTaken": "The planned shift is saved, without these trips. Someone else already put them in another one: {trips}",
     "deleted": "Planned shift deleted",
     "deleteTitle": "Delete this planned shift?",
-    "deleteText": "Its trips stay and go back to the trips nobody is planned for.",
+    "deleteText": "Its trips stay and go back to the trips not in a planned shift yet.",
     "past": "This day is over. The shift log shows what really happened.",
     "toCheck": "Planned shifts to check: {n}",
     "empty": "Nothing planned for this day",
     "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it.",
-    "openTrips": "Trips nobody is planned for ({n})",
+    "openTrips": "Trips not in a planned shift yet ({n})",
     "tripsLater": "Timetable trips can be chosen from the day before. You can plan people and vehicles earlier.",
     "allPlanned": "Every trip has someone planned.",
     "warn": {
@@ -1517,7 +1517,10 @@
       "tripOutside": "\"{trip}\" is not within the start and end time.",
       "tripOtherVehicle": "\"{trip}\" is assigned to {vehicle}.",
       "tripCancelled": "\"{trip}\" was cancelled.",
-      "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time."
-    }
+      "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time.",
+      "vehicleInactive": "This vehicle is out of use, so nobody can start a shift on it. Please choose another one."
+    },
+    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}",
+    "startsNextDay": "Buspilot Crew does not show a planned shift that starts after midnight yet. Please tell the person separately."
   }
 }

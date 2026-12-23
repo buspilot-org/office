@@ -86,6 +86,8 @@ const endError = computed(() => {
   if (endIso.value === undefined) return t('live.errors.invalid_time')
   return startIso.value && endIso.value && endIso.value <= startIso.value ? t('dayPlan.endBeforeStart') : null
 })
+// Buspilot Crew offers a plan on its service date only.
+const startsNextDay = computed(() => !!startIso.value && startIso.value >= zonedInstant(addDays(props.date, 1), 0, tz.value).toISOString())
 const tooManyTrips = computed(() => tripIds.value.length > LIST_MAX.tripsPerPlannedShift)
 const valid = computed(() => !!startIso.value && !!endIso.value && !endError.value && !tooManyTrips.value && note.value.length <= TEXT_MAX.note)
 
@@ -112,15 +114,31 @@ async function save() {
   }
   const row = data[0]
   saved.value = { ...row, tripIds: saved.value?.tripIds ?? [] }
-  const failed = await saveTrips(operatorId, row.id, changes)
+  let failed = await saveTrips(operatorId, row.id, changes)
+  // Someone else planned some of these trips meanwhile: leave those out, save the rest.
+  let taken: string[] = []
+  if ((failed as { code?: string } | null)?.code === '23505') {
+    taken = await takenTrips(row.id, changes.add)
+    if (taken.length > 0) {
+      tripIds.value = tripIds.value.filter(id => !taken.includes(id))
+      failed = await saveTrips(operatorId, row.id, tripChanges(saved.value.tripIds, tripIds.value))
+    }
+  }
   busy.value = false
   emit('saved')
   if (failed) {
     // The rest is saved; the form stays, and saving again sends only the trips left.
-    return (failed as { code?: string }).code === '23505' ? notify.problem(t('dayPlan.tripTaken')) : notify.error(failed)
+    return notify.error(failed)
   }
-  notify.success(t('common.saved'))
+  if (taken.length > 0) notify.problem(t('dayPlan.tripTaken', { trips: taken.map(id => props.context.trips.get(id)?.label ?? '—').join(', ') }))
+  else notify.success(t('common.saved'))
   open.value = false
+}
+
+async function takenTrips(shiftId: string, ids: string[]): Promise<string[]> {
+  const found = await Promise.all(chunked(ids, 100).map(part => supabase
+    .from('planned_shift_trip').select('trip_instance_id').in('trip_instance_id', part).neq('planned_shift_id', shiftId)))
+  return found.flatMap(r => (r.data ?? []).map(x => x.trip_instance_id))
 }
 
 async function saveTrips(operatorId: string, shiftId: string, { add, remove }: { add: string[], remove: string[] }): Promise<unknown> {
@@ -141,11 +159,12 @@ async function saveTrips(operatorId: string, shiftId: string, { add, remove }: {
 async function remove() {
   if (!saved.value) return
   busy.value = true
-  const { error } = await supabase.from('planned_shift').delete().eq('id', saved.value.id)
+  const { data, error } = await supabase.from('planned_shift').delete().eq('id', saved.value.id).eq('updated_at', saved.value.updated_at).select('id')
   busy.value = false
   confirmDelete.value = false
   if (error) return notify.error(error)
-  notify.success(t('dayPlan.deleted'))
+  if (data?.length) notify.success(t('dayPlan.deleted'))
+  else notify.problem(t('dayPlan.changedMeanwhile'))
   open.value = false
   emit('saved')
 }
@@ -176,6 +195,7 @@ async function remove() {
           <v-text-field v-model="starts" :label="t('dayPlan.start')" placeholder="7:00" :error-messages="startError ? [startError] : []" style="min-width: 130px" data-testid="plan-start" />
           <v-text-field v-model="ends" :label="t('dayPlan.end')" placeholder="16:00" :hint="t('dayPlan.endHint')" persistent-hint :error-messages="endError ? [endError] : []" style="min-width: 130px" data-testid="plan-end" />
         </div>
+        <p v-if="startsNextDay" class="text-body-2 text-medium-emphasis mt-2" data-testid="plan-next-day">{{ t('dayPlan.startsNextDay') }}</p>
         <v-textarea v-model="note" :label="t('dayPlan.note')" :hint="t('dayPlan.noteHint')" persistent-hint :maxlength="TEXT_MAX.note" rows="2" auto-grow class="mt-3" data-testid="plan-note" />
       </v-card-text>
       <v-alert v-if="warnings.length > 0" type="warning" variant="tonal" density="compact" class="mx-4 flex-shrink-0" style="max-height: 30vh; overflow-y: auto" data-testid="plan-dialog-warnings">
