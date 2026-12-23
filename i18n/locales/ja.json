@@ -37,7 +37,8 @@
     "status": "運行状況",
     "bookings": "車両予約",
     "plan": "ご利用プラン",
-    "support": "サポート"
+    "support": "サポート",
+    "history": "運行履歴"
   },
   "roles": {
     "owner": "オーナー",
@@ -1597,5 +1598,45 @@
     "banner": "{when} まで、Buspilot の担当者が設定を編集できます。",
     "bannerLink": "サポートの画面へ",
     "bannerSelf": "Buspilot の担当者として編集しています（{when} まで）。変更はすべて記録され、オーナーが確認できます。"
+  },
+  "history": {
+    "title": "運行履歴",
+    "subtitle": "終わった便が、いつどの停留所にいたか",
+    "allRoutes": "路線（すべて）",
+    "allVehicles": "車両（すべて）",
+    "allStops": "停留所（すべて）",
+    "note": "停留所を選ぶと、バスがそこにいた時刻がすぐに分かります。時刻はバスのスマートフォンの位置から記録しています。電波が途切れると時刻が抜けたり、いくつかの停留所に同じ遅めの時刻が付いたりします。位置の記録がない便と、保存期間を過ぎた便は表示されません。オーナーと編集者だけが見られ、利用者には表示されません。保存期間は、オーナーが「事業者設定」の「走行の記録」で変えられます。",
+    "arrived": "{time} 着",
+    "departed": "{time} 発",
+    "passed": "{time} までに通過（停車の記録なし）",
+    "noStops": "この便には停留所の記録がありません。",
+    "unknownStop": "名前の分からない停留所",
+    "cancelled": "途中で中止",
+    "completed": "終了",
+    "more": "さらに表示（残り {n} 件）",
+    "empty": "表示できる便がありません",
+    "emptyText": "この期間に、位置の記録がある便はありません。",
+    "emptyFilter": "選んだ路線・車両・停留所の便は、この期間にありません。",
+    "date": "運行日",
+    "trip": "便",
+    "vehicle": "車両",
+    "status": "状態",
+    "start": "運行開始",
+    "end": "運行終了",
+    "stopNumber": "順番",
+    "stop": "停留所",
+    "arrival": "到着",
+    "departure": "出発",
+    "passedAt": "通過を確認",
+    "endUnknown": "終わりの記録なし",
+    "record": "記録",
+    "nextDay": "翌 {time}",
+    "results": {
+      "stopped": "停車",
+      "passed": "通過（停車の記録なし）",
+      "notReached": "行っていません",
+      "noRecord": "記録なし"
+    },
+    "rangeInvalid": "開始日と終了日を確かめてください。"
   }
 }

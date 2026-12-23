@@ -37,7 +37,8 @@
     "status": "Bus status",
     "bookings": "Vehicle bookings",
     "plan": "Plan",
-    "support": "Support"
+    "support": "Support",
+    "history": "Trip history"
   },
   "roles": {
     "owner": "Owner",
@@ -1597,5 +1598,45 @@
     "banner": "The Buspilot team can edit your settings until {when}.",
     "bannerLink": "Go to support",
     "bannerSelf": "You are editing as the Buspilot team (until {when}). Every change is recorded and the owner can see it."
+  },
+  "history": {
+    "title": "Trip history",
+    "subtitle": "When finished trips were at which stop",
+    "allRoutes": "Route (all)",
+    "allVehicles": "Vehicle (all)",
+    "allStops": "Stop (all)",
+    "note": "Choose a stop to see right away when the bus was there. The times are recorded from the position of the phone on the bus. When the signal drops, times can be missing, or several stops can carry the same, later time. Trips without recorded positions and trips older than the time you keep them are not listed. Only owners and editors see this, never riders. The owner can change how long trips are kept under \"Trip tracks\" in the operator settings.",
+    "arrived": "arrived {time}",
+    "departed": "left {time}",
+    "passed": "went by before {time}, no stop recorded",
+    "noStops": "No stops were recorded for this trip.",
+    "unknownStop": "Stop with unknown name",
+    "cancelled": "Stopped midway",
+    "completed": "Finished",
+    "more": "Show more ({n} left)",
+    "empty": "No trips to show",
+    "emptyText": "No trip with recorded positions in this period.",
+    "emptyFilter": "No trip in this period matches the chosen route, vehicle or stop.",
+    "date": "Service date",
+    "trip": "Trip",
+    "vehicle": "Vehicle",
+    "status": "Status",
+    "start": "Trip start",
+    "end": "Trip end",
+    "stopNumber": "No.",
+    "stop": "Stop",
+    "arrival": "Arrival",
+    "departure": "Departure",
+    "passedAt": "Seen beyond the stop",
+    "endUnknown": "End not recorded",
+    "record": "Record",
+    "nextDay": "{time} (next day)",
+    "results": {
+      "stopped": "Stopped",
+      "passed": "Went by, no stop recorded",
+      "notReached": "Not reached",
+      "noRecord": "No record"
+    },
+    "rangeInvalid": "Please check the start and end date."
   }
 }
