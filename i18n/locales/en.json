@@ -1367,7 +1367,7 @@
   },
   "offline": {
     "text": "No internet connection.",
-    "hint": "Office updates by itself when it is back."
+    "hint": "The page updates by itself once you are back online."
   },
   "newVersion": {
     "text": "A new version of Office is available.",

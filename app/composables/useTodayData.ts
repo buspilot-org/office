@@ -219,7 +219,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     patternStopsRead = patternRead
     plannedStopsRead = plannedRead
     if (errors.length > 0) throw errors[0]
-  }, { retryOnline: false })
+  }, { backOnline: 'own' })
 
   /** Reads everything again, reference data included: when the person asks. */
   function reloadAll() {

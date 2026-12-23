@@ -134,6 +134,24 @@ describe('useStaffStream', () => {
     expect(opened.length).toBeLessThanOrEqual(9)
   })
 
+  it('connects at once when the browser is back online (office#11)', async () => {
+    answers = [503, 503, 503]
+    await mountStream()
+    await after(20_000)
+    const tries = opened.length
+    window.dispatchEvent(new Event('online'))
+    await after(1_000)
+    expect(opened).toHaveLength(tries + 1)
+  })
+
+  it('stays closed after a refusal when back online', async () => {
+    answers = [404]
+    await mountStream()
+    window.dispatchEvent(new Event('online'))
+    await after(10_000)
+    expect(opened).toHaveLength(1)
+  })
+
   it('not for drivers', async () => {
     await mountStream('driver')
     await after(60_000)

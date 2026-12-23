@@ -27,6 +27,15 @@ watch(() => op.currentId.value, (id) => {
   if (id) void supabase.rpc('mark_operator_seen', { p_operator_id: id }).then(() => {}, () => {})
 }, { immediate: true })
 
+// Office was opened while offline: no operator yet, so no page could load
+// (office#11). Choosing one makes them load.
+onBackOnline((attempt) => {
+  const uid = user.value?.sub
+  if (op.currentId.value || !uid) return
+  void op.load(uid).catch(() => {})
+  return attempt < 4 ? 5_000 : undefined
+})
+
 // Pages with staff names load them again (office#29).
 const ownNameBump = useOwnNameSaved()
 function ownNameSaved(name: string | null) {

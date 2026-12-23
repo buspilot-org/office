@@ -79,7 +79,7 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   // Names of the crews: once per operator, fresh once for someone unknown
   // (useStaffNames, office#143).
   await staffNames.ensureNames(operatorId, shifts.value.flatMap(x => x.shift_crew.map(c => c.user_id)), isStale)
-}, { retryOnline: false })
+}, { backOnline: 'own' })
 
 // Every 30 s, as before: a bus that falls silent or a trip that becomes due
 // moves no counter. The engine's staff stream (server#286) makes reads come

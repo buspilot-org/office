@@ -51,7 +51,7 @@ describe('OfflineBar', () => {
 })
 
 describe('useOperatorLoader back online', () => {
-  async function mountLoader(load: () => Promise<void>, options?: { retryOnline?: boolean }) {
+  async function mountLoader(load: () => Promise<void>, options?: { backOnline?: 'reload' | 'ifEmpty' | 'own' }) {
     useState<string | null>('operator-current').value = 'op-a'
     const wrapper = await mountSuspended(defineComponent({
       setup() {
@@ -62,35 +62,64 @@ describe('useOperatorLoader back online', () => {
     vi.useFakeTimers()
     return wrapper
   }
+  const drop = () => {
+    go(false)
+    go(true)
+  }
+  const failed = () => Promise.reject(new Error('Failed to fetch'))
   afterEach(() => {
     useState<string | null>('operator-current').value = null
   })
 
-  it('loads again when the last load failed, and only then', async () => {
+  it('loads again once', async () => {
     const load = vi.fn(async () => {})
-    load.mockRejectedValueOnce(new Error('Failed to fetch'))
     const wrapper = await mountLoader(load)
-    expect(load).toHaveBeenCalledTimes(1)
-    go(false)
-    go(true)
+    drop()
     await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
     expect(load).toHaveBeenCalledTimes(2)
-    // It worked: another drop reads nothing (a form may be filled in).
-    go(false)
-    go(true)
-    await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
+    await vi.advanceTimersByTimeAsync(60_000)
     expect(load).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 
-  it('leaves it to pages that read by themselves', async () => {
-    const load = vi.fn(async () => {
-      throw new Error('Failed to fetch')
-    })
-    const wrapper = await mountLoader(load, { retryOnline: false })
-    go(true)
-    await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
-    expect(load).toHaveBeenCalledTimes(1)
+  it('tries a few times while the load fails, then stops', async () => {
+    const load = vi.fn(failed)
+    const wrapper = await mountLoader(load)
+    drop()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(load).toHaveBeenCalledTimes(1 + 4)
     wrapper.unmount()
+  })
+
+  it('leaves a page with filled form fields alone, but loads one that is still empty', async () => {
+    const load = vi.fn(async () => {})
+    load.mockImplementationOnce(failed)
+    const wrapper = await mountLoader(load, { backOnline: 'ifEmpty' })
+    drop()
+    await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
+    expect(load).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    drop()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(load).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('does nothing for pages that read by themselves, after unmount, or when the connection drops again', async () => {
+    const own = vi.fn(failed)
+    const ownPage = await mountLoader(own, { backOnline: 'own' })
+    const load = vi.fn(async () => {})
+    vi.useRealTimers()
+    const page = await mountLoader(load)
+    go(true)
+    go(false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(load).toHaveBeenCalledTimes(1)
+    go(true)
+    page.unmount()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(own).toHaveBeenCalledTimes(1)
+    ownPage.unmount()
   })
 })
