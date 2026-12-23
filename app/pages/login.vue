@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// Sign-in with an email one-time code (Supabase Auth). No passwords.
+// Sign-in with an email one-time code (Supabase Auth), or with a passkey that
+// was added in the account menu before (office#12). No passwords.
 // Staff get an account when invited. While self-service sign-up is open
 // (signup_open(), office#126), a new person can create one here first: the
 // sign-up-account function makes it, then the usual code signs them in, and
 // /no-access asks for their operator.
 import { FunctionsHttpError } from '@supabase/supabase-js'
+import { passkeyProblem } from '~/utils/passkey'
 import { accountOutcome, rememberReferralCode, SIGN_UP_ACTION } from '~/utils/signUp'
 
 definePageMeta({ layout: 'blank', public: true })
@@ -33,9 +35,10 @@ const captchaToken = ref<string | null>(null)
 const canSend = computed(() => emailValid.value && (!siteKey || !!captchaToken.value))
 
 async function sendCode() {
-  if (!canSend.value || busy.value) return
+  if (!canSend.value || busy.value || passkeyBusy.value) return
   busy.value = true
   error.value = null
+  passkeyNote.value = null
   // A token works only once: take it now, so a second press (Enter while
   // busy) cannot send it again.
   const token = captchaToken.value ?? undefined
@@ -64,6 +67,36 @@ async function sendCode() {
   }
   info.value = null
   step.value = 'code'
+}
+
+// Passkeys (office#12). The captcha applies to them too.
+const { on: passkeysOn } = usePasskeysOn()
+const passkeyBusy = ref(false)
+const passkeyNote = ref<string | null>(null)
+
+async function usePasskey() {
+  if (busy.value || passkeyBusy.value || (siteKey && !captchaToken.value)) return
+  passkeyBusy.value = true
+  error.value = null
+  passkeyNote.value = null
+  const token = captchaToken.value ?? undefined
+  captchaToken.value = null
+  let failure: unknown
+  try {
+    failure = (await supabase.auth.signInWithPasskey({ options: { captchaToken: token } })).error
+  }
+  catch (e) {
+    failure = e
+  }
+  passkeyBusy.value = false
+  // Signed in: the session watcher below opens Office.
+  if (!failure) return
+  captcha.value?.reset()
+  const problem = passkeyProblem(failure)
+  if (problem === 'captcha') error.value = t(siteKey ? 'passkey.captchaFailed' : 'auth.captchaNotSetUp')
+  else if (problem === 'rateLimited') error.value = t('auth.rateLimited')
+  // Nothing is wrong: the email code is right above.
+  else passkeyNote.value = t(`passkey.signInProblems.${problem === 'unknown' || problem === 'wrongAddress' ? problem : problem === 'cancelled' ? 'cancelled' : 'failed'}`)
 }
 
 // Sign-up is offered only while it is open; any error hides it.
@@ -189,12 +222,29 @@ watchEffect(() => {
             name="email"
           />
           <TurnstileBox v-if="siteKey" ref="captcha" :site-key="siteKey" @token="captchaToken = $event" />
-          <v-btn type="submit" color="primary" block :loading="busy" :disabled="!canSend">
+          <v-btn type="submit" color="primary" block :loading="busy" :disabled="!canSend || passkeyBusy">
             {{ t('auth.sendCode') }}
           </v-btn>
+          <template v-if="passkeysOn">
+            <div class="d-flex align-center ga-3 my-3 text-caption text-medium-emphasis">
+              <v-divider /><span class="text-no-wrap">{{ t('passkey.or') }}</span><v-divider />
+            </div>
+            <v-btn
+              variant="outlined"
+              block
+              prepend-icon="mdi-key-variant"
+              :loading="passkeyBusy"
+              :disabled="busy || (!!siteKey && !captchaToken)"
+              data-testid="passkey-sign-in"
+              @click="usePasskey"
+            >
+              {{ t('passkey.signIn') }}
+            </v-btn>
+            <v-alert v-if="passkeyNote" type="info" variant="tonal" density="compact" class="mt-3" data-testid="passkey-note">{{ passkeyNote }}</v-alert>
+          </template>
           <div v-if="signUpOpen && !info" class="text-center mt-4 text-body-2">
             {{ t('signUp.newHere') }}
-            <v-btn variant="text" color="primary" class="mt-1" data-testid="show-sign-up" @click="showAccount">{{ t('signUp.createAccount') }}</v-btn>
+            <v-btn variant="text" color="primary" class="mt-1" data-testid="show-sign-up" :disabled="passkeyBusy" @click="showAccount">{{ t('signUp.createAccount') }}</v-btn>
           </div>
         </v-form>
         <v-form v-else @submit.prevent="verify">

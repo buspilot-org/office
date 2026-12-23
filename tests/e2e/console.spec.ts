@@ -46,3 +46,12 @@ test('a driver sees today and the vehicle bookings only', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('heading', { name: '今日の運行' })).toBeVisible()
 })
+
+test('no connection while signing out: says so and stays signed in', async ({ page }) => {
+  await signIn(page, E2E_LOGIN_EMAIL)
+  await page.route('**/auth/v1/logout**', r => r.abort())
+  await page.getByTestId('account-menu').click()
+  await page.getByText('ログアウト').click()
+  await expect(page.getByText('ログアウトできませんでした')).toBeVisible()
+  await expect(page).not.toHaveURL(/\/login/)
+})

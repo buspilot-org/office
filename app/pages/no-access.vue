@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { t } = useI18n()
+const notify = useNotify()
 const supabase = useSupabaseClient()
 const op = useOperator()
 
@@ -38,7 +39,10 @@ async function created(operatorId: string) {
 }
 
 async function signOut() {
-  await supabase.auth.signOut()
+  // Ends the person's sessions on all devices. Without an answer nothing
+  // ended, so say so and stay here.
+  const { error } = await supabase.auth.signOut()
+  if (error) return notify.problem(t('auth.signOutFailed'))
   op.reset()
   await navigateTo('/login')
 }

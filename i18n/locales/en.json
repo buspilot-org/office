@@ -65,6 +65,7 @@
     "sendCode": "Send code",
     "signIn": "Sign in",
     "signOut": "Sign out",
+    "signOutFailed": "You could not be signed out. Check your internet connection and try again.",
     "otherEmail": "Use another email address",
     "invalidCode": "The code is wrong or has expired. Request a new one.",
     "rateLimited": "Too many requests. Please wait a minute and try again.",
@@ -1638,5 +1639,42 @@
       "noRecord": "No record"
     },
     "rangeInvalid": "Please check the start and end date."
+  },
+  "passkey": {
+    "title": "Passkeys",
+    "menuHint": "Sign in with fingerprint, face or screen lock",
+    "or": "or",
+    "signIn": "Sign in with a passkey",
+    "intro": "With a passkey you sign in with your fingerprint, face or screen lock instead of an emailed code. It does not work on fake sign-in pages, so it is safer.",
+    "none": "No passkeys yet.",
+    "unnamed": "Passkey",
+    "add": "Add a passkey on this device",
+    "added": "Passkey added. Next time, press “Sign in with a passkey” on the sign-in page.",
+    "addedOn": "Added {added}",
+    "usedOn": "Added {added}, last used {used}",
+    "ownDeviceOnly": "Add one only on a device that you alone use. The emailed code keeps working as before.",
+    "remove": "Remove",
+    "removeNamed": "Remove {name}",
+    "removeText": "You can no longer sign in with this passkey. The emailed code still works. If you lost the device, remove the passkey and then sign out once: that signs you out on all devices. Delete the passkey saved on the device in the device's settings.",
+    "removed": "Passkey removed.",
+    "removeFailed": "The passkey could not be removed. Please wait a moment and try again.",
+    "loadFailed": "Your passkeys could not be loaded.",
+    "captchaFailed": "We could not confirm that you are not a robot. Wait until the check below is done, then press “Sign in with a passkey” again.",
+    "signInProblems": {
+      "cancelled": "You are not signed in yet. If this device has no passkey, sign in with the emailed code.",
+      "unknown": "This passkey does not work here. Sign in with the emailed code, then add a passkey in the account menu.",
+      "wrongAddress": "Passkeys do not work at this address. Sign in with the emailed code.",
+      "failed": "Signing in with the passkey did not work. Try again, or use the emailed code."
+    },
+    "addProblems": {
+      "cancelled": "No passkey was added. Press the button again when you want to add one.",
+      "already": "This device's passkey is already added.",
+      "tooMany": "You have reached the number of passkeys allowed. Remove one you no longer use first.",
+      "unknown": "This device's passkey could not be checked. Please try again.",
+      "wrongAddress": "Passkeys cannot be added at this address. Open Buspilot Office at its usual address.",
+      "rateLimited": "Too many requests. Please wait a minute and try again.",
+      "captcha": "The passkey could not be added. Please try again.",
+      "failed": "The passkey could not be added. Please try again."
+    }
   }
 }

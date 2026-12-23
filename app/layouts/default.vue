@@ -2,6 +2,7 @@
 import type { Database } from '~/types/database.types'
 
 const { t, locale, locales, setLocale } = useI18n()
+const notify = useNotify()
 const supabase = useSupabaseClient<Database>()
 const user = useSupabaseUser()
 const op = useOperator()
@@ -13,9 +14,13 @@ const drawer = ref<boolean | null>(null)
 const myName = ref<string | null>(null)
 const myNameLoaded = ref(false)
 const nameDialog = ref(false)
+// Passkeys (office#12): only where the browser and the project can use them.
+const { on: passkeysOn, check: checkPasskeys } = usePasskeysOn()
+const passkeyDialog = ref(false)
 async function loadMyName(open: boolean) {
   const uid = user.value?.sub
   if (!open || !uid) return
+  void checkPasskeys()
   const { data, error } = await supabase.from('staff_profile').select('display_name').eq('user_id', uid).maybeSingle()
   if (error) return
   myName.value = data?.display_name ?? null
@@ -106,9 +111,12 @@ onBeforeUnmount(() => {
 })
 
 async function signOut() {
+  // Ends the person's sessions on all devices. Without an answer nothing
+  // ended, so say so and stay here.
+  const { error } = await supabase.auth.signOut()
+  if (error) return notify.problem(t('auth.signOutFailed'))
   promptCheckedFor = null
   promptOpen.value = false
-  await supabase.auth.signOut()
   op.reset()
   await navigateTo('/login')
 }
@@ -177,6 +185,14 @@ async function signOut() {
           data-testid="my-name"
           @click="nameDialog = true"
         />
+        <v-list-item
+          v-if="passkeysOn"
+          prepend-icon="mdi-key-variant"
+          :title="t('passkey.title')"
+          :subtitle="t('passkey.menuHint')"
+          data-testid="my-passkeys"
+          @click="passkeyDialog = true"
+        />
         <v-divider />
         <ThemeChoice />
         <v-divider />
@@ -185,6 +201,7 @@ async function signOut() {
     </v-menu>
   </v-app-bar>
 
+  <PasskeyDialog v-if="passkeysOn" v-model="passkeyDialog" />
   <StaffNameDialog v-model="nameDialog" :person="me" @saved="ownNameSaved" />
   <StaffNameDialog v-model="promptOpen" :person="promptPerson" prompt @saved="ownNameSaved" @update:model-value="promptClosed" />
 

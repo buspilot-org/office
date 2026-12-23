@@ -3,14 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import Login from '~/pages/login.vue'
+import { forgetPasskeysOn } from '~/composables/usePasskeysOn'
 import { rememberedReferralCode, rememberReferralCode } from '~/utils/signUp'
 import type { TurnstileApi } from '~/utils/turnstile'
 
 const signInWithOtp = vi.fn()
+const signInWithPasskey = vi.fn()
 const rpc = vi.fn()
 const invoke = vi.fn()
 mockNuxtImport('useSupabaseClient', () => () => ({
-  auth: { signInWithOtp: (...a: unknown[]) => signInWithOtp(...a) },
+  auth: {
+    signInWithOtp: (...a: unknown[]) => signInWithOtp(...a),
+    signInWithPasskey: (...a: unknown[]) => signInWithPasskey(...a),
+  },
   rpc: (...a: unknown[]) => rpc(...a),
   functions: { invoke: (...a: unknown[]) => invoke(...a) },
 }))
@@ -215,6 +220,102 @@ describe('creating an account (office#126)', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('うまくいきませんでした')
     expect(wrapper.find('[data-testid="create-account"]').exists()).toBe(true)
+  })
+})
+
+describe('sign-in with a passkey (office#12)', () => {
+  const settings = vi.fn()
+  const button = (w: Awaited<ReturnType<typeof mountWithEmail>>) => w.find('[data-testid="passkey-sign-in"]')
+
+  beforeEach(() => {
+    forgetPasskeysOn()
+    signInWithPasskey.mockReset().mockResolvedValue({ data: {}, error: null })
+    settings.mockReset().mockResolvedValue(new Response(JSON.stringify({ passkeys_enabled: true })))
+    vi.stubGlobal('fetch', settings)
+    vi.stubGlobal('isSecureContext', true)
+    vi.stubGlobal('PublicKeyCredential', function () {})
+    Object.defineProperty(navigator, 'credentials', { value: { create() {}, get() {} }, configurable: true })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Object.defineProperty(navigator, 'credentials', { value: undefined, configurable: true })
+  })
+
+  it('is offered only when the project has passkeys switched on', async () => {
+    settings.mockResolvedValue(new Response(JSON.stringify({ passkeys_enabled: false })))
+    expect(button(await mountWithEmail()).exists()).toBe(false)
+  })
+
+  it('is hidden when the settings cannot be read, and asked again next time', async () => {
+    settings.mockRejectedValueOnce(new Error('offline'))
+    expect(button(await mountWithEmail()).exists()).toBe(false)
+    expect(button(await mountWithEmail()).exists()).toBe(true)
+  })
+
+  it('is hidden in a browser without passkeys, without asking', async () => {
+    vi.stubGlobal('PublicKeyCredential', undefined)
+    expect(button(await mountWithEmail()).exists()).toBe(false)
+    expect(settings).not.toHaveBeenCalled()
+  })
+
+  it('needs no email address', async () => {
+    const wrapper = await mountSuspended(Login)
+    await flushPromises()
+    await button(wrapper).trigger('click')
+    await flushPromises()
+    expect(signInWithPasskey).toHaveBeenCalledWith({ options: { captchaToken: undefined } })
+    expect(wrapper.find('[data-testid="passkey-note"]').exists()).toBe(false)
+  })
+
+  it('closing the browser window is no error: a calm hint to the email code', async () => {
+    signInWithPasskey.mockResolvedValue({ data: null, error: { code: 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', cause: { name: 'NotAllowedError' } } })
+    const wrapper = await mountWithEmail()
+    await button(wrapper).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="passkey-note"]').text()).toContain('メールのコード')
+    expect(sendButton(wrapper).attributes('disabled')).toBeUndefined()
+  })
+
+  it.each([
+    ['webauthn_verification_failed', 400, 'アカウントのメニューでパスキーを追加'],
+    ['ERROR_INVALID_RP_ID', undefined, 'このアドレスではパスキーを使えません'],
+    ['over_request_rate_limit', 429, '1分ほど待って'],
+  ])('%s: says what to do', async (code, status, text) => {
+    signInWithPasskey.mockResolvedValue({ data: null, error: { code, status } })
+    const wrapper = await mountWithEmail()
+    await button(wrapper).trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain(text)
+  })
+
+  it('while it runs, the page stays on this form', async () => {
+    rpc.mockResolvedValue({ data: true, error: null })
+    let finish: (v: unknown) => void = () => {}
+    signInWithPasskey.mockReturnValue(new Promise((r) => { finish = r }))
+    const wrapper = await mountWithEmail()
+    await button(wrapper).trigger('click')
+    expect(wrapper.find('[data-testid="show-sign-up"]').attributes('disabled')).toBeDefined()
+    finish({ data: null, error: { name: 'NotAllowedError' } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="show-sign-up"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('waits for the captcha, sends its token once and starts a new check after a failure', async () => {
+    setSiteKey('site-key')
+    signInWithPasskey.mockResolvedValue({ data: null, error: { code: 'captcha_failed' } })
+    const wrapper = await mountWithEmail()
+    expect(button(wrapper).attributes('disabled')).toBeDefined()
+    options!.callback('tok-1')
+    await flushPromises()
+    // A double click: the token works once.
+    void button(wrapper).trigger('click')
+    await button(wrapper).trigger('click')
+    await flushPromises()
+    expect(signInWithPasskey).toHaveBeenCalledTimes(1)
+    expect(signInWithPasskey).toHaveBeenCalledWith({ options: { captchaToken: 'tok-1' } })
+    expect(turnstile.reset).toHaveBeenCalled()
+    expect(button(wrapper).attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('ロボットでないことの確認ができませんでした')
   })
 })
 
