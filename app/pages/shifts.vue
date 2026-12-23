@@ -39,6 +39,9 @@ const now = ref(new Date())
 
 const rangeValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(from.value) && /^\d{4}-\d{2}-\d{2}$/.test(to.value) && from.value <= to.value)
 
+// The range asked for with "Show". Loading again (after a confirmation, or
+// back online) never takes over dates that are still being typed.
+const asked = shallowRef({ from: from.value, to: to.value })
 // The range the shown data (and so the export) was loaded for.
 const applied = ref<{ from: string, to: string } | null>(null)
 const truncated = ref(false)
@@ -50,9 +53,8 @@ const CHANGE_ID_CHUNK = 150
 const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind, device_id'
 
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
-  if (!rangeValid.value) return
   now.value = new Date()
-  const range = { from: from.value, to: to.value }
+  const range = asked.value
   const { start, end } = dateRange(range.from, range.to, op.timezone.value)
   // Complete lists, read page by page (the API returns at most 1000 rows).
   const [s, r, items] = await Promise.all([
@@ -140,6 +142,11 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   if (isStale()) return
   staffNames.addFrom(records.value)
 })
+function show() {
+  if (!rangeValid.value) return
+  asked.value = { from: from.value, to: to.value }
+  return refresh()
+}
 // The fields changed but "Show" was not pressed: the list (and export) is for the old range.
 const rangeChanged = computed(() => !!applied.value && (applied.value.from !== from.value || applied.value.to !== to.value))
 
@@ -230,18 +237,8 @@ function csvContext(): CsvContext {
     optionLabel,
   }
 }
-function download(filename: string, csv: string) {
-  // A byte order mark, so Excel opens Japanese text as UTF-8.
-  const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+// A byte order mark, so Excel opens Japanese text as UTF-8.
+const download = (filename: string, csv: string) => downloadText(filename, `\uFEFF${csv}`, 'text/csv;charset=utf-8')
 const slug = computed(() => op.operator.value?.slug ?? 'buspilot')
 const rangeName = () => (applied.value ? `${applied.value.from}_${applied.value.to}` : 'export')
 function exportShifts() {
@@ -273,7 +270,7 @@ function exportChecks(onlyAlcohol: boolean) {
     <div class="d-flex flex-wrap align-center ga-3 mb-2">
       <v-text-field v-model="from" type="date" :label="t('shifts.from')" density="compact" hide-details style="max-width: 180px" data-testid="range-from" />
       <v-text-field v-model="to" type="date" :label="t('shifts.to')" density="compact" hide-details style="max-width: 180px" data-testid="range-to" />
-      <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" :disabled="!rangeValid" data-testid="range-apply" @click="refresh">{{ t('shifts.show') }}</v-btn>
+      <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" :disabled="!rangeValid" data-testid="range-apply" @click="show">{{ t('shifts.show') }}</v-btn>
     </div>
     <p class="text-caption text-medium-emphasis mb-4">{{ t('shifts.privacy') }}</p>
     <v-alert v-if="rangeChanged" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-changed">{{ t('shifts.rangeChanged') }}</v-alert>
@@ -350,7 +347,11 @@ function exportChecks(onlyAlcohol: boolean) {
 
             <div class="text-caption text-medium-emphasis mt-2">{{ t('shifts.trips') }}</div>
             <div class="d-flex flex-wrap ga-1" data-testid="shift-trips">
-              <v-chip v-for="trip in shiftTrips(s)" :key="trip.id" size="small" variant="tonal">{{ tripLabel(trip) }}</v-chip>
+              <template v-for="trip in shiftTrips(s)" :key="trip.id">
+                <!-- A finished trip offers the route it drove (office#34). -->
+                <DrivenRouteMenu v-if="trip.ended_at" :trip-id="trip.id" :label="tripLabel(trip)" />
+                <v-chip v-else size="small" variant="tonal">{{ tripLabel(trip) }}</v-chip>
+              </template>
               <span v-if="shiftTrips(s).length === 0" class="text-body-2 text-medium-emphasis">{{ t('shifts.noTrips') }}</span>
             </div>
 

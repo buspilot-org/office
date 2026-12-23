@@ -22,6 +22,7 @@
     "routes": "Routes",
     "stops": "Stops",
     "schedule": "Schedule",
+    "dispatch": "Day plan",
     "vehicles": "Vehicles",
     "audiences": "Audiences and invite codes",
     "news": "News",
@@ -291,6 +292,56 @@
       "none": "No trips on {date}.",
       "holiday": "National holiday: {name}"
     }
+  },
+  "dayPlan": {
+    "title": "Day plan",
+    "subtitle": "Who drives which vehicle and trips, and when",
+    "new": "Add a planned shift",
+    "edit": "Edit planned shift",
+    "date": "Service date",
+    "today": "Today",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "person": "Person",
+    "vehicle": "Vehicle",
+    "trips": "Trips (optional)",
+    "start": "Start",
+    "end": "End",
+    "endHint": "After midnight, enter for example 25:10",
+    "note": "Note (optional)",
+    "noteHint": "The person also sees it in Buspilot Crew",
+    "noPerson": "Nobody chosen yet",
+    "noVehicle": "No vehicle chosen yet",
+    "tripsHint": "Start and end are filled in from the trips you choose. You can change them.",
+    "noTripsLeft": "No trips to choose",
+    "endBeforeStart": "The end must be after the start",
+    "changedMeanwhile": "Someone else changed this planned shift. Check the latest version and enter your change again.",
+    "tripTaken": "The planned shift is saved, without these trips. Someone else already put them in another one: {trips}",
+    "deleted": "Planned shift deleted",
+    "deleteTitle": "Delete this planned shift?",
+    "deleteText": "Its trips stay and go back to the trips not in a planned shift yet.",
+    "past": "This day is over. The shift log shows what really happened.",
+    "toCheck": "Planned shifts to check: {n}",
+    "empty": "Nothing planned for this day",
+    "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it.",
+    "openTrips": "Trips not in a planned shift yet ({n})",
+    "tripsLater": "Timetable trips can be chosen from the day before. You can plan people and vehicles earlier.",
+    "allPlanned": "Every trip has someone planned.",
+    "warn": {
+      "person": "This person has another planned shift at the same time: {vehicle}, {from}–{to}",
+      "vehicle": "This vehicle is in another planned shift at the same time: {person}, {from}–{to}",
+      "vehicleBooked": "This vehicle is booked: {span}, {purpose}",
+      "vehicleAway": "This vehicle is not available: {span}, {purpose}",
+      "personBooked": "This person has booked another vehicle: {vehicle}, {span}",
+      "mayNotDrive": "This person cannot start a shift on this vehicle yet. Choose the vehicle for them under \"Drivers\".",
+      "tripOutside": "\"{trip}\" is not within the start and end time.",
+      "tripOtherVehicle": "\"{trip}\" is assigned to {vehicle}.",
+      "tripCancelled": "\"{trip}\" was cancelled.",
+      "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time.",
+      "vehicleInactive": "This vehicle is out of use, so nobody can start a shift on it. Please choose another one."
+    },
+    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}",
+    "startsNextDay": "Buspilot Crew does not show a planned shift that starts after midnight yet. Please tell the person separately."
   },
   "vehicles": {
     "title": "Vehicles",
@@ -895,6 +946,12 @@
     "awaitingAnswerAgain": "This person can start a shift after answering again, or when another owner or editor confirms this check.",
     "confirmOwnAnswerAgain": "If this was a mistake, answer again in Buspilot Crew."
   },
+  "drivenRoute": {
+    "menu": "Save the route driven",
+    "gpx": "Opens in map apps and GPS software",
+    "geojson": "Opens in map-making software",
+    "none": "There is no saved route for this trip. Either too few positions arrived, or it was deleted after your operator's time for keeping trip tracks."
+  },
   "shifts": {
     "title": "Shift log",
     "subtitle": "Who drove which vehicle and trips, the crew, handovers and checks",
@@ -1429,6 +1486,10 @@
       "start_window": "With your plan, only trips dated today, yesterday or tomorrow can start. Please check the trip’s date.",
       "started_trip": "With your plan, a trip that has started can’t be moved to another day, and the start of a past day’s trip can’t be undone. If it needs fixing, contact the Buspilot team."
     }
+  },
+  "offline": {
+    "text": "No internet connection.",
+    "hint": "The page updates by itself once you are back online."
   },
   "newVersion": {
     "text": "A new version of Office is available.",

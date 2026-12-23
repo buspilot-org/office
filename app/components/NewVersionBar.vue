@@ -4,6 +4,8 @@
 // Office never reloads by itself, so nothing typed into a form is lost.
 const { t } = useI18n()
 const available = useNewVersion()
+// Offline, a reload would end on the browser's own error page (office#11).
+const offline = useOffline()
 
 function reload() {
   reloadNuxtApp({ force: true })
@@ -23,7 +25,7 @@ function reload() {
       <v-icon icon="mdi-update" class="d-none d-sm-inline-flex" />
       <span class="text-body-2">{{ t('newVersion.text') }}</span>
       <span class="text-body-2 d-none d-md-inline">{{ t('newVersion.hint') }}</span>
-      <v-btn size="small" variant="flat" color="primary" data-testid="new-version-reload" @click="reload">
+      <v-btn size="small" variant="flat" color="primary" :disabled="offline" data-testid="new-version-reload" @click="reload">
         {{ t('newVersion.reload') }}
       </v-btn>
     </v-system-bar>

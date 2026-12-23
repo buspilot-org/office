@@ -79,7 +79,7 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
   // Names of the crews: once per operator, fresh once for someone unknown
   // (useStaffNames, office#143).
   await staffNames.ensureNames(operatorId, shifts.value.flatMap(x => x.shift_crew.map(c => c.user_id)), isStale)
-})
+}, { backOnline: 'own' })
 
 // Every 30 s, as before: a bus that falls silent or a trip that becomes due
 // moves no counter. The engine's staff stream (server#286) makes reads come
@@ -93,7 +93,8 @@ watch(loading, () => {
   lastReadAt = Date.now()
 })
 function read() {
-  if (loading.value || document.visibilityState !== 'visible') return
+  // Offline, the page keeps what it shows and reads when back (office#11).
+  if (loading.value || document.visibilityState !== 'visible' || !isOnline()) return
   lastReadAt = Date.now()
   void refresh()
 }
@@ -115,6 +116,7 @@ useStaffStream((parts, fresh) => {
   // Positions are read by the 30 s timer.
   if (parts.includes('trips') || parts.includes('shifts')) readIn(Math.max(SOON_MS, MIN_GAP_MS - (Date.now() - lastReadAt)))
 })
+onBackOnline(() => readIn(0))
 function startTimer() {
   if (timer) clearInterval(timer)
   timer = setInterval(read, REFRESH_MS)

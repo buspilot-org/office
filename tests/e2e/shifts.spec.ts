@@ -443,6 +443,62 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
   }
 })
 
+test('shift log: save the route a finished trip drove (office#34)', async ({ page }) => {
+  const name = label('ルート')
+  const [vehicle] = await api('/rest/v1/vehicle', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ operator_id: OPERATOR_ID, name }) }) as { id: string }[]
+  const start = new Date(Date.now() - 60 * 60_000)
+  const at = (minutes: number) => new Date(start.getTime() + minutes * 60_000)
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(start)
+  const userId = await ensureStaff(E2E_LIVE_DRIVER_EMAIL, 'driver')
+  const trips: string[] = []
+  try {
+    await api('/rest/v1/shift', { method: 'POST', body: JSON.stringify({ operator_id: OPERATOR_ID, vehicle_id: vehicle!.id, vehicle_name: name, started_by: userId, started_at: at(-5), ended_at: at(50), ended_how: 'by_hand', tracking_device_id: `e2e-${stamp}` }) })
+    // The server keeps the route itself when a trip ends, from the positions
+    // it got. One trip with positions, one without.
+    const m = (minutes: number) => Math.round(at(minutes).getTime() / 1000)
+    const position = (minutes: number, lng: number, lat: number) => ({ operator_id: OPERATOR_ID, vehicle_id: vehicle!.id, fix_time: new Date(m(minutes) * 1000), device_id: `e2e-${stamp}`, phase: 'on_trip', location: `SRID=4326;POINT(${lng} ${lat})` })
+    await api('/rest/v1/recent_position', { method: 'POST', body: JSON.stringify([position(1, 135.1953, 34.7067), position(14, 135.1915, 34.7024)]) })
+    const token = await tokenOf(OWNER_STATE)
+    const owner = async (path: string, method: string, body: unknown) => {
+      const res = await asUser(token, path, { method, body: JSON.stringify(body) })
+      const text = await res.text()
+      expect(res.ok, `${path}: ${text}`).toBe(true)
+      return text ? JSON.parse(text) : null
+    }
+    for (const [title, from] of [['遠足', 0], ['回送', 30]] as const) {
+      const { id } = await owner('/rest/v1/rpc/save_live_trip', 'POST', { p_operator_id: OPERATOR_ID, p_title: { ja: title }, p_vehicle_id: vehicle!.id, p_service_date: date })
+      trips.push(id)
+      await owner(`/rest/v1/trip_instance?id=eq.${id}`, 'PATCH', { status: 'active', started_at: at(from) })
+      await owner(`/rest/v1/trip_instance?id=eq.${id}`, 'PATCH', { status: 'completed', ended_at: at(from + 15) })
+    }
+
+    await open(page, '/shifts', '乗務記録')
+    const card = page.getByTestId('shift-card').filter({ hasText: name })
+    const chip = card.getByTestId('driven-route').filter({ hasText: '遠足' })
+    await chip.click()
+    const [gpxFile] = await Promise.all([page.waitForEvent('download'), page.getByTestId('driven-route-gpx').click()])
+    expect(gpxFile.suggestedFilename()).toMatch(new RegExp(`-${date}-\\d{4}-e2e-ルート-${stamp}\\.gpx$`))
+    const gpx = await readFile((await gpxFile.path())!, 'utf8')
+    expect(gpx).toContain(`<trkpt lat="34.7067" lon="135.1953"><time>${new Date(m(1) * 1000).toISOString()}</time></trkpt>`)
+    await expect(page.getByTestId('driven-route-gpx')).toBeHidden()
+
+    await chip.click()
+    const [jsonFile] = await Promise.all([page.waitForEvent('download'), page.getByTestId('driven-route-geojson').click()])
+    const geo = JSON.parse(await readFile((await jsonFile.path())!, 'utf8'))
+    expect(geo.features[0].geometry.coordinates).toEqual([[135.1953, 34.7067], [135.1915, 34.7024]])
+    expect(geo.features[0].properties.vehicle).toBe(name)
+    await expect(page.getByTestId('driven-route-geojson')).toBeHidden()
+
+    await card.getByTestId('driven-route').filter({ hasText: '回送' }).click()
+    await page.getByTestId('driven-route-gpx').click()
+    await expect(page.getByText('この運行の走行ルートは残っていません。')).toBeVisible()
+  }
+  finally {
+    await api(`/rest/v1/trip_track?vehicle_name=eq.${encodeURIComponent(name)}`, { method: 'DELETE' })
+    if (trips.length > 0) await api(`/rest/v1/trip_instance?id=in.(${trips.join(',')})`, { method: 'DELETE' })
+  }
+})
+
 test.describe('as a driver', () => {
   test.use({ storageState: DRIVER_STATE })
 

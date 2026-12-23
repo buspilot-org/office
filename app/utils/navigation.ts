@@ -25,6 +25,8 @@ export const NAV_ITEMS: NavItem[] = [
   // Stops on their own, shared between routes (office#50).
   { to: '/stops', icon: 'mdi-bus-stop', label: 'nav.stops', roles: EDITORS },
   { to: '/schedule', icon: 'mdi-timetable', label: 'nav.schedule', roles: EDITORS },
+  // Who drives what on a day (office#24); needs the staff list, like Drivers.
+  { to: '/dispatch', icon: 'mdi-clipboard-account-outline', label: 'nav.dispatch', roles: EDITORS, notForSupport: true },
   { to: '/vehicles', icon: 'mdi-bus', label: 'nav.vehicles', roles: EDITORS },
   { to: '/drivers', icon: 'mdi-card-account-details-outline', label: 'nav.drivers', roles: EDITORS, notForSupport: true },
   { to: '/checklists', icon: 'mdi-clipboard-check-outline', label: 'nav.checklists', roles: EDITORS },

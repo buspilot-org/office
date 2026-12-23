@@ -21,7 +21,6 @@ const current = computed(() => (loadedFor.value === op.currentId.value ? usage.v
 const monthUsage = shallowRef<MonthUsage[]>([])
 
 const { loading, error } = useOperatorLoader(async (operatorId, isStale) => {
-  loadedFor.value = null
   const { data, error: err } = await supabase.rpc('operator_plan_usage', { p_operator_id: operatorId })
   if (isStale()) return
   if (err) throw err

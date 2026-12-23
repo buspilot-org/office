@@ -146,6 +146,18 @@ describe('NewVersionBar', () => {
     expect(wrapper.find('[data-testid="new-version-bar"]').exists()).toBe(false)
   })
 
+  it('does not offer the reload while offline (office#11)', async () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const wrapper = await mountSuspended(InLayout)
+    useNewVersion().value = true
+    await nextTick()
+    expect(wrapper.find('[data-testid="new-version-reload"]').attributes('disabled')).toBeDefined()
+    onLine.mockRestore()
+    window.dispatchEvent(new Event('online'))
+    await nextTick()
+    expect(wrapper.find('[data-testid="new-version-reload"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('offers a reload and reloads only when asked', async () => {
     const wrapper = await mountSuspended(InLayout)
     useNewVersion().value = true

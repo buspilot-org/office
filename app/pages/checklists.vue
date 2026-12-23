@@ -41,7 +41,8 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   loaded.value = true
   checklists.value = (c.data ?? []) as unknown as ChecklistFull[]
   vehicles.value = [...v]
-})
+  // The alcohol check setting is edited on the page itself.
+}, { backOnline: 'ifEmpty' })
 
 const byMoment = computed(() => CHECKLIST_MOMENTS
   .map(m => ({ moment: m, lists: checklists.value.filter(c => c.moment === m) }))

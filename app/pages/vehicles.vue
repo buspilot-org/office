@@ -225,8 +225,9 @@ async function save() {
     </PageHeader>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
 
+    <!-- Also after a failed load: a number being typed stays (office#11). -->
     <BusCountCard
-      v-if="busCountFor && busCountFor === op.currentId.value && !error"
+      v-if="busCountFor && busCountFor === op.currentId.value"
       :key="busCountFor"
       :declared="declaredBuses" class="mb-4" @saved="n => declaredBuses = n" />
 

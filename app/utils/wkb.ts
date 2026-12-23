@@ -24,7 +24,14 @@ function hexToBytes(hex: string): Uint8Array {
   return bytes
 }
 
+/** A point of a line with its M value, which Buspilot uses for the time (Unix seconds); null without M. */
+export interface TrackPoint { lng: number, lat: number, time: number | null }
+
 export function parseWkb(hex: string): Geometry {
+  return read(hex).geometry
+}
+
+function read(hex: string): { geometry: Geometry, measures: (number | null)[] } {
   const view = new DataView(hexToBytes(hex).buffer)
   let offset = 0
   const little = view.getUint8(offset) === 1
@@ -34,32 +41,37 @@ export function parseWkb(hex: string): Geometry {
 
   // ISO WKB encodes Z/M as +1000/+2000/+3000; EWKB as high bits.
   let dims = 2
+  let hasM = !!(rawType & FLAG_M)
   if (rawType & FLAG_Z) dims++
-  if (rawType & FLAG_M) dims++
+  if (hasM) dims++
   if (rawType & FLAG_SRID) offset += 4
   let type = rawType & 0x0fffffff
   if (type > 1000) {
     const iso = Math.floor(type / 1000)
     dims += iso === 3 ? 2 : 1
+    hasM = iso >= 2
     type %= 1000
   }
 
+  // M is the last value of a point (x y m, or x y z m).
+  const measures: (number | null)[] = []
   const readPoint = (): LngLat => {
     const x = view.getFloat64(offset, little)
     const y = view.getFloat64(offset + 8, little)
+    measures.push(hasM ? view.getFloat64(offset + 8 * (dims - 1), little) : null)
     offset += 8 * dims
     return [x, y]
   }
 
   if (type === WKB_POINT) {
-    return { type: 'Point', coordinates: readPoint() }
+    return { geometry: { type: 'Point', coordinates: readPoint() }, measures }
   }
   if (type === WKB_LINESTRING) {
     const count = view.getUint32(offset, little)
     offset += 4
     const coordinates: LngLat[] = []
     for (let i = 0; i < count; i++) coordinates.push(readPoint())
-    return { type: 'LineString', coordinates }
+    return { geometry: { type: 'LineString', coordinates }, measures }
   }
   throw new Error(`Unsupported WKB geometry type ${type}`)
 }
@@ -69,6 +81,19 @@ export function tryParseWkb(value: unknown): Geometry | null {
   if (typeof value !== 'string' || value.length === 0) return null
   try {
     return parseWkb(value)
+  }
+  catch {
+    return null
+  }
+}
+
+/** A line from PostgREST with the time of each point (select trip_track's `track::text`), or null if it is missing or no line. */
+export function tryParseTrack(value: unknown): TrackPoint[] | null {
+  if (typeof value !== 'string' || value.length === 0) return null
+  try {
+    const { geometry, measures } = read(value)
+    if (geometry.type !== 'LineString' || geometry.coordinates.length < 2) return null
+    return geometry.coordinates.map(([lng, lat], i) => ({ lng, lat, time: measures[i] ?? null }))
   }
   catch {
     return null

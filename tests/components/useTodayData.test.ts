@@ -189,6 +189,21 @@ describe('useTodayData', () => {
     expect(reads()).toEqual(POLL)
   })
 
+  it('does not poll offline and reads once when the connection is back (office#11)', async () => {
+    const data = await mountToday()
+    reads()
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    await after(90_000)
+    expect(reads()).toEqual({})
+    expect(data.error.value).toBe(null)
+    onLine.mockRestore()
+    window.dispatchEvent(new Event('online'))
+    // One second for the connection to settle, then the read.
+    await after(1_001)
+    expect(reads()).toEqual(POLL)
+  })
+
   it('holds the poll while a dialog is open', async () => {
     await mountToday()
     reads()
