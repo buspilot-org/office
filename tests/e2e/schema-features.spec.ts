@@ -194,10 +194,10 @@ test('upload a logo', async ({ page }) => {
       // A local stack serves Storage over http, which operator.branding
       // rejects (https only): the console says so and does not save.
       await expect(page.getByTestId('branding-http')).toBeVisible()
-      await expect(page.getByRole('button', { name: '保存' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
     }
     else {
-      await page.getByRole('button', { name: '保存' }).click()
+      await page.getByRole('button', { name: '保存', exact: true }).click()
       await expect(page.getByText('保存しました')).toBeVisible()
     }
   }

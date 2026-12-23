@@ -53,10 +53,10 @@ export function useTodayData(options: { paused: () => boolean }) {
   // Live trips planned for later days (tours planned ahead), listed with today's.
   const upcomingLive = shallowRef<TodayInstanceRow[]>([])
   const vehicles = shallowRef<Pick<T['vehicle']['Row'], 'id' | 'name' | 'active'>[]>([])
-  const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh'>[]>([])
+  const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh' | 'phase' | 'last_trip_ended_at'>[]>([])
   const patternStops = shallowRef<PatternStopRow[]>([])
   const plannedStops = shallowRef<PlannedStopRow[]>([])
-  const routes = shallowRef<{ id: string, name: unknown, visibility: string | null }[]>([])
+  const routes = shallowRef<{ id: string, name: unknown, visibility: string | null, active: boolean }[]>([])
   const stops = shallowRef<{ id: string, name: unknown }[]>([])
   const audiences = shallowRef<{ id: string, name: unknown }[] | null>(null)
   const ownVehicleIds = shallowRef<string[] | null>(null)
@@ -138,7 +138,7 @@ export function useTodayData(options: { paused: () => boolean }) {
 
     const [inst, st, stat, upc] = await Promise.all([
       todayInstances(operatorId, date),
-      supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh').eq('operator_id', operatorId),
+      supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh, phase, last_trip_ended_at').eq('operator_id', operatorId),
       plan.static ? loadStatic(operatorId, date, driver) : null,
       plan.upcoming ? settle(loadUpcoming(operatorId, date)) : null,
     ])
@@ -254,6 +254,12 @@ export function useTodayData(options: { paused: () => boolean }) {
       }))
   })
 
+  // For live trips that follow a route (office#18), in the routes' order.
+  const patterns = computed(() => {
+    const order = new Map(routes.value.map((r, i) => [r.id, i]))
+    return [...schedule.value.patterns].sort((a, b) => (order.get(a.route_id) ?? 0) - (order.get(b.route_id) ?? 0) || a.name.localeCompare(b.name))
+  })
+
   // Poll only in a visible tab (a hidden one is throttled, not stopped); read
   // once when the tab comes back, as the Status page does, and count the
   // next 30 s from there. While the engine's staff stream is live
@@ -324,6 +330,6 @@ export function useTodayData(options: { paused: () => boolean }) {
 
   return {
     today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
-    routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
+    routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
   }
 }

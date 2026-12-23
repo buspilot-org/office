@@ -11,6 +11,8 @@ import {
   plannedInput,
   plannedInstant,
   planStops,
+  riderTimesMissing,
+  savedKind,
   stopTimeErrors,
 } from '../../app/utils/liveTrip'
 import type { PlannedStop, PlannedStopForm } from '../../app/utils/liveTrip'
@@ -299,5 +301,36 @@ describe('earliest start', () => {
     expect(liveTripSaveError({ code: '22023', message: 'something else' })).toBeNull()
     expect(liveTripSaveError({ code: '42501', message: 'the earliest start is after the end of the trip' })).toBeNull()
     expect(liveTripSaveError(null)).toBeNull()
+  })
+})
+
+describe('kinds of live trips (office#18)', () => {
+  const row = (arrival = '', departure = '') => ({ arrival, departure })
+  it('opens a saved trip as what it is', () => {
+    expect(savedKind('p1', [])).toBe('route')
+    expect(savedKind(null, [row('', '9:00'), row('11:30')])).toBe('ends')
+    // Times "start and destination" cannot show, or more stops.
+    expect(savedKind(null, [row('9:00', '9:10'), row('11:30')])).toBe('stops')
+    expect(savedKind(null, [row('', '9:00'), row('11:30', '12:00')])).toBe('stops')
+    expect(savedKind(null, [row('', '9:00'), row(), row('11:30')])).toBe('stops')
+    expect(savedKind(null, [])).toBe('stops')
+  })
+
+  it('asks for times only when riders see the trip', () => {
+    const none = { planned_arrival: null, planned_departure: null }
+    const timed = { planned_arrival: at('01:00'), planned_departure: null }
+    expect(riderTimesMissing('stops', false, null, [none])).toBe(false)
+    expect(riderTimesMissing('stops', true, null, [timed, none, timed])).toBe(false)
+    expect(riderTimesMissing('stops', true, null, [none, timed])).toBe(true)
+    expect(riderTimesMissing('ends', true, null, [timed, none])).toBe(true)
+    expect(riderTimesMissing('stops', true, null, [timed])).toBe(true)
+    expect(riderTimesMissing('route', true, null, [])).toBe(true)
+    expect(riderTimesMissing('route', true, at('01:00'), [])).toBe(false)
+  })
+
+  it('explains a route that changed meanwhile', () => {
+    expect(liveTripSaveError({ code: '55000', message: 'pattern archived' })).toBe('route_not_ready')
+    expect(liveTripSaveError({ code: '22023', message: 'the pattern has no shape' })).toBe('route_not_ready')
+    expect(liveTripSaveError({ code: '22023', message: 'something else' })).toBeNull()
   })
 })

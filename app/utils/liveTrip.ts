@@ -1,4 +1,4 @@
-// Live (one-off) trips: planned stops, audiences and their checks.
+// Live (one-off) trips: their kinds, planned stops, audiences and checks.
 
 import { addDays, daysInRange } from './calendar'
 import { dateInTimeZone, formatClock, formatTimeOfDay, parseTimeOfDay, zonedInstant } from './time'
@@ -127,6 +127,37 @@ export function longestIncreasing(values: readonly (number | null)[]): number[] 
   const out: number[] = []
   for (let i = best; i >= 0; i = previous[i]!) out.unshift(i)
   return out
+}
+
+/**
+ * How staff plan a live trip (office#18): along a route's pattern, with
+ * planned stops, or only from a start to a destination (also saved as
+ * planned stops, two of them).
+ */
+export type LiveTripKind = 'route' | 'stops' | 'ends'
+
+/** The kind a saved trip opens as. Rows as in the form (times "HH:MM" or empty). */
+export function savedKind(patternId: string | null, rows: readonly { arrival: string, departure: string }[]): LiveTripKind {
+  if (patternId) return 'route'
+  const [first, last] = rows
+  return rows.length === 2 && first!.departure && !first!.arrival && !last!.departure ? 'ends' : 'stops'
+}
+
+/**
+ * Whether times are missing that riders need: a trip they see says when it
+ * leaves and about when it arrives. Along a route the stops' times come from
+ * the bus itself, so only the start is needed. A trip for staff only needs none.
+ */
+export function riderTimesMissing(
+  kind: LiveTripKind,
+  shared: boolean,
+  start: string | null | undefined,
+  rows: readonly { planned_arrival: string | null, planned_departure: string | null }[],
+): boolean {
+  if (!shared) return false
+  if (kind === 'route') return !start
+  const timed = (row: (typeof rows)[number] | undefined) => !!(row?.planned_arrival ?? row?.planned_departure)
+  return rows.length < 2 || !timed(rows[0]) || !timed(rows.at(-1))
 }
 
 export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' | 'invalid_time'
@@ -303,10 +334,12 @@ export function notBeforeParam(notBefore: string | null, saved: string | null | 
 }
 
 /** A save_live_trip refusal staff can act on, as a key under `live.errors`; null: show it as it is. */
-export function liveTripSaveError(err: unknown): 'not_before_refused' | null {
+export function liveTripSaveError(err: unknown): 'not_before_refused' | 'route_not_ready' | null {
   if (!err || typeof err !== 'object') return null
   const { code, message } = err as { code?: unknown, message?: unknown }
-  return code === '22023' && typeof message === 'string' && /earliest start is after the end of the trip/.test(message)
-    ? 'not_before_refused'
-    : null
+  if (typeof message !== 'string') return null
+  if (code === '22023' && /earliest start is after the end of the trip/.test(message)) return 'not_before_refused'
+  // Changed meanwhile: archived, switched off, or without its line or stops.
+  if (/^(pattern archived|the pattern needs at least two stops|the pattern has no shape|the route of the pattern is not active)$/.test(message)) return 'route_not_ready'
+  return null
 }

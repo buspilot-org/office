@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chipStatus, computeWarnings, currentStopSequence, DELAY_THRESHOLD_MINUTES, delayMinutes, groupByVehicle } from '../../app/utils/today'
+import { chipStatus, computeWarnings, currentStopSequence, DELAY_THRESHOLD_MINUTES, delayMinutes, groupByVehicle, offDuty } from '../../app/utils/today'
 import type { InstanceLike, StopEventLike } from '../../app/utils/today'
 
 const base: InstanceLike = {
@@ -105,5 +105,20 @@ describe('chipStatus (brand status chips)', () => {
     // Unknown position and arriving do not need the delay.
     expect(chipStatus(active(['upcoming']), null, true)).toBe('unknown')
     expect(chipStatus(active(['approaching']), null, false)).toBe('arriving')
+  })
+})
+
+describe('offDuty (office#18)', () => {
+  const tz = 'Asia/Tokyo'
+  const off = { phase: 'off_duty', last_trip_ended_at: '2026-11-26T08:05:00Z' }
+  it('says off duty, with the end of the last trip when it was today', () => {
+    expect(offDuty(off, [{ status: 'completed' }], '2026-11-26', tz)).toEqual({ endedAt: '2026-11-26T08:05:00Z' })
+    expect(offDuty(off, [], '2026-11-27', tz)).toEqual({ endedAt: null })
+    expect(offDuty({ ...off, last_trip_ended_at: null }, [], '2026-11-26', tz)).toEqual({ endedAt: null })
+  })
+  it('says nothing while a trip runs, is due or just ended, or for a bus never seen', () => {
+    for (const phase of ['on_trip', 'after_trip', 'before_start', 'at_start_stop']) expect(offDuty({ ...off, phase }, [], '2026-11-26', tz)).toBeNull()
+    expect(offDuty(off, [{ status: 'active' }], '2026-11-26', tz)).toBeNull()
+    expect(offDuty(undefined, [], '2026-11-26', tz)).toBeNull()
   })
 })
