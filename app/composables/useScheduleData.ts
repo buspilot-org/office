@@ -3,7 +3,7 @@ import { fetchAllPages } from '~/utils/paging'
 
 type T = Database['public']['Tables']
 export type CalendarRow = T['service_calendar']['Row'] & { calendar_exception: T['calendar_exception']['Row'][] }
-export type PatternRow = Pick<T['trip_pattern']['Row'], 'id' | 'name' | 'route_id' | 'direction' | 'archived_at'> & {
+export type PatternRow = Pick<T['trip_pattern']['Row'], 'id' | 'name' | 'route_id' | 'direction' | 'shape_id' | 'archived_at'> & {
   route: Pick<T['route']['Row'], 'id' | 'name' | 'short_name' | 'color' | 'text_color'> | null
 }
 export type TripRow = T['trip']['Row']
@@ -24,7 +24,7 @@ export function useScheduleData() {
     const [patterns, trips, calendars] = await Promise.all([
       supabase
         .from('trip_pattern')
-        .select('id, name, route_id, direction, archived_at, route(id, name, short_name, color, text_color)')
+        .select('id, name, route_id, direction, shape_id, archived_at, route(id, name, short_name, color, text_color)')
         .eq('operator_id', operatorId)
         .order('name'),
       // The usual vehicle of a trip is for staff only: read through the staff

@@ -27,7 +27,7 @@ const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!
 // What is read when: see utils/todayRefresh (office#115).
 const {
   today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
-  routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
+  routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
 } = useTodayData({ paused: () => liveDialog.value || cancelOpen.value })
 
 // The holiday table lists Japanese national holidays.
@@ -39,6 +39,15 @@ const warnings = computed<Warning[]>(() =>
   computeWarnings(viewInstances.value, states.value, now.value, Number(config.public.stalePositionSeconds)),
 )
 const groups = computed(() => [...groupByVehicle(viewInstances.value).entries()])
+/** Per bus that is outside its trips: what its card says (office#18). */
+const offDutyText = computed(() => {
+  const map = new Map<string, string>()
+  for (const [id, list] of groups.value) {
+    const off = id ? offDuty(states.value.find(s => s.vehicle_id === id), list, now.value, op.timezone.value) : null
+    if (off) map.set(id!, off.endedAt ? t('today.offDutySince', { time: formatClock(off.endedAt, op.timezone.value) }) : t('today.offDuty'))
+  }
+  return map
+})
 const liveTrips = computed(() => [...instances.value.filter(i => i.kind === 'live'), ...upcomingLive.value])
 const stopNameById = computed(() => new Map(stops.value.map(s => [s.id, s.name])))
 const plannedOf = (instanceId: string) => plannedStops.value.filter(p => p.trip_instance_id === instanceId)
@@ -77,7 +86,8 @@ const liveRows = computed(() => new Map(liveTrips.value.map((inst) => {
   if (row.followsRoute) {
     if (row.started && row.ended) times = t('live.ranFromTo', { from: row.started, to: row.ended })
     else if (row.started) times = t('live.leftAt', { time: row.started })
-    else times = inst.status === 'planned' ? null : '—'
+    else if (inst.status !== 'planned') times = '—'
+    else times = row.earliest ? t('live.leavesFrom', { time: row.earliest }) : null
     next = row.next ? t('live.nextStopAt', { time: row.next }) : null
   }
   else {
@@ -213,7 +223,9 @@ async function cancelLive() {
       <v-row v-if="groups.length > 0">
         <v-col v-for="[vehicleId, list] in groups" :key="vehicleId ?? 'none'" cols="12" md="6" xl="4">
           <v-card border flat data-testid="vehicle-card">
-            <v-card-item :prepend-icon="vehicleId ? 'mdi-bus' : 'mdi-bus-alert'" :title="vehicleName(vehicleId)" />
+            <v-card-item :prepend-icon="vehicleId ? 'mdi-bus' : 'mdi-bus-alert'" :title="vehicleName(vehicleId)">
+              <template v-if="vehicleId && offDutyText.has(vehicleId)" #subtitle><span data-testid="off-duty">{{ offDutyText.get(vehicleId) }}</span></template>
+            </v-card-item>
             <v-table density="compact">
               <thead>
                 <tr>
@@ -271,6 +283,7 @@ async function cancelLive() {
       :trip="liveSelected"
       :vehicles="vehicles"
       :routes="routes"
+      :patterns="patterns"
       :stops="stops"
       :audiences="audiences"
       :own-vehicle-ids="ownVehicleIds"

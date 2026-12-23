@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   effectiveMapPermission,
+  fitsEnds,
   longestIncreasing,
   liveDelayMinutes,
   liveTripEnd,
@@ -11,6 +12,8 @@ import {
   plannedInput,
   plannedInstant,
   planStops,
+  riderTimesMissing,
+  savedKind,
   stopTimeErrors,
 } from '../../app/utils/liveTrip'
 import type { PlannedStop, PlannedStopForm } from '../../app/utils/liveTrip'
@@ -202,11 +205,12 @@ describe('planned times', () => {
 describe('liveRowSummary', () => {
   const tz = 'Asia/Tokyo'
   // 2026-11-29 in Tokyo; 01:32:40Z is 10:32:40 JST.
-  const base = { service_date: '2026-11-29', started_at: null, ended_at: null, stop_events: [] }
+  const base = { service_date: '2026-11-29', not_before: null, started_at: null, ended_at: null, stop_events: [] }
 
   it('shows the pattern stop count and "shown once it leaves" for a route trip that has not left', () => {
+    expect(liveRowSummary({ ...base, pattern_id: 'p', status: 'planned', not_before: '2026-11-29T06:00:00Z' }, [], 7, tz)).toMatchObject({ earliest: '15:00' })
     expect(liveRowSummary({ ...base, pattern_id: 'p', status: 'planned' }, [], 7, tz))
-      .toEqual({ followsRoute: true, stops: 7, started: null, ended: null, next: null })
+      .toEqual({ followsRoute: true, stops: 7, earliest: null, started: null, ended: null, next: null })
   })
 
   it('shows when a running route trip left and the ETA of its next stop, in whole minutes', () => {
@@ -221,7 +225,7 @@ describe('liveRowSummary', () => {
         { stop_sequence: 2, state: 'approaching', eta: '2026-11-29T01:45:00Z' },
       ],
     }
-    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, started: '10:32', ended: null, next: '10:45' })
+    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, earliest: null, started: '10:32', ended: null, next: '10:45' })
   })
 
   it('shows start and end of a finished route trip, with no next stop', () => {
@@ -234,7 +238,7 @@ describe('liveRowSummary', () => {
       stop_events: [{ stop_sequence: 2, state: 'upcoming', eta: '2026-11-29T02:00:00Z' }],
     }
     // 16:10Z is 01:10 the next day in Tokyo: 25:10 on the service date.
-    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, started: '10:32', ended: '25:10', next: null })
+    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, earliest: null, started: '10:32', ended: '25:10', next: null })
   })
 
   it('shows the wall-clock time of a route trip that left before its service date', () => {
@@ -299,5 +303,49 @@ describe('earliest start', () => {
     expect(liveTripSaveError({ code: '22023', message: 'something else' })).toBeNull()
     expect(liveTripSaveError({ code: '42501', message: 'the earliest start is after the end of the trip' })).toBeNull()
     expect(liveTripSaveError(null)).toBeNull()
+  })
+})
+
+describe('kinds of live trips (office#18)', () => {
+  const row = (arrival = '', departure = '') => ({ arrival, departure })
+  it('opens a saved trip as what it is', () => {
+    expect(savedKind('p1', [])).toBe('route')
+    expect(savedKind(null, [row('', '9:00'), row('11:30')])).toBe('ends')
+    // Times "start and destination" cannot show, or more stops.
+    expect(savedKind(null, [row('9:00', '9:10'), row('11:30')])).toBe('stops')
+    expect(savedKind(null, [row('', '9:00'), row('11:30', '12:00')])).toBe('stops')
+    expect(savedKind(null, [row('', '9:00'), row(), row('11:30')])).toBe('stops')
+    expect(savedKind(null, [])).toBe('stops')
+  })
+
+  it('asks for times only when riders see the trip', () => {
+    const none = { planned_arrival: null, planned_departure: null }
+    const timed = { planned_arrival: at('01:00'), planned_departure: null }
+    expect(riderTimesMissing('stops', false, null, [none])).toBe(false)
+    expect(riderTimesMissing('stops', true, null, [timed, none, timed])).toBe(false)
+    expect(riderTimesMissing('stops', true, null, [none, timed])).toBe(true)
+    expect(riderTimesMissing('ends', true, null, [timed, none])).toBe(true)
+    expect(riderTimesMissing('stops', true, null, [timed])).toBe(true)
+    expect(riderTimesMissing('route', true, null, [])).toBe(true)
+    expect(riderTimesMissing('route', true, at('01:00'), [])).toBe(false)
+  })
+
+  it('offers start and destination only where nothing gets lost', () => {
+    const stop = (arrival = '', departure = '', locked = false) => ({ stopId: 's', arrival, departure, locked })
+    expect(fitsEnds([stop('9:00'), stop('', '11:30')])).toBe(true)
+    expect(fitsEnds([stop('9:00', '9:10'), stop('11:30')])).toBe(false)
+    expect(fitsEnds([stop('', '9:00', true), stop('11:30')])).toBe(false)
+    expect(fitsEnds([stop(), stop(), stop()])).toBe(false)
+    expect(fitsEnds([stop(), stop(), { ...stop(), stopId: null }])).toBe(true)
+  })
+
+  it('has no time without a date', () => {
+    expect(plannedInstant('10:00', '', 'Asia/Tokyo')).toBeNull()
+  })
+
+  it('explains a route that changed meanwhile', () => {
+    expect(liveTripSaveError({ code: '55000', message: 'pattern archived' })).toBe('route_not_ready')
+    expect(liveTripSaveError({ code: '22023', message: 'the pattern has no shape' })).toBe('route_not_ready')
+    expect(liveTripSaveError({ code: '22023', message: 'something else' })).toBeNull()
   })
 })

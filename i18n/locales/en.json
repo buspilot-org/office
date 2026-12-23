@@ -197,7 +197,9 @@
     "noInstances": "No trips created for today yet",
     "noInstancesText": "The engine creates today's trips from the schedule and tracks them. When it has not run yet, the list below shows what the schedule says.",
     "plannedBySchedule": "Planned by the schedule (not started)",
-    "holiday": "Today is a national holiday: {name}"
+    "holiday": "Today is a national holiday: {name}",
+    "offDuty": "Off duty",
+    "offDutySince": "Off duty · previous trip ended {time}"
   },
   "routes": {
     "title": "Routes",
@@ -642,13 +644,47 @@
       "visible_until_too_early": "Must be after the last stop, or riders lose the trip on the way",
       "date_past": "The date cannot be in the past",
       "not_before_after_end": "Must not be after the trip ends (the last stop's time, else the end of the day, or Visible until)",
-      "not_before_refused": "Not saved: the earliest start is after the trip ends. Choose an earlier time, or leave it empty."
+      "not_before_refused": "Not saved: the earliest start is after the trip ends. Choose an earlier time, or leave it empty.",
+      "route_not_ready": "Not saved: this route cannot be used right now. On the Routes page, check that it is active and has its stops and its line on the map."
     },
     "today": "Today",
     "visibleUntilAuto": "Automatic (2 hours after the last stop)",
     "lossWarning": "{n} planned stops will be removed or re-created. Riders who set arrival alerts for them lose those alerts.",
     "saveAnyway": "Save anyway",
-    "accessLossWarning": "Riders who no longer see the trip after the route or audience change also lose their arrival alerts."
+    "accessLossWarning": "Riders who no longer see the trip after the route or audience change also lose their arrival alerts.",
+    "kind": "Kind of trip",
+    "kinds": {
+      "route": "Along a route",
+      "stops": "Stops in order",
+      "ends": "Start and destination only"
+    },
+    "kindHints": {
+      "route": "For an extra bus; the route's stops are used",
+      "stops": "With a time for each stop",
+      "ends": "For an outing or away game, e.g. 9:00 school → about 11:30 Kiyomizu-dera"
+    },
+    "pattern": "Route to drive",
+    "patternFixed": "The route of a saved trip cannot change. For another route, make a new trip.",
+    "noPatterns": "No route to choose from",
+    "start": "Departure time",
+    "startHint": "Before this time, the bus moving does not start this trip. If it may leave early, enter a time a few minutes earlier. For a trip that leaves after midnight, choose the next day as the service date.",
+    "startNeeded": "Enter the departure time. It keeps an earlier run from starting this trip.",
+    "ends": "Start and destination",
+    "endsHint": "Pick from your stops. A rough arrival time is fine.",
+    "to": "Destination",
+    "arrivalAbout": "Arrival (about)",
+    "timesNeeded": "A trip that riders see needs the time it leaves the first stop and the time it reaches the last one. Rough times are fine.",
+    "staffOnly": "A trip without a route or an audience is shown to staff only.",
+    "visibleUntilHintRoute": "Riders no longer see the trip after this time. Empty: until the end of the service day (a late trip: 6 hours after it leaves).",
+    "visibleUntilAutoRoute": "Automatic (end of the service day)",
+    "from": "Start",
+    "patternHint": "Only routes whose line is drawn on the map can be chosen.",
+    "leavesFrom": "Leaves {time} or later",
+    "routeRiders": "The riders of this route see this trip.",
+    "twoStopsNeeded": "A trip that riders see needs at least two stops: where it leaves and where it arrives.",
+    "planFailed": "The stops of this trip could not be loaded, so it cannot be saved. Close it and open it again.",
+    "kindFixed": "A saved trip cannot be changed to the kinds that are greyed out.",
+    "endsDisabled": "\"Start and destination only\" is for up to two stops with one time each."
   },
   "staff": {
     "title": "Drivers and assistants",

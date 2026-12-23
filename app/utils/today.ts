@@ -1,7 +1,7 @@
 // View model for the Today page: trip instances grouped per vehicle, the
 // current stop, the delay, and warnings that need someone.
 
-import { zonedInstant } from './time'
+import { dateInTimeZone, zonedInstant } from './time'
 
 export interface StopEventLike {
   stop_sequence: number
@@ -61,6 +61,33 @@ export function computeWarnings(
     }
   }
   return warnings
+}
+
+/** A trip that starts within this time counts as due (as the engine's window). */
+const DUE_SOON_MS = 15 * 60_000
+
+/**
+ * A bus outside its trips (office#18): where it is then is nobody's business,
+ * so the page only says that it is off duty and when the trip before ended.
+ * Null while a trip runs, just ended, or should be about to start (also when
+ * no position says so, or its start is not known). `endedAt` only when that
+ * was today.
+ */
+export function offDuty(
+  state: { phase: string, last_trip_ended_at: string | null } | undefined,
+  trips: readonly (Pick<InstanceLike, 'status' | 'service_date' | 'start_time'> & { not_before?: string | null })[],
+  now: Date,
+  timeZone: string,
+): { endedAt: string | null } | null {
+  if (state?.phase !== 'off_duty') return null
+  const due = trips.some((i) => {
+    if (i.status !== 'planned') return i.status === 'active'
+    const start = i.start_time !== null ? zonedInstant(i.service_date, i.start_time, timeZone) : i.not_before ? new Date(i.not_before) : null
+    return !start || start.getTime() <= now.getTime() + DUE_SOON_MS
+  })
+  if (due) return null
+  const ended = state.last_trip_ended_at
+  return { endedAt: ended && dateInTimeZone(new Date(ended), timeZone) === dateInTimeZone(now, timeZone) ? ended : null }
 }
 
 const REACHED = new Set(['arrived', 'departed', 'passed'])
