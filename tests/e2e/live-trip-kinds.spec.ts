@@ -25,8 +25,8 @@ async function newTrip(page: Page, title: string) {
   await dialog.getByTestId('live-date').locator('input').fill(tomorrow())
   return dialog
 }
-const saved = async (title: string) => (await select<{ id: string, pattern_id: string | null, route_id: string | null, not_before: string | null }>(
-  'trip_instance', `title->>ja=eq.${encodeURIComponent(title)}&select=id,pattern_id,route_id,not_before`))[0]!
+const saved = async (title: string) => (await select<{ id: string, pattern_id: string | null, route_id: string | null, not_before: string | null, planned_start: string | null }>(
+  'trip_instance', `title->>ja=eq.${encodeURIComponent(title)}&select=id,pattern_id,route_id,not_before,planned_start`))[0]!
 
 test('an extra run along a route', async ({ page }) => {
   const [pattern] = await select<{ id: string, route_id: string, name: string }>('trip_pattern', `operator_id=eq.${OPERATOR_ID}&shape_id=not.is.null&archived_at=is.null&select=id,route_id,name&order=name&limit=1`)
@@ -44,13 +44,14 @@ test('an extra run along a route', async ({ page }) => {
 
   const trip = await saved(title)
   expect(trip).toMatchObject({ pattern_id: pattern!.id, route_id: pattern!.route_id })
-  expect(new Date(trip.not_before!).toISOString()).toBe(jst('15:00'))
+  expect(new Date(trip.planned_start!).toISOString()).toBe(jst('15:00'))
+  expect(trip.not_before).toBeNull()
   expect(await select('trip_instance_stop', `trip_instance_id=eq.${trip.id}&select=stop_id`)).toEqual([])
 
   // Edited: the route is fixed, the time can change.
   const row = page.getByTestId('live-trips').locator('tbody tr').filter({ hasText: title })
   await expect(row.getByTestId('live-trip-stops')).toContainText('路線どおり')
-  await expect(row.getByTestId('live-trip-times')).toContainText('15:00 以降に出発')
+  await expect(row.getByTestId('live-trip-times')).toContainText('15:00 出発予定')
   await row.getByTestId('edit-live-trip').click()
   await expect(dialog.getByTestId('live-pattern').locator('input[role="combobox"]')).toBeDisabled()
   await dialog.getByTestId('live-start').locator('input').fill('15:20')
@@ -58,7 +59,7 @@ test('an extra run along a route', async ({ page }) => {
   await expect(dialog).toBeHidden()
   const again = await saved(title)
   expect(again.pattern_id).toBe(pattern!.id)
-  expect(new Date(again.not_before!).toISOString()).toBe(jst('15:20'))
+  expect(new Date(again.planned_start!).toISOString()).toBe(jst('15:20'))
 })
 
 test('from a start to a destination, shared with an audience', async ({ page }) => {

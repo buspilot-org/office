@@ -63,6 +63,16 @@ export function computeWarnings(
   return warnings
 }
 
+/** When a trip should start: by the timetable, else an extra run's planned (else earliest) start; null: not known here. */
+export function plannedStartOf(
+  i: Pick<InstanceLike, 'service_date' | 'start_time'> & { planned_start?: string | null, not_before?: string | null },
+  timeZone: string,
+): Date | null {
+  if (i.start_time !== null) return zonedInstant(i.service_date, i.start_time, timeZone)
+  const live = i.planned_start ?? i.not_before
+  return live ? new Date(live) : null
+}
+
 /** A trip that starts within this time counts as due (as the engine's window). */
 const DUE_SOON_MS = 15 * 60_000
 
@@ -75,14 +85,14 @@ const DUE_SOON_MS = 15 * 60_000
  */
 export function offDuty(
   state: { phase: string, last_trip_ended_at: string | null } | undefined,
-  trips: readonly (Pick<InstanceLike, 'status' | 'service_date' | 'start_time'> & { not_before?: string | null })[],
+  trips: readonly (Pick<InstanceLike, 'status' | 'service_date' | 'start_time'> & { planned_start?: string | null, not_before?: string | null })[],
   now: Date,
   timeZone: string,
 ): { endedAt: string | null } | null {
   if (state?.phase !== 'off_duty') return null
   const due = trips.some((i) => {
     if (i.status !== 'planned') return i.status === 'active'
-    const start = i.start_time !== null ? zonedInstant(i.service_date, i.start_time, timeZone) : i.not_before ? new Date(i.not_before) : null
+    const start = plannedStartOf(i, timeZone)
     return !start || start.getTime() <= now.getTime() + DUE_SOON_MS
   })
   if (due) return null
@@ -101,23 +111,26 @@ export function currentStopSequence(inst: Pick<InstanceLike, 'last_confirmed_sto
 
 /**
  * Delay in whole minutes at the next stop that has an ETA: ETA minus the
- * planned arrival (service date + trip start + the stop's arrival offset).
+ * planned arrival (service date + trip start, or the planned start of an extra
+ * run, + the stop's arrival offset).
  * Null when there is no ETA or no schedule to compare with.
  */
 export function delayMinutes(
-  inst: Pick<InstanceLike, 'service_date' | 'start_time' | 'stop_events'>,
+  inst: Pick<InstanceLike, 'service_date' | 'start_time' | 'stop_events'> & { planned_start?: string | null },
   arrivalOffsets: ReadonlyMap<number, number>,
   timeZone: string,
 ): number | null {
-  if (inst.start_time === null) return null
+  if (inst.start_time === null && !inst.planned_start) return null
   const next = [...inst.stop_events]
     .sort((a, b) => a.stop_sequence - b.stop_sequence)
     .find(e => (e.state === 'upcoming' || e.state === 'approaching') && e.eta)
   if (!next?.eta) return null
   const offset = arrivalOffsets.get(next.stop_sequence)
   if (offset === undefined) return null
-  const planned = zonedInstant(inst.service_date, inst.start_time + offset, timeZone)
-  return Math.round((new Date(next.eta).getTime() - planned.getTime()) / 60_000)
+  const planned = inst.start_time !== null
+    ? zonedInstant(inst.service_date, inst.start_time + offset, timeZone).getTime()
+    : new Date(inst.planned_start!).getTime() + offset * 1000
+  return Math.round((new Date(next.eta).getTime() - planned) / 60_000)
 }
 
 /** Groups items by vehicle id; items without a vehicle go under `null`, listed last. */

@@ -7,7 +7,8 @@ import {
   liveTripEnd,
   liveTripSaveError,
   notBeforeError,
-  notBeforeParam,
+  plannedStartError,
+  timeParam,
   liveRowSummary,
   plannedInput,
   plannedInstant,
@@ -208,12 +209,13 @@ describe('planned times', () => {
 describe('liveRowSummary', () => {
   const tz = 'Asia/Tokyo'
   // 2026-11-29 in Tokyo; 01:32:40Z is 10:32:40 JST.
-  const base = { service_date: '2026-11-29', not_before: null, started_at: null, ended_at: null, stop_events: [] }
+  const base = { service_date: '2026-11-29', not_before: null, planned_start: null, started_at: null, ended_at: null, stop_events: [] }
 
   it('shows the pattern stop count and "shown once it leaves" for a route trip that has not left', () => {
-    expect(liveRowSummary({ ...base, pattern_id: 'p', status: 'planned', not_before: '2026-11-29T06:00:00Z' }, [], 7, tz)).toMatchObject({ earliest: '15:00' })
+    expect(liveRowSummary({ ...base, pattern_id: 'p', status: 'planned', not_before: '2026-11-29T06:00:00Z' }, [], 7, tz)).toMatchObject({ planned: null, earliest: '15:00' })
+    expect(liveRowSummary({ ...base, pattern_id: 'p', status: 'planned', planned_start: '2026-11-29T06:00:00Z' }, [], 7, tz)).toMatchObject({ planned: '15:00' })
     expect(liveRowSummary({ ...base, pattern_id: 'p', status: 'planned' }, [], 7, tz))
-      .toEqual({ followsRoute: true, stops: 7, earliest: null, started: null, ended: null, next: null })
+      .toEqual({ followsRoute: true, stops: 7, planned: null, earliest: null, started: null, ended: null, next: null })
   })
 
   it('shows when a running route trip left and the ETA of its next stop, in whole minutes', () => {
@@ -228,7 +230,7 @@ describe('liveRowSummary', () => {
         { stop_sequence: 2, state: 'approaching', eta: '2026-11-29T01:45:00Z' },
       ],
     }
-    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, earliest: null, started: '10:32', ended: null, next: '10:45' })
+    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, planned: null, earliest: null, started: '10:32', ended: null, next: '10:45' })
   })
 
   it('shows start and end of a finished route trip, with no next stop', () => {
@@ -241,7 +243,7 @@ describe('liveRowSummary', () => {
       stop_events: [{ stop_sequence: 2, state: 'upcoming', eta: '2026-11-29T02:00:00Z' }],
     }
     // 16:10Z is 01:10 the next day in Tokyo: 25:10 on the service date.
-    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, earliest: null, started: '10:32', ended: '25:10', next: null })
+    expect(liveRowSummary(inst, [], 3, tz)).toEqual({ followsRoute: true, stops: 3, planned: null, earliest: null, started: '10:32', ended: '25:10', next: null })
   })
 
   it('shows the wall-clock time of a route trip that left before its service date', () => {
@@ -292,13 +294,20 @@ describe('earliest start', () => {
     expect(notBeforeError(undefined, at('03:00'))).toBe('invalid_time')
   })
 
+  it('takes a planned start only on the service date', () => {
+    expect(plannedStartError(at('00:00'), '2026-11-26', tz)).toBeNull()
+    expect(plannedStartError('2026-11-26T15:00:00Z', '2026-11-26', tz)).toBe('start_other_day')
+    expect(plannedStartError(null, '2026-11-26', tz)).toBeNull()
+    expect(plannedStartError(undefined, '2026-11-26', tz)).toBe('invalid_time')
+  })
+
   it('sends the time, -infinity to remove a saved one, or nothing', () => {
-    expect(notBeforeParam(at('06:00'), null, false)).toBe(at('06:00'))
-    expect(notBeforeParam(null, at('06:00'), true)).toBe('-infinity')
+    expect(timeParam(at('06:00'), null, false)).toBe(at('06:00'))
+    expect(timeParam(null, at('06:00'), true)).toBe('-infinity')
     // A saved value the form could not show is kept.
-    expect(notBeforeParam(null, at('06:00'), false)).toBeUndefined()
-    expect(notBeforeParam(null, null, false)).toBeUndefined()
-    expect(notBeforeParam(null, undefined, false)).toBeUndefined()
+    expect(timeParam(null, at('06:00'), false)).toBeUndefined()
+    expect(timeParam(null, null, false)).toBeUndefined()
+    expect(timeParam(null, undefined, false)).toBeUndefined()
   })
 
   it('recognises the server refusal', () => {

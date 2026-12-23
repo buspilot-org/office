@@ -91,7 +91,7 @@ const liveRows = computed(() => new Map(liveTrips.value.map((inst) => {
     if (row.started && row.ended) times = t('live.ranFromTo', { from: row.started, to: row.ended })
     else if (row.started) times = t('live.leftAt', { time: row.started })
     else if (inst.status !== 'planned') times = '—'
-    else times = row.earliest ? t('live.leavesFrom', { time: row.earliest }) : null
+    else times = row.planned ? t('live.leavesAt', { time: row.planned }) : row.earliest ? t('live.leavesFrom', { time: row.earliest }) : null
     next = row.next ? t('live.nextStopAt', { time: row.next }) : null
   }
   else {
@@ -246,7 +246,7 @@ async function cancelLive() {
               </thead>
               <tbody>
                 <tr v-for="inst in list" :key="inst.id">
-                  <td class="tabular">{{ tripLabel(inst) }}</td>
+                  <td class="tabular">{{ inst.planned_start ? `${plannedInput(inst.planned_start, inst.service_date, op.timezone.value)} ` : '' }}{{ tripLabel(inst) }}</td>
                   <td>
                     <span v-if="inst.route" class="color-swatch mr-1" :style="{ background: `#${routeColor(inst.route.color)}` }" />
                     {{ inst.route ? text(inst.route.name) : '—' }}

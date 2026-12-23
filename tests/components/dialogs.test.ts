@@ -64,7 +64,7 @@ describe('LiveTripDialog', () => {
   })
 
   it('caps map permission at arrival times on an arrival-time-only route', async () => {
-    const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '遠足' }, vehicle_id: 'v1', route_id: 'r-eta', pattern_id: null, visible_until: null, not_before: null, status: 'planned' as const }
+    const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '遠足' }, vehicle_id: 'v1', route_id: 'r-eta', pattern_id: null, visible_until: null, not_before: null, planned_start: null, status: 'planned' as const }
     await mountSuspended(LiveTripDialog, {
       props: { modelValue: true, trip, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null },
     })
@@ -79,7 +79,7 @@ describe('LiveTripDialog', () => {
 })
 
 describe('LiveTripDialog save', () => {
-  const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '遠足' }, vehicle_id: 'v1', route_id: 'r-map', pattern_id: null, visible_until: null, not_before: null, status: 'planned' as const }
+  const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '遠足' }, vehicle_id: 'v1', route_id: 'r-map', pattern_id: null, visible_until: null, not_before: null, planned_start: null, status: 'planned' as const }
   const savedStops = [
     { stop_sequence: 10, stop_id: 's1', planned_arrival: '2026-11-26T01:00:00+00:00', planned_departure: null },
     { stop_sequence: 20, stop_id: 's2', planned_arrival: '2026-11-26T02:00:00+00:00', planned_departure: null },
@@ -189,7 +189,7 @@ describe('LiveTripDialog earliest start', () => {
     operatorState(['ja'])
     fake = fakeSupabase(table => ({ trip_instance_stop: stopRows } as Record<string, unknown>)[table] ?? [])
     const wrapper = await mountSuspended(LiveTripDialog, {
-      props: { modelValue: true, trip: { ...base, not_before: notBefore }, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null },
+      props: { modelValue: true, trip: { ...base, not_before: notBefore, planned_start: null }, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null },
     })
     await flushPromises()
     return wrapper
@@ -277,7 +277,7 @@ describe('LiveTripDialog earliest start', () => {
 })
 
 describe('LiveTripDialog kinds (office#18)', () => {
-  const saved = { id: 't1', service_date: '2026-11-26', title: { ja: '増便' }, vehicle_id: 'v1', route_id: 'r-map', pattern_id: 'p1', visible_until: null, not_before: '2026-11-26T01:00:00+00:00', status: 'planned' as const }
+  const saved = { id: 't1', service_date: '2026-11-26', title: { ja: '増便' }, vehicle_id: 'v1', route_id: 'r-map', pattern_id: 'p1', visible_until: null, not_before: null, planned_start: '2026-11-26T01:00:00+00:00' as string | null, status: 'planned' as const }
   const saveButton = () => byTestId('live-save')[0] as HTMLButtonElement
   const input = (id: string, n = 0) => byTestId(id)[n]!.querySelector('input') as HTMLInputElement
   async function type(el: HTMLInputElement, value: string) {
@@ -306,9 +306,40 @@ describe('LiveTripDialog kinds (office#18)', () => {
     saveButton().click()
     await flushPromises()
     const args = fake.client.rpc.mock.calls[0]!.at(1) as Record<string, unknown>
-    expect(args).toMatchObject({ p_trip_id: 't1', p_route_id: 'r-map', p_not_before: '2026-11-26T01:00:00.000Z' })
+    expect(args).toMatchObject({ p_trip_id: 't1', p_route_id: 'r-map', p_planned_start: '2026-11-26T01:00:00.000Z', p_not_before: undefined })
     expect(args).not.toHaveProperty('p_stops')
     expect(args).not.toHaveProperty('p_pattern_id')
+  })
+
+  it('turns the earliest start of a trip saved before (office#179) into its planned start', async () => {
+    await open({ ...saved, planned_start: null, not_before: '2026-11-26T01:00:00+00:00' as unknown as null })
+    expect(input('live-start').value).toBe('10:00')
+    saveButton().click()
+    await flushPromises()
+    expect(fake.client.rpc.mock.calls[0]!.at(1)).toMatchObject({ p_planned_start: '2026-11-26T01:00:00.000Z', p_not_before: '-infinity' })
+  })
+
+  it('removes the planned start of a running trip when the field is cleared', async () => {
+    await open({ ...saved, status: 'active' as unknown as 'planned' })
+    await type(input('live-start'), '')
+    saveButton().click()
+    await flushPromises()
+    expect(fake.client.rpc.mock.calls[0]!.at(1)).toMatchObject({ p_planned_start: '-infinity', p_not_before: undefined })
+  })
+
+  it('removes the old earliest start of a running trip too when the field is cleared', async () => {
+    await open({ ...saved, planned_start: null, not_before: '2026-11-26T01:00:00+00:00' as unknown as null, status: 'active' as unknown as 'planned' })
+    await type(input('live-start'), '')
+    saveButton().click()
+    await flushPromises()
+    expect(fake.client.rpc.mock.calls[0]!.at(1)).toMatchObject({ p_planned_start: undefined, p_not_before: '-infinity' })
+  })
+
+  it('takes a departure time only on the service date', async () => {
+    await open(saved)
+    await type(input('live-start'), '25:10')
+    expect(byTestId('live-start')[0]!.textContent).toContain('choose the next day')
+    expect(saveButton().disabled).toBe(true)
   })
 
   it('needs the departure time of a trip along a route', async () => {
@@ -366,7 +397,7 @@ describe('LiveTripDialog kinds (office#18)', () => {
     saveButton().click()
     await flushPromises()
     const args = fake.client.rpc.mock.calls[0]!.at(1) as Record<string, unknown>
-    expect(args).toMatchObject({ p_pattern_id: 'p1', p_route_id: 'r-map', p_audiences: [], p_not_before: '2099-05-10T14:30:00.000Z', p_visible_until: '2099-05-10T20:30:00.000Z' })
+    expect(args).toMatchObject({ p_pattern_id: 'p1', p_route_id: 'r-map', p_audiences: [], p_planned_start: '2099-05-10T14:30:00.000Z', p_not_before: undefined, p_visible_until: '2099-05-10T20:30:00.000Z' })
     expect(args).not.toHaveProperty('p_stops')
   })
 
@@ -396,7 +427,7 @@ describe('LiveTripDialog kinds (office#18)', () => {
           { stop_sequence: 20, stop_id: 's2', planned_arrival: '2026-11-26T02:00:00+00:00', planned_departure: null },
         ]
       : []))
-    await mountSuspended(LiveTripDialog, { props: { modelValue: true, trip: { ...saved, route_id: null, pattern_id: null, not_before: null }, vehicles, routes, patterns, stops, audiences: null, ownVehicleIds: ['v1'] } })
+    await mountSuspended(LiveTripDialog, { props: { modelValue: true, trip: { ...saved, route_id: null, pattern_id: null, planned_start: null }, vehicles, routes, patterns, stops, audiences: null, ownVehicleIds: ['v1'] } })
     await flushPromises()
     expect(saveButton().disabled).toBe(false)
     await type(input('live-arrival'), '')
@@ -404,7 +435,7 @@ describe('LiveTripDialog kinds (office#18)', () => {
   })
 
   it('does not ask for times once the bus is on its way', async () => {
-    await open({ ...saved, not_before: null as unknown as string, status: 'active' as unknown as 'planned' })
+    await open({ ...saved, planned_start: null, status: 'active' as unknown as 'planned' })
     expect(byTestId('live-times-needed')).toHaveLength(0)
     expect(saveButton().disabled).toBe(false)
   })
@@ -412,7 +443,7 @@ describe('LiveTripDialog kinds (office#18)', () => {
 
 describe('LiveTripDialog copy and way back (office#66)', () => {
   // A trip that already ran, its first stop reached.
-  const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '練習試合' }, vehicle_id: 'v1', route_id: null, pattern_id: null, visible_until: '2026-11-26T05:00:00+00:00', not_before: '2026-11-25T23:30:00+00:00', status: 'completed' as const }
+  const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '練習試合' }, vehicle_id: 'v1', route_id: null, pattern_id: null, visible_until: '2026-11-26T05:00:00+00:00', not_before: '2026-11-25T23:30:00+00:00', planned_start: null, status: 'completed' as const }
   const tables: Record<string, unknown> = {
     trip_instance_stop: [
       { stop_sequence: 10, stop_id: 's1', planned_arrival: null, planned_departure: '2026-11-26T00:00:00+00:00' },

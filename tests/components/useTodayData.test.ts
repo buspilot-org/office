@@ -39,7 +39,7 @@ function operatorState() {
 function instance(id: string, patternId: string | null, kind = 'scheduled', serviceDate = '2026-12-10') {
   return {
     id, kind, status: 'planned', service_date: serviceDate, trip_id: null, pattern_id: patternId, route_id: null, vehicle_id: null,
-    title: null, visible_until: null, not_before: null, started_at: null, ended_at: null, off_route_since: null,
+    title: null, visible_until: null, not_before: null, planned_start: null, started_at: null, ended_at: null, off_route_since: null,
     last_confirmed_stop_sequence: null, trip: null, route: null, stop_events: [],
   }
 }
@@ -109,6 +109,16 @@ describe('useTodayData', () => {
     expect(reads()).toEqual(POLL)
     await after(30_000)
     expect(reads()).toEqual(POLL)
+  })
+
+  it('lists extra runs among the scheduled trips by their planned start (office#179)', async () => {
+    instanceRows = [
+      { ...instance('late', 'p1', 'live'), planned_start: '2026-12-10T08:00:00Z' },
+      { ...instance('morning', 'p1'), trip: { start_time: 7.5 * 3600 } },
+      { ...instance('early', 'p1', 'live'), planned_start: '2026-12-09T22:00:00Z' },
+    ] as never
+    const data = await mountToday()
+    expect(data.instances.value.map(i => i.id)).toEqual(['early', 'morning', 'late'])
   })
 
   it('with the staff stream live: reads soon after trips change, positions at most every 30 s, polls every 5 minutes (server#286)', async () => {

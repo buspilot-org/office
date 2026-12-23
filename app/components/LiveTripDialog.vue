@@ -20,7 +20,7 @@ import type { StopItem } from '~/utils/stopList'
 import type { LngLat } from '~/utils/wkb'
 
 type T = Database['public']['Tables']
-export type LiveTripRow = Pick<T['trip_instance']['Row'], 'id' | 'service_date' | 'title' | 'vehicle_id' | 'route_id' | 'pattern_id' | 'visible_until' | 'not_before' | 'status'>
+export type LiveTripRow = Pick<T['trip_instance']['Row'], 'id' | 'service_date' | 'title' | 'vehicle_id' | 'route_id' | 'pattern_id' | 'visible_until' | 'not_before' | 'planned_start' | 'status'>
 
 const props = defineProps<{
   trip: LiveTripRow | null
@@ -66,6 +66,9 @@ const visibleUntil = ref('')
 const notBefore = ref<string | null>('')
 // Whether the saved earliest start could be shown, so clearing it removes it.
 const notBeforeShown = ref(false)
+// Along a route: when the trip should leave the first stop, as typed (server#355).
+const plannedStart = ref<string | null>('')
+const plannedStartShown = ref(false)
 const stopRows = ref<StopForm[]>([])
 const audienceForm = ref<Record<string, AudienceForm>>({})
 const savedStops = shallowRef<PlannedStop[]>([])
@@ -139,6 +142,9 @@ watch(open, async (isOpen) => {
   visibleUntil.value = tr && !copy ? toLocalInput(tr.visible_until, tz.value) : ''
   notBefore.value = tr ? plannedInput(tr.not_before, tr.service_date, tz.value) : ''
   notBeforeShown.value = !!notBefore.value
+  // A trip saved before there was a planned start has its departure time as the earliest start.
+  plannedStart.value = tr?.pattern_id ? plannedInput(tr.planned_start ?? tr.not_before, tr.service_date, tz.value) : ''
+  plannedStartShown.value = !!plannedStart.value
   stopRows.value = []
   confirmLoss.value = false
   withReturn.value = false
@@ -341,20 +347,25 @@ const visibleUntilIso = computed(() => {
   if (!serviceDate.value) return null
   const dayEnd = zonedInstant(addDays(serviceDate.value, 1), 0, tz.value).getTime()
   // A late trip along a route runs past midnight.
-  const start = kind.value === 'route' && notBeforeIso.value ? new Date(notBeforeIso.value).getTime() + ROUTE_TRIP_VISIBLE_MS : 0
+  const start = plannedStartIso.value ? new Date(plannedStartIso.value).getTime() + ROUTE_TRIP_VISIBLE_MS : 0
   return new Date(Math.max(dayEnd, start)).toISOString()
 })
 // Riders must see the trip until its last stop.
 const visibleUntilError = computed(() => {
-  const last = plannedTimes.value.at(-1) ?? (serviceDate.value ? zonedInstant(serviceDate.value, 0, tz.value).toISOString() : null)
+  const last = plannedTimes.value.at(-1) ?? plannedStartIso.value ?? (serviceDate.value ? zonedInstant(serviceDate.value, 0, tz.value).toISOString() : null)
   return visibleUntil.value && visibleUntilIso.value && last && visibleUntilIso.value <= last ? t('live.errors.visible_until_too_early') : null
 })
 
 // Earliest start: the trip starts no earlier (server#121). It must leave the
 // trip time to run, so not after its end (as save_live_trip checks it).
-const notBeforeIso = computed(() => plannedInstant(notBefore.value ?? '', serviceDate.value, tz.value))
+const notBeforeIso = computed(() => (kind.value === 'route' ? null : plannedInstant(notBefore.value ?? '', serviceDate.value, tz.value)))
 const notBeforeErr = computed<NotBeforeError | null>(() =>
   notBeforeError(notBeforeIso.value, liveTripEnd(plannedRows.value, serviceDate.value, tz.value, visibleUntilIso.value)))
+
+// Departure time of a trip along a route: riders get the planned time of every
+// stop from it, and the bus may leave a little earlier, as on a scheduled trip.
+const plannedStartIso = computed(() => (kind.value === 'route' ? plannedInstant(plannedStart.value ?? '', serviceDate.value, tz.value) : null))
+const plannedStartErr = computed(() => plannedStartError(plannedStartIso.value, serviceDate.value, tz.value))
 
 // Riders see the trip through its route or an audience chosen here.
 const shared = computed(() => kind.value === 'route' || !!routeId.value || Object.values(audienceForm.value).some(a => a.on))
@@ -363,7 +374,7 @@ const timedBefore = computed(() => isDriver.value && savedStops.value.length > 1
 // Not asked for once the bus is on its way, or while the saved plan is not here.
 const timesMissing = computed(() => !!serviceDate.value
   && (tripId.value ? planLoaded.value && props.trip?.status === 'planned' : true)
-  && riderTimesMissing(kind.value, shared.value || timedBefore.value, notBeforeIso.value, plannedRows.value))
+  && riderTimesMissing(kind.value, shared.value || timedBefore.value, plannedStartIso.value, plannedRows.value))
 
 // The way back: only for a new trip that does not follow a route.
 const hasReturn = computed(() => withReturn.value && !tripId.value && kind.value !== 'route')
@@ -406,6 +417,7 @@ const valid = computed(() =>
   && timeErrors.value.every(e => e === null)
   && !visibleUntilError.value
   && !notBeforeErr.value
+  && !plannedStartErr.value
   && (!props.trip || planLoaded.value)
   && (!!tripId.value || serviceDate.value >= today.value),
 )
@@ -460,11 +472,15 @@ async function save(confirmed = false) {
     p_title: name,
     p_visible_until: visibleUntilIso.value ?? undefined,
     p_service_date: tripId.value ? undefined : serviceDate.value,
-    // Empty: removes a saved earliest start ('-infinity'), else none.
-    p_not_before: notBeforeParam(notBeforeIso.value ?? null, edited.value?.not_before, notBeforeShown.value),
+    // Empty: removes a saved time ('-infinity'), else none. Along a route the
+    // field stands for both: an earliest start saved in its place goes too.
+    p_not_before: timeParam(notBeforeIso.value ?? null, edited.value?.not_before, kind.value === 'route' ? !!plannedStartIso.value || plannedStartShown.value : notBeforeShown.value),
     // Along a route: only for a new trip (it cannot change), and without planned stops.
     ...(kind.value === 'route'
-      ? (tripId.value ? {} : { p_pattern_id: patternId.value! })
+      ? {
+          p_planned_start: timeParam(plannedStartIso.value ?? null, edited.value?.planned_start, plannedStartShown.value),
+          ...(tripId.value ? {} : { p_pattern_id: patternId.value! }),
+        }
       : { p_stops: stopPlan.value.stops as unknown as Json }),
   }
   // The way back is a trip of its own, so riders see each with its times.
@@ -555,11 +571,11 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
           </v-col>
           <v-col cols="12" sm="4">
             <v-text-field
-              v-model="notBefore"
+              v-model="plannedStart"
               :label="t('live.start')"
               :hint="t('live.startHint')"
               placeholder="15:00"
-              :error-messages="notBeforeErr ? [t(`live.errors.${notBeforeErr}`)] : []"
+              :error-messages="plannedStartErr ? [t(`live.errors.${plannedStartErr}`)] : []"
               persistent-hint
               data-testid="live-start"
             />

@@ -1,5 +1,6 @@
 import type { Database } from '~/types/database.types'
 import type { InstanceLike } from '~/utils/today'
+import { plannedStartOf } from '~/utils/today'
 import type { PlannedStop } from '~/utils/liveTrip'
 import type { PatternRow, TripRow } from '~/composables/useScheduleData'
 import { fetchAllPages } from '~/utils/paging'
@@ -8,7 +9,7 @@ import { keptUpcoming, liveIdsKey, missingIds, nothingLoaded, POLL_MS, refreshPl
 
 type T = Database['public']['Tables']
 type InstanceColumns = 'id' | 'kind' | 'status' | 'service_date' | 'trip_id' | 'pattern_id' | 'route_id' | 'vehicle_id'
-  | 'title' | 'visible_until' | 'not_before' | 'started_at' | 'ended_at' | 'off_route_since' | 'last_confirmed_stop_sequence'
+  | 'title' | 'visible_until' | 'not_before' | 'planned_start' | 'started_at' | 'ended_at' | 'off_route_since' | 'last_confirmed_stop_sequence'
 export type TodayInstanceRow = Pick<T['trip_instance']['Row'], InstanceColumns> & {
   trip: Pick<T['trip']['Row'], 'start_time'> | null
   route: Pick<T['route']['Row'], 'name' | 'short_name' | 'color' | 'text_color'> | null
@@ -26,7 +27,7 @@ export interface PlannedOnlyTrip { id: string, start_time: number, pattern: stri
 // riders may not read a trip's vehicle or progress, so the API roles cannot
 // select them on trip_instance (buspilot-org/server#87). The view has the
 // same columns, for staff only.
-export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
+export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, planned_start, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
   + 'trip(start_time), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta)'
 
 /** Live trips planned this many days ahead are listed with today's. */
@@ -127,6 +128,10 @@ export function useTodayData(options: { paused: () => boolean }) {
   }
 
   const reference = useReferenceData()
+  /** By day, then start; trips without a known start come first. */
+  const startMs = (i: TodayInstanceRow) => plannedStartOf({ ...i, start_time: i.trip?.start_time ?? null }, op.timezone.value)?.getTime() ?? 0
+  const byStart = (a: TodayInstanceRow, b: TodayInstanceRow) => a.service_date.localeCompare(b.service_date) || startMs(a) - startMs(b)
+
   const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId, isStale) => {
     now.value = new Date()
     const date = dateInTimeZone(now.value, op.timezone.value)
@@ -145,10 +150,8 @@ export function useTodayData(options: { paused: () => boolean }) {
     if (isStale()) return
     if (inst.error) throw inst.error
     if (st.error) throw st.error
-    // Yesterday's trips that still run come first, then by start time.
-    const todayRows = (inst.data as unknown as TodayInstanceRow[]).sort(
-      (a, b) => a.service_date.localeCompare(b.service_date) || (a.trip?.start_time ?? 0) - (b.trip?.start_time ?? 0),
-    )
+    // Yesterday's trips that still run come first.
+    const todayRows = (inst.data as unknown as TodayInstanceRow[]).sort(byStart)
 
     // A live trip that appears among today's or leaves them (moved to or
     // from another day) changes the list of later days too: read it again.
@@ -160,7 +163,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     }
     const errors: unknown[] = []
     if (later?.err) errors.push(later.err)
-    const upcomingRows = later?.value
+    const upcomingRows = later?.value?.sort(byStart)
       ?? (loaded.upcomingKey === key ? keptUpcoming(upcomingLive.value, todayRows, date) : [])
 
     // Stops of the patterns and live trips listed that were not read yet,
