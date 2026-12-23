@@ -53,10 +53,10 @@ export function useTodayData(options: { paused: () => boolean }) {
   // Live trips planned for later days (tours planned ahead), listed with today's.
   const upcomingLive = shallowRef<TodayInstanceRow[]>([])
   const vehicles = shallowRef<Pick<T['vehicle']['Row'], 'id' | 'name' | 'active'>[]>([])
-  const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh'>[]>([])
+  const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh' | 'phase' | 'last_trip_ended_at'>[]>([])
   const patternStops = shallowRef<PatternStopRow[]>([])
   const plannedStops = shallowRef<PlannedStopRow[]>([])
-  const routes = shallowRef<{ id: string, name: unknown, visibility: string | null }[]>([])
+  const routes = shallowRef<{ id: string, name: unknown, visibility: string | null, active: boolean }[]>([])
   const stops = shallowRef<{ id: string, name: unknown }[]>([])
   const audiences = shallowRef<{ id: string, name: unknown }[] | null>(null)
   const ownVehicleIds = shallowRef<string[] | null>(null)
@@ -138,7 +138,7 @@ export function useTodayData(options: { paused: () => boolean }) {
 
     const [inst, st, stat, upc] = await Promise.all([
       todayInstances(operatorId, date),
-      supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh').eq('operator_id', operatorId),
+      supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh, phase, last_trip_ended_at').eq('operator_id', operatorId),
       plan.static ? loadStatic(operatorId, date, driver) : null,
       plan.upcoming ? settle(loadUpcoming(operatorId, date)) : null,
     ])
@@ -219,7 +219,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     patternStopsRead = patternRead
     plannedStopsRead = plannedRead
     if (errors.length > 0) throw errors[0]
-  })
+  }, { backOnline: 'own' })
 
   /** Reads everything again, reference data included: when the person asks. */
   function reloadAll() {
@@ -254,12 +254,20 @@ export function useTodayData(options: { paused: () => boolean }) {
       }))
   })
 
+  // For live trips that follow a route (office#18), in the routes' order.
+  const patterns = computed(() => {
+    const order = new Map(routes.value.map((r, i) => [r.id, i]))
+    return [...schedule.value.patterns].sort((a, b) => (order.get(a.route_id) ?? 0) - (order.get(b.route_id) ?? 0) || a.name.localeCompare(b.name))
+  })
+
   // Poll only in a visible tab (a hidden one is throttled, not stopped); read
   // once when the tab comes back, as the Status page does, and count the
   // next 30 s from there. While the engine's staff stream is live
   // (server#286), read when it says trips changed, positions at most every
   // 30 s while buses move, and poll only every FALLBACK_MS as a safety net.
   const visible = () => document.visibilityState === 'visible'
+  // Offline, the page keeps what it shows and reads when back (office#11).
+  const canRead = () => visible() && isOnline()
   // When the running load started (see STUCK_MS).
   let loadingSince = Date.now()
   let lastPollAt = 0
@@ -271,7 +279,7 @@ export function useTodayData(options: { paused: () => boolean }) {
   let timer: ReturnType<typeof setInterval> | undefined
   let soon: ReturnType<typeof setTimeout> | undefined
   let soonAt = 0
-  const mayPoll = () => shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })
+  const mayPoll = () => shouldPoll({ visible: canRead(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })
   function poll() {
     if (!mayPoll()) return
     // A poll keeps the cached reference data (office#117). A load still
@@ -292,7 +300,7 @@ export function useTodayData(options: { paused: () => boolean }) {
       soon = undefined
       // A change waits for a running load or an open dialog, not for the
       // next poll; a hidden tab reads when it comes back.
-      if (visible() && !mayPoll()) return pollIn(SOON_MS)
+      if (canRead() && !mayPoll()) return pollIn(SOON_MS)
       poll()
     }, ms)
   }
@@ -302,6 +310,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
     if (ms !== null) pollIn(ms)
   })
+  onBackOnline(() => pollIn(0))
   function startTimer() {
     clearInterval(timer)
     timer = setInterval(poll, stream.live.value ? FALLBACK_MS : POLL_MS)
@@ -324,6 +333,6 @@ export function useTodayData(options: { paused: () => boolean }) {
 
   return {
     today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
-    routes, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
+    routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
   }
 }

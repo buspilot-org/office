@@ -269,14 +269,14 @@ isOneToOne: false
                   ]
                 },"checklist_record": {
                   Row: {
-                    "answers": NonNullable<Json>,"blocking_failed": boolean,"checked_at": string,"checklist_id": string | null,"checklist_name": NonNullable<Json>,"cleared_by_record_id": string | null,"confirmed_at": string | null,"confirmed_by": string | null,"created_at": string,"device_id": string | null,"id": string,"moment": Database["public"]['Enums']["checklist_moment"],"operator_id": string,"passed": boolean,"shift_id": string | null,"template": string | null,"template_kind": string | null,"trip_instance_id": string | null,"user_id": string | null,"user_name": string | null,"vehicle_id": string | null,"vehicle_name": string
+                    "answers": NonNullable<Json>,"blocking_failed": boolean,"checked_at": string,"checklist_id": string | null,"checklist_name": NonNullable<Json>,"cleared_by_record_id": string | null,"client_id": string | null,"confirmed_at": string | null,"confirmed_by": string | null,"created_at": string,"device_id": string | null,"id": string,"moment": Database["public"]['Enums']["checklist_moment"],"operator_id": string,"passed": boolean,"shift_id": string | null,"template": string | null,"template_kind": string | null,"trip_instance_id": string | null,"user_id": string | null,"user_name": string | null,"vehicle_id": string | null,"vehicle_name": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answers": NonNullable<Json>,"blocking_failed": boolean,"checked_at"?: string,"checklist_id"?: string | null,"checklist_name": NonNullable<Json>,"cleared_by_record_id"?: string | null,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"device_id"?: string | null,"id"?: string,"moment": Database["public"]['Enums']["checklist_moment"],"operator_id": string,"passed": boolean,"shift_id"?: string | null,"template"?: string | null,"template_kind"?: string | null,"trip_instance_id"?: string | null,"user_id"?: string | null,"user_name"?: string | null,"vehicle_id"?: string | null,"vehicle_name": string
+                    "answers": NonNullable<Json>,"blocking_failed": boolean,"checked_at"?: string,"checklist_id"?: string | null,"checklist_name": NonNullable<Json>,"cleared_by_record_id"?: string | null,"client_id"?: string | null,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"device_id"?: string | null,"id"?: string,"moment": Database["public"]['Enums']["checklist_moment"],"operator_id": string,"passed": boolean,"shift_id"?: string | null,"template"?: string | null,"template_kind"?: string | null,"trip_instance_id"?: string | null,"user_id"?: string | null,"user_name"?: string | null,"vehicle_id"?: string | null,"vehicle_name": string
                   }
                   Update: {
-                    "answers"?: NonNullable<Json>,"blocking_failed"?: boolean,"checked_at"?: string,"checklist_id"?: string | null,"checklist_name"?: NonNullable<Json>,"cleared_by_record_id"?: string | null,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"device_id"?: string | null,"id"?: string,"moment"?: Database["public"]['Enums']["checklist_moment"],"operator_id"?: string,"passed"?: boolean,"shift_id"?: string | null,"template"?: string | null,"template_kind"?: string | null,"trip_instance_id"?: string | null,"user_id"?: string | null,"user_name"?: string | null,"vehicle_id"?: string | null,"vehicle_name"?: string
+                    "answers"?: NonNullable<Json>,"blocking_failed"?: boolean,"checked_at"?: string,"checklist_id"?: string | null,"checklist_name"?: NonNullable<Json>,"cleared_by_record_id"?: string | null,"client_id"?: string | null,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"device_id"?: string | null,"id"?: string,"moment"?: Database["public"]['Enums']["checklist_moment"],"operator_id"?: string,"passed"?: boolean,"shift_id"?: string | null,"template"?: string | null,"template_kind"?: string | null,"trip_instance_id"?: string | null,"user_id"?: string | null,"user_name"?: string | null,"vehicle_id"?: string | null,"vehicle_name"?: string
                   }
                   Relationships: [
                     {
@@ -2011,7 +2011,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "bus_end_shift":
-{ Args: { "p_shift_id": string }; Returns: Json
+{ Args: { "p_ended_at"?: string,"p_shift_id": string }; Returns: Json
                            },
 "bus_end_trip_early":
 { Args: { "p_reason"?: Database["public"]['Enums']["trip_end_reason"],"p_trip_instance_id": string }; Returns: Json
@@ -2029,7 +2029,7 @@ isOneToOne: false
 { Args: { "p_planned_shift_id"?: string,"p_takeover"?: boolean,"p_user_id": string }; Returns: Json
                            },
 "bus_submit_checklist":
-{ Args: { "p_answers": Json,"p_checklist_id": string,"p_shift_id"?: string,"p_trip_instance_id"?: string,"p_user_id": string }; Returns: Json
+{ Args: { "p_answers": Json,"p_checked_at"?: string,"p_checklist_id": string,"p_client_id"?: string,"p_shift_id"?: string,"p_trip_instance_id"?: string,"p_user_id": string }; Returns: Json
                            },
 "bus_trips_today":
 { Args: { "p_user_id": string }; Returns: Json
@@ -2070,7 +2070,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "end_shift":
-{ Args: { "p_shift_id": string }; Returns: Json
+{ Args: { "p_ended_at"?: string,"p_shift_id": string }; Returns: Json
                            },
 "end_support_access":
 { Args: { "p_operator_id": string }; Returns: number
@@ -2285,7 +2285,7 @@ isOneToOne: false
 { Args: { "p_code": string }; Returns: string
                            },
 "save_live_trip":
-{ Args: { "p_audiences"?: Json,"p_not_before"?: string,"p_operator_id"?: string,"p_route_id"?: string,"p_service_date"?: string,"p_stops"?: Json,"p_title"?: Json,"p_trip_id"?: string,"p_vehicle_id"?: string,"p_visible_until"?: string }; Returns: Json
+{ Args: { "p_audiences"?: Json,"p_not_before"?: string,"p_operator_id"?: string,"p_pattern_id"?: string,"p_route_id"?: string,"p_service_date"?: string,"p_stops"?: Json,"p_title"?: Json,"p_trip_id"?: string,"p_vehicle_id"?: string,"p_visible_until"?: string }; Returns: Json
                            },
 "save_pattern_stops":
 { Args: { "p_loaded_updated_at"?: string,"p_name": string,"p_pattern_id": string,"p_route_id": string,"p_stops": Json }; Returns: string
@@ -2311,7 +2311,7 @@ isOneToOne: false
 { Args: { "p_device_id"?: string,"p_planned_shift_id"?: string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json
                            },
 "submit_checklist":
-{ Args: { "p_answers": Json,"p_checklist_id": string,"p_device_id"?: string,"p_shift_id"?: string,"p_trip_instance_id"?: string,"p_vehicle_id": string }; Returns: Json
+{ Args: { "p_answers": Json,"p_checked_at"?: string,"p_checklist_id": string,"p_client_id"?: string,"p_device_id"?: string,"p_shift_id"?: string,"p_trip_instance_id"?: string,"p_vehicle_id": string }; Returns: Json
                            },
 "tracking_shift_open":
 { Args: { "p_device_id": string }; Returns: boolean

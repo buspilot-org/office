@@ -22,6 +22,7 @@
     "routes": "Routes",
     "stops": "Stops",
     "schedule": "Schedule",
+    "dispatch": "Day plan",
     "vehicles": "Vehicles",
     "audiences": "Audiences and invite codes",
     "news": "News",
@@ -198,7 +199,9 @@
     "noInstances": "No trips created for today yet",
     "noInstancesText": "The engine creates today's trips from the schedule and tracks them. When it has not run yet, the list below shows what the schedule says.",
     "plannedBySchedule": "Planned by the schedule (not started)",
-    "holiday": "Today is a national holiday: {name}"
+    "holiday": "Today is a national holiday: {name}",
+    "offDuty": "Off duty",
+    "offDutySince": "Off duty · previous trip ended {time}"
   },
   "routes": {
     "title": "Routes",
@@ -290,6 +293,56 @@
       "none": "No trips on {date}.",
       "holiday": "National holiday: {name}"
     }
+  },
+  "dayPlan": {
+    "title": "Day plan",
+    "subtitle": "Who drives which vehicle and trips, and when",
+    "new": "Add a planned shift",
+    "edit": "Edit planned shift",
+    "date": "Service date",
+    "today": "Today",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "person": "Person",
+    "vehicle": "Vehicle",
+    "trips": "Trips (optional)",
+    "start": "Start",
+    "end": "End",
+    "endHint": "After midnight, enter for example 25:10",
+    "note": "Note (optional)",
+    "noteHint": "The person also sees it in Buspilot Crew",
+    "noPerson": "Nobody chosen yet",
+    "noVehicle": "No vehicle chosen yet",
+    "tripsHint": "Start and end are filled in from the trips you choose. You can change them.",
+    "noTripsLeft": "No trips to choose",
+    "endBeforeStart": "The end must be after the start",
+    "changedMeanwhile": "Someone else changed this planned shift. Check the latest version and enter your change again.",
+    "tripTaken": "The planned shift is saved, without these trips. Someone else already put them in another one: {trips}",
+    "deleted": "Planned shift deleted",
+    "deleteTitle": "Delete this planned shift?",
+    "deleteText": "Its trips stay and go back to the trips not in a planned shift yet.",
+    "past": "This day is over. The shift log shows what really happened.",
+    "toCheck": "Planned shifts to check: {n}",
+    "empty": "Nothing planned for this day",
+    "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it.",
+    "openTrips": "Trips not in a planned shift yet ({n})",
+    "tripsLater": "Timetable trips can be chosen from the day before. You can plan people and vehicles earlier.",
+    "allPlanned": "Every trip has someone planned.",
+    "warn": {
+      "person": "This person has another planned shift at the same time: {vehicle}, {from}–{to}",
+      "vehicle": "This vehicle is in another planned shift at the same time: {person}, {from}–{to}",
+      "vehicleBooked": "This vehicle is booked: {span}, {purpose}",
+      "vehicleAway": "This vehicle is not available: {span}, {purpose}",
+      "personBooked": "This person has booked another vehicle: {vehicle}, {span}",
+      "mayNotDrive": "This person cannot start a shift on this vehicle yet. Choose the vehicle for them under \"Drivers\".",
+      "tripOutside": "\"{trip}\" is not within the start and end time.",
+      "tripOtherVehicle": "\"{trip}\" is assigned to {vehicle}.",
+      "tripCancelled": "\"{trip}\" was cancelled.",
+      "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time.",
+      "vehicleInactive": "This vehicle is out of use, so nobody can start a shift on it. Please choose another one."
+    },
+    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}",
+    "startsNextDay": "Buspilot Crew does not show a planned shift that starts after midnight yet. Please tell the person separately."
   },
   "vehicles": {
     "title": "Vehicles",
@@ -643,13 +696,47 @@
       "visible_until_too_early": "Must be after the last stop, or riders lose the trip on the way",
       "date_past": "The date cannot be in the past",
       "not_before_after_end": "Must not be after the trip ends (the last stop's time, else the end of the day, or Visible until)",
-      "not_before_refused": "Not saved: the earliest start is after the trip ends. Choose an earlier time, or leave it empty."
+      "not_before_refused": "Not saved: the earliest start is after the trip ends. Choose an earlier time, or leave it empty.",
+      "route_not_ready": "Not saved: this route cannot be used right now. On the Routes page, check that it is active and has its stops and its line on the map."
     },
     "today": "Today",
     "visibleUntilAuto": "Automatic (2 hours after the last stop)",
     "lossWarning": "{n} planned stops will be removed or re-created. Riders who set arrival alerts for them lose those alerts.",
     "saveAnyway": "Save anyway",
-    "accessLossWarning": "Riders who no longer see the trip after the route or audience change also lose their arrival alerts."
+    "accessLossWarning": "Riders who no longer see the trip after the route or audience change also lose their arrival alerts.",
+    "kind": "Kind of trip",
+    "kinds": {
+      "route": "Along a route",
+      "stops": "Stops in order",
+      "ends": "Start and destination only"
+    },
+    "kindHints": {
+      "route": "For an extra bus; the route's stops are used",
+      "stops": "With a time for each stop",
+      "ends": "For an outing or away game, e.g. 9:00 school → about 11:30 Kiyomizu-dera"
+    },
+    "pattern": "Route to drive",
+    "patternFixed": "The route of a saved trip cannot change. For another route, make a new trip.",
+    "noPatterns": "No route to choose from",
+    "start": "Departure time",
+    "startHint": "Before this time, the bus moving does not start this trip. If it may leave early, enter a time a few minutes earlier. For a trip that leaves after midnight, choose the next day as the service date.",
+    "startNeeded": "Enter the departure time. It keeps an earlier run from starting this trip.",
+    "ends": "Start and destination",
+    "endsHint": "Pick from your stops. A rough arrival time is fine.",
+    "to": "Destination",
+    "arrivalAbout": "Arrival (about)",
+    "timesNeeded": "A trip that riders see needs the time it leaves the first stop and the time it reaches the last one. Rough times are fine.",
+    "staffOnly": "A trip without a route or an audience is shown to staff only.",
+    "visibleUntilHintRoute": "Riders no longer see the trip after this time. Empty: until the end of the service day (a late trip: 6 hours after it leaves).",
+    "visibleUntilAutoRoute": "Automatic (end of the service day)",
+    "from": "Start",
+    "patternHint": "Only routes whose line is drawn on the map can be chosen.",
+    "leavesFrom": "Leaves {time} or later",
+    "routeRiders": "The riders of this route see this trip.",
+    "twoStopsNeeded": "A trip that riders see needs at least two stops: where it leaves and where it arrives.",
+    "planFailed": "The stops of this trip could not be loaded, so it cannot be saved. Close it and open it again.",
+    "kindFixed": "A saved trip cannot be changed to the kinds that are greyed out.",
+    "endsDisabled": "\"Start and destination only\" is for up to two stops with one time each."
   },
   "staff": {
     "title": "Drivers and assistants",
@@ -1371,6 +1458,10 @@
       "start_window": "With your plan, only trips dated today, yesterday or tomorrow can start. Please check the trip’s date.",
       "started_trip": "With your plan, a trip that has started can’t be moved to another day, and the start of a past day’s trip can’t be undone. If it needs fixing, contact the Buspilot team."
     }
+  },
+  "offline": {
+    "text": "No internet connection.",
+    "hint": "The page updates by itself once you are back online."
   },
   "newVersion": {
     "text": "A new version of Office is available.",

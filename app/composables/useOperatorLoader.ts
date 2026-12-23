@@ -12,12 +12,19 @@
  * the page and the next ones read it again. `refresh()` is for timers and
  * for saves that change no reference data (office#143): it keeps what is
  * cached.
+ *
+ * Back online after a drop, the page loads again (office#11), a few times
+ * while that fails. `backOnline: 'ifEmpty'` is for pages whose load fills
+ * form fields: only while nothing was loaded yet, so typed text stays.
+ * `backOnline: 'own'`: the page reads by itself then.
  */
-export function useOperatorLoader(load: (operatorId: string, isStale: () => boolean) => Promise<void>) {
+export function useOperatorLoader(load: (operatorId: string, isStale: () => boolean) => Promise<void>, options: { backOnline?: 'reload' | 'ifEmpty' | 'own' } = {}) {
   const op = useOperator()
   const loading = ref(false)
   const error = ref<string | null>(null)
   let run = 0
+  // The operator whose data the page shows.
+  let loadedFor: string | null = null
 
   async function runLoad() {
     const id = op.currentId.value
@@ -28,6 +35,7 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
     error.value = null
     try {
       await load(id, isStale)
+      if (!isStale()) loadedFor = id
     }
     catch (err) {
       if (!isStale()) {
@@ -48,6 +56,17 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
   function reloadKinds(kinds: readonly ReferenceKind[]) {
     forgetReferences(op.currentId.value, kinds)
     return runLoad()
+  }
+
+  if (options.backOnline !== 'own') {
+    onBackOnline((attempt) => {
+      if (options.backOnline === 'ifEmpty' && loadedFor === op.currentId.value) return
+      if (attempt > 1 && !loading.value && !error.value) return
+      // A load from before the drop may hang, also in the reference cache.
+      if (attempt === 1) void (loading.value ? reload() : runLoad())
+      else if (!loading.value) void runLoad()
+      return attempt < 4 ? 5_000 : undefined
+    })
   }
 
   watch(op.currentId, runLoad, { immediate: true })

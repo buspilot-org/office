@@ -1,4 +1,4 @@
-// Live (one-off) trips: planned stops, audiences and their checks.
+// Live (one-off) trips: their kinds, planned stops, audiences and checks.
 
 import { addDays, daysInRange } from './calendar'
 import { dateInTimeZone, formatClock, formatTimeOfDay, parseTimeOfDay, zonedInstant } from './time'
@@ -129,6 +129,49 @@ export function longestIncreasing(values: readonly (number | null)[]): number[] 
   return out
 }
 
+/**
+ * How staff plan a live trip (office#18): along a route's pattern, with
+ * planned stops, or only from a start to a destination (also saved as
+ * planned stops, two of them).
+ */
+export type LiveTripKind = 'route' | 'stops' | 'ends'
+
+/** The kind a saved trip opens as. Rows as in the form (times "HH:MM" or empty). */
+export function savedKind(patternId: string | null, rows: readonly { arrival: string, departure: string }[]): LiveTripKind {
+  if (patternId) return 'route'
+  const [first, last] = rows
+  return rows.length === 2 && first!.departure && !first!.arrival && !last!.departure ? 'ends' : 'stops'
+}
+
+/**
+ * Whether times are missing that riders need: a trip they see says when it
+ * leaves and about when it arrives. Along a route the stops' times come from
+ * the bus itself, so only the start is needed. A trip for staff only needs none.
+ */
+export function riderTimesMissing(
+  kind: LiveTripKind,
+  shared: boolean,
+  start: string | null | undefined,
+  rows: readonly { planned_arrival: string | null, planned_departure: string | null }[],
+): boolean {
+  if (!shared) return false
+  if (kind === 'route') return !start
+  const timed = (row: (typeof rows)[number] | undefined) => !!(row?.planned_arrival ?? row?.planned_departure)
+  return rows.length < 2 || !timed(rows[0]) || !timed(rows.at(-1))
+}
+
+/**
+ * Whether these rows fit "start and destination only" without losing
+ * anything: at most two stops, none reached yet, and no second time at either.
+ */
+export function fitsEnds(rows: readonly { stopId: string | null, arrival: string, departure: string, locked: boolean }[]): boolean {
+  const used = rows.length > 2 ? rows.filter(r => r.stopId) : rows
+  return used.length <= 2 && !used.some(r => r.locked || (r.arrival && r.departure))
+}
+
+/** A trip along a route is shown to the end of its day, and at least this long after its start. */
+export const ROUTE_TRIP_VISIBLE_MS = 6 * 60 * 60 * 1000
+
 export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' | 'invalid_time'
 
 /**
@@ -185,7 +228,8 @@ export function liveDelayMinutes(
 export function plannedInstant(input: string, serviceDate: string, timeZone: string): string | null | undefined {
   // Full-width digits and colon (Japanese input) read as ASCII.
   const text = input.normalize('NFKC').trim()
-  if (!text) return null
+  // No date chosen yet: no instant either.
+  if (!text || !serviceDate) return null
   const m = /^(\d{1,2}:\d{2})(?::(\d{2}))?$/.exec(text)
   const seconds = m ? parseTimeOfDay(m[1]!) : null
   if (seconds === null || (m![2] !== undefined && Number(m![2]) > 59)) return undefined
@@ -213,13 +257,14 @@ export function plannedInput(iso: string | null, serviceDate: string, timeZone: 
 /**
  * What the Today page's live trip row shows (office#16). A live trip with a
  * pattern follows its route: its stops are the pattern's stops and it has no
- * planned times, so the row shows when it actually started (and ended) and
+ * planned times, so the row shows from when it may start, then when it
+ * actually started (and ended) and
  * the ETA of the next stop. A trip with planned stops shows its first and
  * last planned time. Times are "HH:MM" from the service date ("25:10" after
  * midnight); null where there is nothing to show yet.
  */
 export type LiveRowSummary =
-  | { followsRoute: true, stops: number, started: string | null, ended: string | null, next: string | null }
+  | { followsRoute: true, stops: number, earliest: string | null, started: string | null, ended: string | null, next: string | null }
   | { followsRoute: false, stops: number, from: string | null, to: string | null }
 
 export function liveRowSummary(
@@ -227,6 +272,7 @@ export function liveRowSummary(
     pattern_id: string | null
     service_date: string
     status: string
+    not_before: string | null
     started_at: string | null
     ended_at: string | null
     stop_events: readonly { stop_sequence: number, state: string, eta: string | null }[]
@@ -249,6 +295,7 @@ export function liveRowSummary(
     return {
       followsRoute: true,
       stops: patternStopCount,
+      earliest: clock(inst.not_before),
       started: clock(inst.started_at),
       ended: clock(inst.ended_at),
       next: clock(next?.eta),
@@ -303,10 +350,12 @@ export function notBeforeParam(notBefore: string | null, saved: string | null | 
 }
 
 /** A save_live_trip refusal staff can act on, as a key under `live.errors`; null: show it as it is. */
-export function liveTripSaveError(err: unknown): 'not_before_refused' | null {
+export function liveTripSaveError(err: unknown): 'not_before_refused' | 'route_not_ready' | null {
   if (!err || typeof err !== 'object') return null
   const { code, message } = err as { code?: unknown, message?: unknown }
-  return code === '22023' && typeof message === 'string' && /earliest start is after the end of the trip/.test(message)
-    ? 'not_before_refused'
-    : null
+  if (typeof message !== 'string') return null
+  if (code === '22023' && /earliest start is after the end of the trip/.test(message)) return 'not_before_refused'
+  // Changed meanwhile: archived, switched off, or without its line or stops.
+  if (/^(pattern archived|the pattern needs at least two stops|the pattern has no shape|the route of the pattern is not active)$/.test(message)) return 'route_not_ready'
+  return null
 }
