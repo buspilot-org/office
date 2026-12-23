@@ -215,12 +215,12 @@
     },
     {
       "entry_point": "return path after sign-in",
-      "parameter": "the path saved in the redirect cookie (from the link the visitor followed)",
+      "parameter": "the next parameter of the sign-in address (from the link the visitor followed)",
       "attacker_controllable": "yes",
       "component": "staff-sign-in",
       "caller_must_enforce": "none — P-REDIRECT-SAME-SITE",
       "provenance": "documented",
-      "source": "nuxt.config.ts redirectOptions; app/pages/login.vue:138 safeTarget"
+      "source": "app/utils/signInTarget.ts comment on signInTarget"
     },
     {
       "entry_point": "any page",
@@ -451,11 +451,11 @@
   "environment": {
     "assumes": [
       "**Transport**: HTTPS to Supabase, the Engine and the map hosts; the phone setup and bus phone codes refuse non-HTTPS URLs except `http` on this computer. The production host itself is HTTPS-only when read on 2026-12-02: it answers a plain `http://` request with a `301` to the same `https://` URL, and its HTTPS responses carry `Strict-Transport-Security: max-age=2592000` (one month, without `includeSubDomains` or preload); both are Cloudflare zone settings outside this repository.",
-      "**Session**: `@nuxtjs/supabase` with `useSsrCookies: false`: \"the session lives in the browser only\", which with `supabase-js` means `localStorage` of the site's origin. The path to return to after sign-in is kept in a cookie (`saveRedirectToCookie: true`).",
+      "**Session**: `@nuxtjs/supabase` with `useSsrCookies: false`: \"the session lives in the browser only\", which with `supabase-js` means `localStorage` of the site's origin. The page to open after sign-in is kept in the `next` parameter of the sign-in address.",
       "**Build-time configuration**: `NUXT_PUBLIC_*` values, `SUPABASE_URL` and `SUPABASE_KEY` are read at build time and embedded in the static files; the CSP is computed from the same build.",
       "**Concurrency**: several staff can edit the same operator at once; races are settled by the server (an optimistic lock on `save_pattern_stops`, one transaction per `save_live_trip`).",
       "**Outbound network, at build time**: the npm registry (install), and the map style URL in its four variants plus the TileJSON documents they name, each with a 20-second timeout.",
-      "**Browser storage**: `localStorage` holds the Supabase session, the selected operator ID (`buspilot_operator`), the screen colour choice (`buspilot_theme`) and the IDs of the operators whose first steps an owner hid (`buspilot_first_steps_hidden`, at most 20); cookies hold the locale (`buspilot_locale`) and the return path after sign-in. The stored operator ID is used only when it is one of the user's own memberships (`app/composables/useOperator.ts:116`).",
+      "**Browser storage**: `localStorage` holds the Supabase session, the selected operator ID (`buspilot_operator`), the screen colour choice (`buspilot_theme`) and the IDs of the operators whose first steps an owner hid (`buspilot_first_steps_hidden`, at most 20); a cookie holds the locale (`buspilot_locale`). The stored operator ID is used only when it is one of the user's own memberships (`app/composables/useOperator.ts:116`).",
       "**Storage writes**: branding images under `<operator id>/` in the `operator-branding` bucket, and deletion of the operator's replaced images after a save.",
       "**Logs**: Office logs nothing of its own; Cloudflare keeps request metadata for the site by its own rules (§1.8)."
     ],
@@ -641,7 +641,7 @@
       "severity_tier": "security",
       "conditions": "after sign-in only a path on this site",
       "provenance": "documented",
-      "source": "app/pages/login.vue safeTarget"
+      "source": "app/utils/signInTarget.ts comment on signInTarget"
     },
     {
       "property": "P-NO-ACCOUNT-HINT-IN-UI",
@@ -818,8 +818,7 @@
     "read or change another operator's data through Office",
     "run script or a spreadsheet formula in an owner's session or file",
     "see pages their role does not open",
-    "send the staff member to another site after sign-in (also through the return-path cookie, which another host of the domain could set",
-    "safeTarget checks it either way)",
+    "send the staff member to another site after sign-in (also through a next parameter of their own, which signInTarget checks)",
     "open a page with chosen parameters",
     "learn whether an address is staff or has an account",
     "flood a staff address with sign-in emails (bounded by Supabase Auth's limits, server model)",

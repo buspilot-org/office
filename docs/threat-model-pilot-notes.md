@@ -195,7 +195,8 @@ is filed, and it is done (#64).
    README's "Deploys" bullet could say so.
 8. **Tighten the return-path check** in `app/pages/login.vue` `safeTarget` to
    also refuse a tab or newline after the first `/`; harmless today because
-   the router resolves the path inside the app.
+   the router resolves the path inside the app. (Done with office#175:
+   `app/utils/signInTarget.ts`.)
 
 ## Follow-up 2026-12-02 (#64)
 

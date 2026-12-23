@@ -99,8 +99,8 @@ host_side_effects:
   - spa
   - staff-sign-in
   - staff-sign-up
-  conditions: 'localStorage: Supabase session, selected operator ID, theme, the operators whose first steps were hidden; cookies:
-    locale and the return path'
+  conditions: 'localStorage: Supabase session, selected operator ID, theme, the operators whose first steps were hidden; cookie:
+    locale'
   provenance:
     kind: documented
     source: nuxt.config.ts supabase and i18n blocks; app/composables/useOperator.ts; app/components/FirstSteps.vue header
@@ -212,14 +212,14 @@ entry_points:
 - id: return path after sign-in
   component: staff-sign-in
   parameters:
-  - name: the path saved in the redirect cookie (from the link the visitor followed)
+  - name: the next parameter of the sign-in address (from the link the visitor followed)
     attacker_controllable: true
     control_kinds:
     - data
     caller_must_enforce: none — P-REDIRECT-SAME-SITE
     provenance:
       kind: documented
-      source: nuxt.config.ts redirectOptions; app/pages/login.vue:138 safeTarget
+      source: app/utils/signInTarget.ts comment on signInTarget
 - id: any page
   component: spa
   parameters:
@@ -633,7 +633,7 @@ contract_dimensions:
   property_id: P-REDIRECT-SAME-SITE
   provenance:
     kind: documented
-    source: app/pages/login.vue:138
+    source: app/utils/signInTarget.ts comment on signInTarget
 - component: staff-sign-in
   dimension: reference-lifecycle
   status: disclaimed
@@ -1162,13 +1162,12 @@ adversaries:
   excluded_capabilities:
   - the staff member's mailbox or code
   goals:
-  - send the staff member to another site after sign-in (also through the return-path cookie, which another host of the domain
-    could set
-  - safeTarget checks it either way)
+  - send the staff member to another site after sign-in (also through a next parameter of their own, which signInTarget
+    checks)
   - open a page with chosen parameters
   provenance:
     kind: documented
-    source: app/pages/login.vue safeTarget
+    source: app/utils/signInTarget.ts comment on signInTarget
 - name: visitor-without-a-session
   scope: in
   capabilities:
@@ -1608,7 +1607,7 @@ properties_claimed:
   - x-open-redirect
   provenance:
     kind: documented
-    source: app/pages/login.vue safeTarget
+    source: app/utils/signInTarget.ts comment on signInTarget
 - id: P-NO-ACCOUNT-HINT-IN-UI
   kind: confidentiality
   components:
