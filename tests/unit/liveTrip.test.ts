@@ -12,6 +12,9 @@ import {
   plannedInput,
   plannedInstant,
   planStops,
+  returnStops,
+  returnTimeError,
+  returnTitle,
   riderTimesMissing,
   savedKind,
   stopTimeErrors,
@@ -347,5 +350,26 @@ describe('kinds of live trips (office#18)', () => {
     expect(liveTripSaveError({ code: '55000', message: 'pattern archived' })).toBe('route_not_ready')
     expect(liveTripSaveError({ code: '22023', message: 'the pattern has no shape' })).toBe('route_not_ready')
     expect(liveTripSaveError({ code: '22023', message: 'something else' })).toBeNull()
+  })
+})
+
+describe('the way back (office#66)', () => {
+  it('visits the stops in reverse with times at both ends', () => {
+    expect(returnStops([{ stop_id: 'a' }, { stop_id: 'b' }, { stop_id: 'c' }], at('06:00'), at('08:00'))).toEqual([
+      { stop_sequence: 10, stop_id: 'c', planned_arrival: null, planned_departure: at('06:00') },
+      { stop_sequence: 20, stop_id: 'b', planned_arrival: null, planned_departure: null },
+      { stop_sequence: 30, stop_id: 'a', planned_arrival: at('08:00'), planned_departure: null },
+    ])
+  })
+  it('is named after the way there, within the limit', () => {
+    expect(returnTitle({ ja: '練習試合', en: 'Away game' }, 80)).toEqual({ ja: '練習試合（帰り）', en: 'Away game (return)' })
+    expect(returnTitle({ ja: 'あ'.repeat(80) }, 80).ja).toHaveLength(80)
+  })
+  it('leaves after the bus arrived, and arrives after it left', () => {
+    expect(returnTimeError(at('06:00'), at('08:00'), at('02:30'))).toBeNull()
+    expect(returnTimeError(null, null, at('02:30'))).toBeNull()
+    expect(returnTimeError(at('02:00'), null, at('02:30'))).toBe('return_before_arrival')
+    expect(returnTimeError(at('06:00'), at('05:00'), null)).toBe('arrival_before_departure')
+    expect(returnTimeError(undefined, null, null)).toBe('invalid_time')
   })
 })

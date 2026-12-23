@@ -614,7 +614,6 @@
     "moveDown": "Move down",
     "addStop": "Add stop",
     "reached": "The bus has reached this stop; it cannot be changed",
-    "newStopsLater": "New stops can be created on the Stops page.",
     "audiences": "Audiences that see the trip",
     "audiencesHint": "Members of the chosen audiences see this trip.",
     "audiencesWithRoute": "The route's audiences see it, and the audiences chosen here too.",
@@ -645,7 +644,9 @@
       "date_past": "The date cannot be in the past",
       "not_before_after_end": "Must not be after the trip ends (the last stop's time, else the end of the day, or Visible until)",
       "not_before_refused": "Not saved: the earliest start is after the trip ends. Choose an earlier time, or leave it empty.",
-      "route_not_ready": "Not saved: this route cannot be used right now. On the Routes page, check that it is active and has its stops and its line on the map."
+      "route_not_ready": "Not saved: this route cannot be used right now. On the Routes page, check that it is active and has its stops and its line on the map.",
+      "return_before_arrival": "The return must leave after the outbound trip arrives",
+      "arrival_before_departure": "Arrival must be after departure"
     },
     "today": "Today",
     "visibleUntilAuto": "Automatic (2 hours after the last stop)",
@@ -684,7 +685,18 @@
     "twoStopsNeeded": "A trip that riders see needs at least two stops: where it leaves and where it arrives.",
     "planFailed": "The stops of this trip could not be loaded, so it cannot be saved. Close it and open it again.",
     "kindFixed": "A saved trip cannot be changed to the kinds that are greyed out.",
-    "endsDisabled": "\"Start and destination only\" is for up to two stops with one time each."
+    "endsDisabled": "\"Start and destination only\" is for up to two stops with one time each.",
+    "copy": "Copy to another day",
+    "copyTitle": "Copy live trip",
+    "copyHint": "Choose the service date. Everything else is copied and can be changed. The original trip stays as it is.",
+    "newPlace": "Add a new place",
+    "newPlaceAsk": "If you need a new place, ask an owner or editor.",
+    "withReturn": "Also create the return trip",
+    "returnHint": "A separate trip to the same stops in reverse order, with \"(return)\" added to its name. Same vehicle and audiences.",
+    "returnDeparture": "Return departure",
+    "returnArrival": "Return arrival (about)",
+    "returnArrivalOptional": "Return arrival (optional)",
+    "returnNotSaved": "The outbound trip is saved. The return trip is not saved yet. Saving again saves only the return trip."
   },
   "staff": {
     "title": "Drivers and assistants",

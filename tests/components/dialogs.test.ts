@@ -409,6 +409,94 @@ describe('LiveTripDialog kinds (office#18)', () => {
   })
 })
 
+describe('LiveTripDialog copy and way back (office#66)', () => {
+  // A trip that already ran, its first stop reached.
+  const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '練習試合' }, vehicle_id: 'v1', route_id: null, pattern_id: null, visible_until: '2026-11-26T05:00:00+00:00', not_before: '2026-11-25T23:30:00+00:00', status: 'completed' as const }
+  const tables: Record<string, unknown> = {
+    trip_instance_stop: [
+      { stop_sequence: 10, stop_id: 's1', planned_arrival: null, planned_departure: '2026-11-26T00:00:00+00:00' },
+      { stop_sequence: 20, stop_id: 's2', planned_arrival: '2026-11-26T02:30:00+00:00', planned_departure: null },
+    ],
+    stop_event: [{ stop_sequence: 10, state: 'departed' }],
+    trip_instance_audience: [{ audience_id: 'a1', can_see_map: true }],
+  }
+  const button = (id: string) => byTestId(id)[0] as HTMLButtonElement
+  async function type(id: string, value: string) {
+    const el = byTestId(id)[0]!.querySelector('input') as HTMLInputElement
+    el.value = value
+    el.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+  const sent = (n: number) => fake.client.rpc.mock.calls[n]!.at(1) as Record<string, unknown>
+  async function copy() {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => tables[table] ?? [])
+    const wrapper = await mountSuspended(LiveTripDialog, { props: { modelValue: true, copy: true, trip, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('saves a new trip on the chosen day with everything else as it was', async () => {
+    await copy()
+    // The day is the person's choice; nothing of the finished trip is locked.
+    expect(button('live-save').disabled).toBe(true)
+    expect(body().textContent).not.toContain('it cannot be changed')
+    await type('live-date', '2099-05-10')
+    button('live-save').click()
+    await flushPromises()
+    expect(fake.client.rpc).toHaveBeenCalledTimes(1)
+    expect(sent(0)).toMatchObject({
+      p_trip_id: undefined,
+      p_title: { ja: '練習試合' },
+      p_vehicle_id: 'v1',
+      p_service_date: '2099-05-10',
+      p_not_before: '2099-05-09T23:30:00.000Z',
+      p_visible_until: '2099-05-10T04:30:00.000Z',
+      p_stops: [
+        { stop_sequence: 10, stop_id: 's1', planned_arrival: null, planned_departure: '2099-05-10T00:00:00.000Z' },
+        { stop_sequence: 20, stop_id: 's2', planned_arrival: '2099-05-10T02:30:00.000Z', planned_departure: null },
+      ],
+      p_audiences: [{ audience_id: 'a1', can_see_map: true }],
+    })
+  })
+
+  it('saves the way back too, and after a failure only that one again', async () => {
+    const wrapper = await copy()
+    await type('live-date', '2099-05-10')
+    ;(byTestId('live-with-return')[0]!.querySelector('input') ?? byTestId('live-with-return')[0] as HTMLInputElement).click()
+    await flushPromises()
+    expect(button('live-save').disabled).toBe(true)
+    await type('live-return-departure', '11:00')
+    expect(byTestId('live-return-error')[0]!.textContent).toContain('after the outbound trip arrives')
+    await type('live-return-departure', '15:00')
+    // Riders see it, so it needs its arrival too.
+    expect(button('live-save').disabled).toBe(true)
+    await type('live-return-arrival', '17:30')
+    fake.client.rpc.mockResolvedValueOnce({ data: {}, error: null } as never)
+      .mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } } as never)
+    button('live-save').click()
+    await flushPromises()
+    expect(fake.client.rpc).toHaveBeenCalledTimes(2)
+    expect(sent(1)).toMatchObject({
+      p_title: { ja: '練習試合（帰り）' },
+      p_service_date: '2099-05-10',
+      p_visible_until: '2099-05-10T10:30:00.000Z',
+      p_stops: [
+        { stop_sequence: 10, stop_id: 's2', planned_arrival: null, planned_departure: '2099-05-10T06:00:00.000Z' },
+        { stop_sequence: 20, stop_id: 's1', planned_arrival: '2099-05-10T08:30:00.000Z', planned_departure: null },
+      ],
+      p_audiences: [{ audience_id: 'a1', can_see_map: true }],
+    })
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(byTestId('live-return-not-saved')).toHaveLength(1)
+    button('live-save').click()
+    await flushPromises()
+    expect(fake.client.rpc).toHaveBeenCalledTimes(3)
+    expect(sent(2)).toEqual(sent(1))
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+})
+
 describe('DriverVehicleDialog', () => {
   it('inserts new assignments and deletes removed ones', async () => {
     operatorState(['ja'])

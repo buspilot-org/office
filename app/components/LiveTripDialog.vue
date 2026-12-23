@@ -6,18 +6,26 @@
 // arrival time; without them it stays for staff only. Drivers create trips
 // for their own vehicles; the server checks that (staff_trip_access).
 //
+// A saved trip can be copied to another day (office#66): the form opens with
+// all it has but the date. The way back can be saved in the same go, as a
+// trip of its own. A place that is not among the stops yet is added here.
+//
 // One call saves the whole form (save_live_trip: trip, planned stops and
 // audiences in one transaction, with the caller's rights). If it fails,
 // nothing is saved and the dialog stays open with what was typed.
 import type { Database, Json } from '~/types/database.types'
 import type { LiveTripKind, NotBeforeError, PlannedStop, StopTimeError } from '~/utils/liveTrip'
 import type { PerParentKey } from '~/utils/limits'
+import type { StopItem } from '~/utils/stopList'
+import type { LngLat } from '~/utils/wkb'
 
 type T = Database['public']['Tables']
 export type LiveTripRow = Pick<T['trip_instance']['Row'], 'id' | 'service_date' | 'title' | 'vehicle_id' | 'route_id' | 'pattern_id' | 'visible_until' | 'not_before' | 'status'>
 
 const props = defineProps<{
   trip: LiveTripRow | null
+  /** `trip` is copied to a new one, not edited. */
+  copy?: boolean
   vehicles: readonly { id: string, name: string }[]
   routes: readonly { id: string, name: unknown, visibility: string | null, active?: boolean }[]
   /** For trips along a route, in the order to list them. */
@@ -40,6 +48,8 @@ const notify = useNotify()
 interface StopForm { key: number, origin: number | null, stopId: string | null, arrival: string, departure: string, locked: boolean }
 interface AudienceForm { on: boolean, map: boolean }
 
+// The trip being edited; null for a new one, also a copy.
+const edited = computed(() => (props.copy ? null : props.trip))
 const tripId = ref<string | null>(null)
 const serviceDate = ref('')
 const title = ref<I18nText>({})
@@ -49,7 +59,7 @@ const kind = ref<LiveTripKind>('stops')
 const chosenRouteId = ref<string | null>(null)
 const patternId = ref<string | null>(null)
 const routeId = computed(() => (kind.value === 'route'
-  ? props.patterns.find(p => p.id === patternId.value)?.route_id ?? props.trip?.route_id ?? null
+  ? props.patterns.find(p => p.id === patternId.value)?.route_id ?? edited.value?.route_id ?? null
   : chosenRouteId.value))
 const visibleUntil = ref('')
 // Earliest start, as typed ("15:00", "25:10" after midnight on the service date).
@@ -70,12 +80,20 @@ const savedRouteId = ref<string | null>(null)
 // Shown before a save that removes or re-creates planned stops.
 const confirmLoss = ref(false)
 const busy = ref(false)
+// The way back, saved with a new trip.
+const withReturn = ref(false)
+const returnDeparture = ref('')
+const returnArrival = ref('')
+// The way there was saved but the way back was not: saving again saves only that.
+const outboundSaved = ref(false)
 let nextKey = 0
 
 const isDriver = computed(() => props.ownVehicleIds !== null)
 // Set when the dialog opens (the page may stay open past midnight).
 const today = ref('')
 const VISIBLE_AFTER_LAST_STOP_MS = 2 * 60 * 60 * 1000
+// A way back for staff only may have no arrival time: room for a long drive.
+const RETURN_WITHOUT_ARRIVAL_MS = 12 * 60 * 60 * 1000
 const tz = computed(() => op.timezone.value)
 
 function emptyAudiences(): Record<string, AudienceForm> {
@@ -85,27 +103,34 @@ function emptyAudiences(): Record<string, AudienceForm> {
 watch(open, async (isOpen) => {
   if (!isOpen) return
   const tr = props.trip
+  const copy = !!tr && !!props.copy
   today.value = dateInTimeZone(new Date(), tz.value)
-  tripId.value = tr?.id ?? null
-  serviceDate.value = tr?.service_date ?? today.value
+  tripId.value = copy ? null : tr?.id ?? null
+  // A copy: the person chooses the day.
+  serviceDate.value = copy ? '' : tr?.service_date ?? today.value
   title.value = i18nFormValue(tr?.title, op.languages.value)
-  vehicleId.value = tr ? tr.vehicle_id : (props.ownVehicleIds?.length === 1 ? props.ownVehicleIds[0]! : null)
+  const own = props.ownVehicleIds
+  vehicleId.value = tr && !(copy && own && !own.includes(tr.vehicle_id ?? '')) ? tr.vehicle_id : (own?.length === 1 ? own[0]! : null)
   kind.value = tr?.pattern_id ? 'route' : 'stops'
   chosenRouteId.value = tr?.route_id ?? null
-  patternId.value = tr?.pattern_id ?? null
+  patternId.value = tr?.pattern_id && (!copy || props.patterns.some(p => p.id === tr.pattern_id && usable(p))) ? tr.pattern_id : null
   savedRouteId.value = tr?.route_id ?? null
   // New trips: empty = until a while after the last stop (see save).
-  visibleUntil.value = tr ? toLocalInput(tr.visible_until, tz.value) : ''
-  notBefore.value = tr ? plannedInput(tr.not_before, serviceDate.value, tz.value) : ''
+  visibleUntil.value = tr && !copy ? toLocalInput(tr.visible_until, tz.value) : ''
+  notBefore.value = tr ? plannedInput(tr.not_before, tr.service_date, tz.value) : ''
   notBeforeShown.value = !!notBefore.value
   stopRows.value = []
   confirmLoss.value = false
+  withReturn.value = false
+  returnDeparture.value = ''
+  returnArrival.value = ''
+  outboundSaved.value = false
   audienceForm.value = emptyAudiences()
   savedStops.value = []
   savedAudiences.value = []
   planLoaded.value = false
   planFailed.value = false
-  if (tr) await loadPlan(tr.id)
+  if (tr) await loadPlan(tr)
   else stopRows.value = [newRow(), newRow()]
 }, { immediate: true })
 
@@ -120,43 +145,47 @@ function newRow(): StopForm {
 }
 
 /** Saved planned stops, their progress and audiences of a trip, into the form. */
-async function loadPlan(id: string) {
+async function loadPlan({ id, service_date }: LiveTripRow) {
+  const isCopy = !!props.copy
   loadingPlan.value = true
   const [st, ev, au] = await Promise.all([
     supabase.from('trip_instance_stop').select('stop_sequence, stop_id, planned_arrival, planned_departure').eq('trip_instance_id', id).order('stop_sequence'),
     supabase.from('stop_event').select('stop_sequence, state').eq('trip_instance_id', id),
     props.audiences ? supabase.from('trip_instance_audience').select('audience_id, can_see_map').eq('trip_instance_id', id) : null,
   ])
-  // Another trip was opened meanwhile.
-  if (props.trip?.id !== id || !open.value) return
+  // Another trip was opened meanwhile, or this one to copy instead.
+  if (props.trip?.id !== id || isCopy !== !!props.copy || !open.value) return
   loadingPlan.value = false
   const failed = [st, ev, au].find(r => r?.error)
   if (failed?.error) {
     planFailed.value = true
     return notify.error(failed.error)
   }
-  savedStops.value = st.data ?? []
-  savedAudiences.value = au?.data ?? []
+  const plan = st.data ?? []
+  const chosen = au?.data ?? []
+  // Nothing of a copy is saved yet: its stops are new ones.
+  savedStops.value = props.copy ? [] : plan
+  savedAudiences.value = props.copy ? [] : chosen
   planLoaded.value = true
   const reached = new Set((ev.data ?? []).filter(e => e.state !== 'upcoming' && e.state !== 'approaching').map(e => e.stop_sequence))
-  stopRows.value = savedStops.value.map(s => ({
+  stopRows.value = plan.map(s => ({
     key: nextKey++,
-    origin: s.stop_sequence,
+    origin: props.copy ? null : s.stop_sequence,
     stopId: s.stop_id,
-    arrival: plannedInput(s.planned_arrival, serviceDate.value, tz.value),
-    departure: plannedInput(s.planned_departure, serviceDate.value, tz.value),
-    locked: reached.has(s.stop_sequence),
+    arrival: plannedInput(s.planned_arrival, service_date, tz.value),
+    departure: plannedInput(s.planned_departure, service_date, tz.value),
+    locked: !props.copy && reached.has(s.stop_sequence),
   }))
   kind.value = savedKind(props.trip?.pattern_id ?? null, stopRows.value)
   const form = emptyAudiences()
-  for (const a of savedAudiences.value) form[a.audience_id] = { on: true, map: a.can_see_map }
+  for (const a of chosen) form[a.audience_id] = { on: true, map: a.can_see_map }
   audienceForm.value = form
 }
 
 // Choices
 // Drivers pick one of their vehicles; a trip that any vehicle may run (no
 // vehicle) can stay so when a driver edits it.
-const driverKeepsAnyVehicle = computed(() => isDriver.value && !!props.trip && props.trip.vehicle_id === null)
+const driverKeepsAnyVehicle = computed(() => isDriver.value && !!edited.value && edited.value.vehicle_id === null)
 const vehicleItems = computed(() => {
   const list = isDriver.value ? props.vehicles.filter(v => props.ownVehicleIds!.includes(v.id)) : props.vehicles
   return [
@@ -171,16 +200,63 @@ const routeItems = computed(() => [
 // The route's name, then the pattern's (a route can have several: there and
 // back, or by way of another stop). Only those the engine can follow: it needs
 // the line the bus drives.
+function usable(p: (typeof props.patterns)[number]) {
+  return !p.archived_at && !!p.shape_id && props.routes.find(r => r.id === p.route_id)?.active !== false
+}
 const patternItems = computed(() => props.patterns
-  .filter(p => p.id === patternId.value || (!p.archived_at && p.shape_id && props.routes.find(r => r.id === p.route_id)?.active !== false))
+  .filter(p => p.id === patternId.value || usable(p))
   .map(p => ({ value: p.id, title: [text(props.routes.find(r => r.id === p.route_id)?.name), p.name].filter(Boolean).join(' · ') })))
-const stopItems = computed(() => props.stops.map(s => ({ value: s.id, title: text(s.name) })))
+// Places added here that the page's list does not have yet.
+const addedStops = shallowRef<{ id: string, name: unknown }[]>([])
+const stopItems = computed(() => [...props.stops, ...addedStops.value.filter(a => !props.stops.some(s => s.id === a.id))]
+  .map(s => ({ value: s.id, title: text(s.name) })))
 const routeVisibility = computed(() => {
   if (!routeId.value) return null
   const r = props.routes.find(x => x.id === routeId.value)
   return r ? (r.visibility ?? op.operator.value?.default_visibility ?? 'invited_eta') : null
 })
 const mapCapped = computed(() => routeVisibility.value === 'invited_eta')
+
+// A new place (office#66): a stop like any other, so it can be chosen again next time.
+const placeOpen = ref(false)
+const placeStops = shallowRef<StopItem[] | null>(null)
+const placeBusy = ref(false)
+const placeNear = computed(() => {
+  const chosen = stopRows.value.flatMap(r => placeStops.value?.find(s => s.id === r.stopId)?.coordinates ?? [])
+  return chosen.length > 0 ? chosen.slice(0, 2) as LngLat : placeStops.value?.find(s => s.coordinates)?.coordinates ?? null
+})
+async function readStops() {
+  const operatorId = op.currentId.value
+  if (!operatorId) return false
+  placeBusy.value = true
+  try {
+    placeStops.value = (await cachedStops(supabase, operatorId, { routes: false })).stops
+    return op.currentId.value === operatorId
+  }
+  catch (err) {
+    notify.error(err)
+    return false
+  }
+  finally {
+    placeBusy.value = false
+  }
+}
+async function newPlace() {
+  if (await readStops()) placeOpen.value = true
+}
+async function placeSaved(id: string) {
+  forgetReferences(op.currentId.value, ['stops', 'stopsBare'])
+  if (await readStops()) usePlace(id)
+}
+/** Into the first row without a stop; with planned stops, else as a new last stop. */
+function usePlace(id: string) {
+  const stop = placeStops.value?.find(s => s.id === id)
+  if (!stop) return
+  addedStops.value = [...addedStops.value.filter(a => a.id !== id), { id, name: stop.name }]
+  const empty = stopRows.value.find(r => !r.stopId)
+  if (empty) empty.stopId = id
+  else if (kind.value === 'stops' && stopRows.value.length < LIST_MAX.stopsPerLiveTrip) stopRows.value.push({ ...newRow(), stopId: id })
+}
 
 // Kinds. A saved trip along a route stays one, and the others cannot become one.
 const KINDS: LiveTripKind[] = ['route', 'stops', 'ends']
@@ -262,6 +338,16 @@ const timesMissing = computed(() => !!serviceDate.value
   && (tripId.value ? planLoaded.value && props.trip?.status === 'planned' : true)
   && riderTimesMissing(kind.value, shared.value || timedBefore.value, notBeforeIso.value, plannedRows.value))
 
+// The way back: only for a new trip that does not follow a route.
+const hasReturn = computed(() => withReturn.value && !tripId.value && kind.value !== 'route')
+const returnTimes = computed(() => ({
+  departure: plannedInstant(returnDeparture.value, serviceDate.value, tz.value),
+  arrival: plannedInstant(returnArrival.value, serviceDate.value, tz.value),
+}))
+const returnError = computed(() => returnTimeError(returnTimes.value.departure, returnTimes.value.arrival, plannedTimes.value.at(-1) ?? null))
+const returnOk = computed(() => !hasReturn.value
+  || (stopRows.value.length > 1 && !!returnTimes.value.departure && !returnError.value && (!shared.value || !!returnTimes.value.arrival)))
+
 // The server takes at most 200 stops and 50 audiences per live trip.
 const chosenAudiences = computed(() => Object.values(audienceForm.value).filter(a => a.on).length)
 const tooManyStops = computed(() => stopRows.value.length > LIST_MAX.stopsPerLiveTrip)
@@ -277,12 +363,14 @@ const valid = computed(() =>
   && (!isDriver.value || !!vehicleId.value || driverKeepsAnyVehicle.value)
   && (kind.value === 'route' ? !!patternId.value : stopRows.value.length > 0 && stopRows.value.every(r => !!r.stopId))
   && !timesMissing.value
+  && returnOk.value
   && !tooManyStops.value
   && !tooManyAudiences.value
   && timeErrors.value.every(e => e === null)
   && !visibleUntilError.value
   && !notBeforeErr.value
-  && (tripId.value ? planLoaded.value : serviceDate.value >= today.value),
+  && (!props.trip || planLoaded.value)
+  && (!!tripId.value || serviceDate.value >= today.value),
 )
 
 // The planned stops to save, with their sequences. Stops that the save
@@ -314,20 +402,10 @@ async function save(confirmed = false) {
   // replace the saved values (an omitted argument is null and clears it).
   // The service date cannot change after creation. Drivers do not manage
   // audiences: without the list the server keeps them as they are.
-  const { error } = await supabase.rpc('save_live_trip', {
-    p_trip_id: tripId.value ?? undefined,
+  const common = {
     p_operator_id: operatorId,
-    p_title: cleanI18nText(title.value)!,
     p_vehicle_id: vehicleId.value ?? undefined,
     p_route_id: routeId.value ?? undefined,
-    p_visible_until: visibleUntilIso.value ?? undefined,
-    p_service_date: tripId.value ? undefined : serviceDate.value,
-    // Empty: removes a saved earliest start ('-infinity'), else none.
-    p_not_before: notBeforeParam(notBeforeIso.value ?? null, props.trip?.not_before, notBeforeShown.value),
-    // Along a route: only for a new trip (it cannot change), and without planned stops.
-    ...(kind.value === 'route'
-      ? (tripId.value ? {} : { p_pattern_id: patternId.value! })
-      : { p_stops: stopPlan.value.stops as unknown as Json }),
     // Along a route, the route's riders see it. The rider app does not list
     // such a trip for other audiences, so none are chosen; saved ones stay.
     p_audiences: kind.value === 'route'
@@ -337,7 +415,40 @@ async function save(confirmed = false) {
           .filter(([, a]) => a.on)
           .map(([audienceId, a]) => ({ audience_id: audienceId, can_see_map: effectiveMapPermission(a.map, routeVisibility.value) }))
       : undefined,
+  }
+  const name = cleanI18nText(title.value)!
+  const there = () => supabase.rpc('save_live_trip', {
+    ...common,
+    p_trip_id: tripId.value ?? undefined,
+    p_title: name,
+    p_visible_until: visibleUntilIso.value ?? undefined,
+    p_service_date: tripId.value ? undefined : serviceDate.value,
+    // Empty: removes a saved earliest start ('-infinity'), else none.
+    p_not_before: notBeforeParam(notBeforeIso.value ?? null, edited.value?.not_before, notBeforeShown.value),
+    // Along a route: only for a new trip (it cannot change), and without planned stops.
+    ...(kind.value === 'route'
+      ? (tripId.value ? {} : { p_pattern_id: patternId.value! })
+      : { p_stops: stopPlan.value.stops as unknown as Json }),
   })
+  // The way back is a trip of its own, so riders see each with its times.
+  const back = () => {
+    const departure = returnTimes.value.departure!
+    const arrival = returnTimes.value.arrival ?? null
+    return supabase.rpc('save_live_trip', {
+      ...common,
+      p_title: returnTitle(name, TEXT_MAX.name),
+      p_service_date: serviceDate.value,
+      p_visible_until: new Date(new Date(arrival ?? departure).getTime() + (arrival ? VISIBLE_AFTER_LAST_STOP_MS : RETURN_WITHOUT_ARRIVAL_MS)).toISOString(),
+      p_stops: returnStops(plannedRows.value, departure, arrival) as unknown as Json,
+    })
+  }
+  let { error } = outboundSaved.value ? { error: null } : await there()
+  if (!error && hasReturn.value) {
+    outboundSaved.value = true
+    error = (await back()).error
+    // The way there is saved: the page shows it, the form stays for the way back.
+    if (error) emit('saved')
+  }
   busy.value = false
   // All or nothing: after an error the saved state is unchanged and the form
   // keeps what was typed, so saving again retries the same change.
@@ -355,8 +466,9 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
 
 <template>
   <v-dialog v-model="open" max-width="860" scrollable>
-    <v-card :title="tripId ? t('live.edit') : t('live.new')" data-testid="live-trip-dialog">
+    <v-card :title="t(tripId ? 'live.edit' : copy ? 'live.copyTitle' : 'live.new')" data-testid="live-trip-dialog">
       <v-card-text>
+        <v-alert v-if="copy" type="info" variant="tonal" density="compact" class="mb-4" data-testid="live-copy-hint">{{ t('live.copyHint') }}</v-alert>
         <I18nTextField v-model="title" :languages="op.languages.value" :label="t('live.tripTitle')" :hint="t('live.tripTitleHint')" :maxlength="TEXT_MAX.name" required />
         <v-row dense>
           <v-col cols="12" sm="4">
@@ -455,7 +567,20 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
         </div>
         <v-btn v-if="kind === 'stops'" size="small" variant="tonal" prepend-icon="mdi-plus" :disabled="stopRows.length >= LIST_MAX.stopsPerLiveTrip" data-testid="live-add-stop" @click="stopRows.push(newRow())">{{ t('live.addStop') }}</v-btn>
         <p v-if="stopRows.length >= LIST_MAX.stopsPerLiveTrip" class="text-caption mt-2" :class="tooManyStops ? 'text-error' : 'text-medium-emphasis'" data-testid="live-stops-cap">{{ capText('stops_per_live_trip', LIST_MAX.stopsPerLiveTrip, tooManyStops) }}</p>
-        <p class="text-caption text-medium-emphasis mt-2">{{ t('live.newStopsLater') }}</p>
+        <v-btn v-if="op.canEdit.value" size="small" variant="text" prepend-icon="mdi-map-marker-plus" :loading="placeBusy" data-testid="live-new-place" @click="newPlace">{{ t('live.newPlace') }}</v-btn>
+        <p v-else class="text-caption text-medium-emphasis mt-2">{{ t('live.newPlaceAsk') }}</p>
+        <template v-if="!tripId">
+          <v-switch v-model="withReturn" :label="t('live.withReturn')" :disabled="outboundSaved" color="primary" density="compact" hide-details class="mt-2" data-testid="live-with-return" />
+          <template v-if="withReturn">
+            <p class="text-caption text-medium-emphasis mb-2">{{ t('live.returnHint') }}</p>
+            <div class="d-flex flex-wrap align-start ga-2">
+              <v-text-field v-model="returnDeparture" :label="t('live.returnDeparture')" placeholder="15:00" hide-details="auto" style="min-width: 150px; max-width: 200px" data-testid="live-return-departure" />
+              <v-text-field v-model="returnArrival" :label="shared ? t('live.returnArrival') : t('live.returnArrivalOptional')" placeholder="17:30" hide-details="auto" style="min-width: 150px; max-width: 200px" data-testid="live-return-arrival" />
+            </div>
+            <p v-if="returnError" class="text-caption text-error mt-1" role="alert" data-testid="live-return-error">{{ t(`live.errors.${returnError}`) }}</p>
+            <v-alert v-if="outboundSaved" type="warning" variant="tonal" density="compact" class="mt-2" data-testid="live-return-not-saved">{{ t('live.returnNotSaved') }}</v-alert>
+          </template>
+        </template>
         </template>
 
         <h3 class="text-subtitle-1 mt-4 mb-1">{{ t('live.audiences') }}</h3>
@@ -530,5 +655,6 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
         <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" data-testid="live-save" @click="save()">{{ t('common.save') }}</v-btn>
       </v-card-actions>
     </v-card>
+    <StopDialog v-if="placeStops" v-model="placeOpen" :stop="null" :stops="placeStops" :near="placeNear" offer-existing @saved="placeSaved" @use="usePlace" />
   </v-dialog>
 </template>

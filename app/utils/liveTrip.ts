@@ -172,6 +172,34 @@ export function fitsEnds(rows: readonly { stopId: string | null, arrival: string
 /** A trip along a route is shown to the end of its day, and at least this long after its start. */
 export const ROUTE_TRIP_VISIBLE_MS = 6 * 60 * 60 * 1000
 
+/** The name of the way back: "… (return)" in each language, within `max` characters. */
+export function returnTitle(title: Record<string, string>, max: number): Record<string, string> {
+  return Object.fromEntries(Object.entries(title).map(([lang, name]) => {
+    const suffix = lang === 'ja' ? '（帰り）' : ' (return)'
+    return [lang, `${name.slice(0, max - suffix.length)}${suffix}`]
+  }))
+}
+
+/** The stops of the way back: the same places in reverse, with a time at the first and the last. */
+export function returnStops(rows: readonly { stop_id: string }[], departure: string, arrival: string | null): PlannedStop[] {
+  return [...rows].reverse().map((row, i, all) => ({
+    stop_sequence: SEQUENCE_STEP * (i + 1),
+    stop_id: row.stop_id,
+    planned_arrival: i > 0 && i === all.length - 1 ? arrival : null,
+    planned_departure: i === 0 ? departure : null,
+  }))
+}
+
+export type ReturnError = 'invalid_time' | 'return_before_arrival' | 'arrival_before_departure'
+
+/** Checks the way back's times (as read by plannedInstant) against the way there. */
+export function returnTimeError(departure: string | null | undefined, arrival: string | null | undefined, outboundEnd: string | null): ReturnError | null {
+  if (departure === undefined || arrival === undefined) return 'invalid_time'
+  if (departure && outboundEnd && departure < outboundEnd) return 'return_before_arrival'
+  if (departure && arrival && arrival < departure) return 'arrival_before_departure'
+  return null
+}
+
 export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' | 'invalid_time'
 
 /**
