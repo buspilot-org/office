@@ -1,9 +1,13 @@
 // office#11: the bar while offline, and what happens when the connection is back.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { VLayout } from 'vuetify/components'
 import OfflineBar from '~/components/OfflineBar.vue'
+
+const api = vi.hoisted(() => ({ session: null as { user: { id: string } } | null, load: vi.fn() }))
+mockNuxtImport('useSupabaseClient', () => () => ({ auth: { getSession: async () => ({ data: { session: api.session } }) } }))
+mockNuxtImport('useOperator', () => () => ({ currentId: useState<string | null>('operator-current', () => null), load: api.load }))
 
 let online = true
 function go(state: boolean) {
@@ -121,5 +125,36 @@ describe('useOperatorLoader back online', () => {
     expect(load).toHaveBeenCalledTimes(1)
     expect(own).toHaveBeenCalledTimes(1)
     ownPage.unmount()
+  })
+})
+
+describe('Office opened while offline', () => {
+  it('reads the operators once the session and the connection are there, then stops', async () => {
+    const current = useState<string | null>('operator-current')
+    current.value = null
+    api.session = null
+    api.load.mockReset()
+    api.load.mockRejectedValueOnce(new Error('Failed to fetch')).mockImplementation(async () => {
+      current.value = 'op-a'
+    })
+    const wrapper = await mountSuspended(defineComponent({
+      setup() {
+        useOperatorBackOnline()
+        return () => h('div')
+      },
+    }))
+    vi.useFakeTimers()
+    go(false)
+    go(true)
+    await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
+    expect(api.load).not.toHaveBeenCalled()
+    api.session = { user: { id: 'user-1' } }
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(api.load).toHaveBeenCalledTimes(2)
+    expect(api.load).toHaveBeenLastCalledWith('user-1')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(api.load).toHaveBeenCalledTimes(2)
+    current.value = null
+    wrapper.unmount()
   })
 })

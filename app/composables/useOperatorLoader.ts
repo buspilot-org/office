@@ -61,9 +61,10 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
   if (options.backOnline !== 'own') {
     onBackOnline((attempt) => {
       if (options.backOnline === 'ifEmpty' && loadedFor === op.currentId.value) return
-      // The first time also when a load from before the drop still hangs.
       if (attempt > 1 && !loading.value && !error.value) return
-      if (attempt === 1 || !loading.value) void runLoad()
+      // A load from before the drop may hang, also in the reference cache.
+      if (attempt === 1) void (loading.value ? reload() : runLoad())
+      else if (!loading.value) void runLoad()
       return attempt < 4 ? 5_000 : undefined
     })
   }
