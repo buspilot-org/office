@@ -20,7 +20,6 @@ mockNuxtImport('useSupabaseClient', () => () => ({
   functions: { invoke: (...a: unknown[]) => invoke(...a) },
 }))
 mockNuxtImport('useSupabaseSession', () => () => ref(null))
-mockNuxtImport('useSupabaseCookieRedirect', () => () => ({ pluck: () => null }))
 
 // A stand-in for Cloudflare's script: remembers the options and lets the
 // test hand out tokens.

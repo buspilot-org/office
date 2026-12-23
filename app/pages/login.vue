@@ -14,7 +14,9 @@ definePageMeta({ layout: 'blank', public: true })
 const { t } = useI18n()
 const supabase = useSupabaseClient()
 const session = useSupabaseSession()
-const redirect = useSupabaseCookieRedirect()
+// The page that was asked for before signing in (office#175). It replaces the
+// sign-in page in the history, so Back does not lead to it again.
+const target = signInTarget(useRoute().query.next)
 // A sign-up link with a referral code (office#166): the person is most likely
 // new, so the page starts with creating an account while that is open.
 const invited = rememberReferralCode(useRoute().query.ref)
@@ -169,15 +171,11 @@ async function verify() {
     error.value = t('auth.invalidCode')
     return
   }
-  await navigateTo(safeTarget(redirect.pluck()))
-}
-
-function safeTarget(target: string | null) {
-  return target && /^\/(?![/\\])/.test(target) ? target : '/'
+  await navigateTo(target, { replace: true })
 }
 
 watchEffect(() => {
-  if (session.value && step.value === 'email') navigateTo(safeTarget(redirect.pluck()))
+  if (session.value && step.value === 'email') navigateTo(target, { replace: true })
 })
 </script>
 

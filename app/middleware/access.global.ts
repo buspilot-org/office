@@ -18,7 +18,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // reactive user is filled asynchronously.
   const { data } = await useSupabaseClient().auth.getSession()
   const userId = data.session?.user.id
-  if (!userId) return navigateTo('/login')
+  // This runs before the Supabase module's own redirect, so the page that was
+  // asked for is handed over here (office#175).
+  if (!userId) return navigateTo(signInPath(to.fullPath))
 
   const op = useOperator()
   try {

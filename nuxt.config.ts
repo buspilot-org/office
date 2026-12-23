@@ -135,7 +135,6 @@ export default defineNuxtConfig({
       login: '/login',
       callback: '/confirm',
       exclude: ['/login'],
-      saveRedirectToCookie: true,
     },
     // Static SPA: the session lives in the browser only.
     useSsrCookies: false,
