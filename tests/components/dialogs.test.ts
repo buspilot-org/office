@@ -327,6 +327,14 @@ describe('LiveTripDialog kinds (office#18)', () => {
     expect(fake.client.rpc.mock.calls[0]!.at(1)).toMatchObject({ p_planned_start: '-infinity', p_not_before: undefined })
   })
 
+  it('removes the old earliest start of a running trip too when the field is cleared', async () => {
+    await open({ ...saved, planned_start: null, not_before: '2026-11-26T01:00:00+00:00' as unknown as null, status: 'active' as unknown as 'planned' })
+    await type(input('live-start'), '')
+    saveButton().click()
+    await flushPromises()
+    expect(fake.client.rpc.mock.calls[0]!.at(1)).toMatchObject({ p_planned_start: undefined, p_not_before: '-infinity' })
+  })
+
   it('takes a departure time only on the service date', async () => {
     await open(saved)
     await type(input('live-start'), '25:10')

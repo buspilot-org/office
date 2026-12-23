@@ -286,10 +286,9 @@ export function plannedInput(iso: string | null, serviceDate: string, timeZone: 
 
 /**
  * What the Today page's live trip row shows (office#16). A live trip with a
- * pattern follows its route: its stops are the pattern's stops and it has no
- * planned times, so the row shows from when it may start, then when it
- * actually started (and ended) and
- * the ETA of the next stop. A trip with planned stops shows its first and
+ * pattern follows its route: its stops are the pattern's stops, and the
+ * row shows its planned start (else from when it may start), then when it
+ * actually started (and ended) and the ETA of the next stop. A trip with planned stops shows its first and
  * last planned time. Times are "HH:MM" from the service date ("25:10" after
  * midnight); null where there is nothing to show yet.
  */

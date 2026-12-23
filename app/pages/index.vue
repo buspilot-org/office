@@ -246,7 +246,7 @@ async function cancelLive() {
               </thead>
               <tbody>
                 <tr v-for="inst in list" :key="inst.id">
-                  <td class="tabular">{{ tripLabel(inst) }}</td>
+                  <td class="tabular">{{ inst.planned_start ? `${plannedInput(inst.planned_start, inst.service_date, op.timezone.value)} ` : '' }}{{ tripLabel(inst) }}</td>
                   <td>
                     <span v-if="inst.route" class="color-swatch mr-1" :style="{ background: `#${routeColor(inst.route.color)}` }" />
                     {{ inst.route ? text(inst.route.name) : '—' }}

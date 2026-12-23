@@ -63,6 +63,16 @@ export function computeWarnings(
   return warnings
 }
 
+/** When a trip should start: by the timetable, else an extra run's planned (else earliest) start; null: not known here. */
+export function plannedStartOf(
+  i: Pick<InstanceLike, 'service_date' | 'start_time'> & { planned_start?: string | null, not_before?: string | null },
+  timeZone: string,
+): Date | null {
+  if (i.start_time !== null) return zonedInstant(i.service_date, i.start_time, timeZone)
+  const live = i.planned_start ?? i.not_before
+  return live ? new Date(live) : null
+}
+
 /** A trip that starts within this time counts as due (as the engine's window). */
 const DUE_SOON_MS = 15 * 60_000
 
@@ -82,8 +92,7 @@ export function offDuty(
   if (state?.phase !== 'off_duty') return null
   const due = trips.some((i) => {
     if (i.status !== 'planned') return i.status === 'active'
-    const live = i.planned_start ?? i.not_before
-    const start = i.start_time !== null ? zonedInstant(i.service_date, i.start_time, timeZone) : live ? new Date(live) : null
+    const start = plannedStartOf(i, timeZone)
     return !start || start.getTime() <= now.getTime() + DUE_SOON_MS
   })
   if (due) return null

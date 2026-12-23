@@ -111,6 +111,16 @@ describe('useTodayData', () => {
     expect(reads()).toEqual(POLL)
   })
 
+  it('lists extra runs among the scheduled trips by their planned start (office#179)', async () => {
+    instanceRows = [
+      { ...instance('late', 'p1', 'live'), planned_start: '2026-12-10T08:00:00Z' },
+      { ...instance('morning', 'p1'), trip: { start_time: 7.5 * 3600 } },
+      { ...instance('early', 'p1', 'live'), planned_start: '2026-12-09T22:00:00Z' },
+    ] as never
+    const data = await mountToday()
+    expect(data.instances.value.map(i => i.id)).toEqual(['early', 'morning', 'late'])
+  })
+
   it('with the staff stream live: reads soon after trips change, positions at most every 30 s, polls every 5 minutes (server#286)', async () => {
     await mountToday()
     reads()

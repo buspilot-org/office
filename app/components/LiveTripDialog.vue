@@ -473,8 +473,8 @@ async function save(confirmed = false) {
     p_visible_until: visibleUntilIso.value ?? undefined,
     p_service_date: tripId.value ? undefined : serviceDate.value,
     // Empty: removes a saved time ('-infinity'), else none. Along a route the
-    // departure time replaces an earliest start saved in its place.
-    p_not_before: timeParam(notBeforeIso.value ?? null, edited.value?.not_before, kind.value === 'route' ? !!plannedStartIso.value : notBeforeShown.value),
+    // field stands for both: an earliest start saved in its place goes too.
+    p_not_before: timeParam(notBeforeIso.value ?? null, edited.value?.not_before, kind.value === 'route' ? !!plannedStartIso.value || plannedStartShown.value : notBeforeShown.value),
     // Along a route: only for a new trip (it cannot change), and without planned stops.
     ...(kind.value === 'route'
       ? {
