@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { zonedInstant } from "../../app/utils/time"
 import { chipStatus, computeWarnings, currentStopSequence, DELAY_THRESHOLD_MINUTES, delayMinutes, groupByVehicle, offDuty } from '../../app/utils/today'
 import type { InstanceLike, StopEventLike } from '../../app/utils/today'
 
@@ -68,6 +69,8 @@ describe('delayMinutes', () => {
     expect(delayMinutes(early, offsets, 'Asia/Tokyo')).toBe(-2)
     expect(delayMinutes({ ...base, stop_events: [] }, offsets, 'Asia/Tokyo')).toBeNull()
     expect(delayMinutes({ ...early, start_time: null }, offsets, 'Asia/Tokyo')).toBeNull()
+    // An extra run counts from its planned start (office#179).
+    expect(delayMinutes({ ...early, start_time: null, planned_start: zonedInstant(early.service_date, early.start_time!, 'Asia/Tokyo').toISOString() }, offsets, 'Asia/Tokyo')).toBe(-2)
     expect(delayMinutes(early, new Map(), 'Asia/Tokyo')).toBeNull()
   })
 })
@@ -131,5 +134,6 @@ describe('offDuty (office#18)', () => {
     expect(offDuty(off, [trip('planned', '17:15')], at1705, tz)).toBeNull()
     expect(offDuty(off, [trip('planned', null)], at1705, tz)).toBeNull()
     expect(offDuty(off, [trip('planned', null, '2026-11-26T10:00:00Z')], at1705, tz)).toEqual({ endedAt: off.last_trip_ended_at })
+    expect(offDuty(off, [{ ...trip('planned', null), planned_start: '2026-11-26T08:15:00Z' }], at1705, tz)).toBeNull()
   })
 })

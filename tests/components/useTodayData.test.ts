@@ -39,7 +39,7 @@ function operatorState() {
 function instance(id: string, patternId: string | null, kind = 'scheduled', serviceDate = '2026-12-10') {
   return {
     id, kind, status: 'planned', service_date: serviceDate, trip_id: null, pattern_id: patternId, route_id: null, vehicle_id: null,
-    title: null, visible_until: null, not_before: null, started_at: null, ended_at: null, off_route_since: null,
+    title: null, visible_until: null, not_before: null, planned_start: null, started_at: null, ended_at: null, off_route_since: null,
     last_confirmed_stop_sequence: null, trip: null, route: null, stop_events: [],
   }
 }

@@ -91,7 +91,7 @@ const liveRows = computed(() => new Map(liveTrips.value.map((inst) => {
     if (row.started && row.ended) times = t('live.ranFromTo', { from: row.started, to: row.ended })
     else if (row.started) times = t('live.leftAt', { time: row.started })
     else if (inst.status !== 'planned') times = '—'
-    else times = row.earliest ? t('live.leavesFrom', { time: row.earliest }) : null
+    else times = row.planned ? t('live.leavesAt', { time: row.planned }) : row.earliest ? t('live.leavesFrom', { time: row.earliest }) : null
     next = row.next ? t('live.nextStopAt', { time: row.next }) : null
   }
   else {

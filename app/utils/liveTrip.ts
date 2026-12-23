@@ -294,7 +294,7 @@ export function plannedInput(iso: string | null, serviceDate: string, timeZone: 
  * midnight); null where there is nothing to show yet.
  */
 export type LiveRowSummary =
-  | { followsRoute: true, stops: number, earliest: string | null, started: string | null, ended: string | null, next: string | null }
+  | { followsRoute: true, stops: number, planned: string | null, earliest: string | null, started: string | null, ended: string | null, next: string | null }
   | { followsRoute: false, stops: number, from: string | null, to: string | null }
 
 export function liveRowSummary(
@@ -303,6 +303,7 @@ export function liveRowSummary(
     service_date: string
     status: string
     not_before: string | null
+    planned_start: string | null
     started_at: string | null
     ended_at: string | null
     stop_events: readonly { stop_sequence: number, state: string, eta: string | null }[]
@@ -325,6 +326,7 @@ export function liveRowSummary(
     return {
       followsRoute: true,
       stops: patternStopCount,
+      planned: clock(inst.planned_start),
       earliest: clock(inst.not_before),
       started: clock(inst.started_at),
       ended: clock(inst.ended_at),
@@ -369,13 +371,23 @@ export function notBeforeError(notBefore: string | null | undefined, end: string
 }
 
 /**
- * The p_not_before argument of save_live_trip: the time, '-infinity' to
- * remove a saved earliest start that the form showed (`shown`), or
+ * Checks the departure time of a trip along a route (as read by
+ * plannedInstant). The server takes only a time on the service date itself:
+ * a trip after midnight belongs to the next day.
+ */
+export function plannedStartError(start: string | null | undefined, serviceDate: string, timeZone: string): 'invalid_time' | 'start_other_day' | null {
+  if (start === undefined) return 'invalid_time'
+  return start && dateInTimeZone(new Date(start), timeZone) !== serviceDate ? 'start_other_day' : null
+}
+
+/**
+ * The p_not_before or p_planned_start argument of save_live_trip: the time,
+ * '-infinity' to remove a saved one that the form showed (`shown`), or
  * undefined (null: keep) otherwise, also for a saved value the form cannot
  * show (before the service date).
  */
-export function notBeforeParam(notBefore: string | null, saved: string | null | undefined, shown: boolean): string | undefined {
-  if (notBefore) return notBefore
+export function timeParam(time: string | null, saved: string | null | undefined, shown: boolean): string | undefined {
+  if (time) return time
   return saved && shown ? '-infinity' : undefined
 }
 

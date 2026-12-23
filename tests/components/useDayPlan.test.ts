@@ -7,13 +7,14 @@ import { useDayPlan } from '../../app/composables/useDayPlan'
 import { useOperator } from '../../app/composables/useOperator'
 import { fakeSupabase } from './fakeSupabase'
 
-const base = { status: 'planned', title: null, vehicle_id: null, pattern_id: null, not_before: null, trip: null, route: null, trip_pattern: null }
+const base = { status: 'planned', title: null, vehicle_id: null, pattern_id: null, not_before: null, planned_start: null, trip: null, route: null, trip_pattern: null }
 const tables: Record<string, unknown> = {
   staff_trip_instance: [
     // The timetable's usual bus counts until the day has its own.
     { ...base, id: 'usual', kind: 'scheduled', pattern_id: 'p1', trip: { start_time: 7 * 3600, vehicle_id: 'v1' } },
     { ...base, id: 'changed', kind: 'scheduled', pattern_id: 'p1', vehicle_id: 'v2', trip: { start_time: 8 * 3600, vehicle_id: 'v1' } },
     { ...base, id: 'along', kind: 'live', pattern_id: 'p1', title: { ja: '臨時' }, not_before: '2026-11-26T00:00:00Z' },
+    { ...base, id: 'extra', kind: 'live', pattern_id: 'p1', title: { ja: '増便' }, planned_start: '2026-11-26T03:00:00Z' },
     { ...base, id: 'stops', kind: 'live', title: { ja: '試合' } },
   ],
   pattern_stop: [{ pattern_id: 'p1', arrival_offset: 0 }, { pattern_id: 'p1', arrival_offset: 3600 }],
@@ -41,6 +42,7 @@ it('gives each trip its vehicle and its start and end', async () => {
     usual: ['v1', at('2026-11-25T22:00:00Z'), at('2026-11-25T23:00:00Z')],
     changed: ['v2', at('2026-11-25T23:00:00Z'), at('2026-11-26T00:00:00Z')],
     along: [null, at('2026-11-26T00:00:00Z'), at('2026-11-26T01:00:00Z')],
+    extra: [null, at('2026-11-26T03:00:00Z'), at('2026-11-26T04:00:00Z')],
     stops: [null, at('2026-11-26T01:00:00Z'), at('2026-11-26T02:30:00Z')],
   })
 })

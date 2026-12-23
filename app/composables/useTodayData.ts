@@ -8,7 +8,7 @@ import { keptUpcoming, liveIdsKey, missingIds, nothingLoaded, POLL_MS, refreshPl
 
 type T = Database['public']['Tables']
 type InstanceColumns = 'id' | 'kind' | 'status' | 'service_date' | 'trip_id' | 'pattern_id' | 'route_id' | 'vehicle_id'
-  | 'title' | 'visible_until' | 'not_before' | 'started_at' | 'ended_at' | 'off_route_since' | 'last_confirmed_stop_sequence'
+  | 'title' | 'visible_until' | 'not_before' | 'planned_start' | 'started_at' | 'ended_at' | 'off_route_since' | 'last_confirmed_stop_sequence'
 export type TodayInstanceRow = Pick<T['trip_instance']['Row'], InstanceColumns> & {
   trip: Pick<T['trip']['Row'], 'start_time'> | null
   route: Pick<T['route']['Row'], 'name' | 'short_name' | 'color' | 'text_color'> | null
@@ -26,7 +26,7 @@ export interface PlannedOnlyTrip { id: string, start_time: number, pattern: stri
 // riders may not read a trip's vehicle or progress, so the API roles cannot
 // select them on trip_instance (buspilot-org/server#87). The view has the
 // same columns, for staff only.
-export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
+export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, planned_start, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
   + 'trip(start_time), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta)'
 
 /** Live trips planned this many days ahead are listed with today's. */
