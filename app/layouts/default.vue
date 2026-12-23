@@ -27,6 +27,8 @@ watch(() => op.currentId.value, (id) => {
   if (id) void supabase.rpc('mark_operator_seen', { p_operator_id: id }).then(() => {}, () => {})
 }, { immediate: true })
 
+useOperatorBackOnline()
+
 // Pages with staff names load them again (office#29).
 const ownNameBump = useOwnNameSaved()
 function ownNameSaved(name: string | null) {
@@ -116,6 +118,7 @@ async function signOut() {
   <v-layout>
   <!-- First, so the bar spans the whole width above the menu and app bar. -->
   <NewVersionBar />
+  <OfflineBar />
   <v-navigation-drawer v-model="drawer" :width="232">
     <v-list nav density="comfortable">
       <v-list-item

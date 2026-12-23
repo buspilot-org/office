@@ -47,7 +47,8 @@ const { loading, error, refresh, reloadKinds } = useOperatorLoader(async (operat
   for (const row of ar.data ?? []) map[row.route_id] = row.can_see_map ? 'map' : 'eta'
   access.value = { ...map }
   savedAccess.value = { ...map }
-})
+  // The name and route access are edited on the page itself.
+}, { backOnline: 'ifEmpty' })
 
 const busy = ref(false)
 async function saveName() {

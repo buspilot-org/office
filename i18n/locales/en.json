@@ -1407,6 +1407,10 @@
       "started_trip": "With your plan, a trip that has started can’t be moved to another day, and the start of a past day’s trip can’t be undone. If it needs fixing, contact the Buspilot team."
     }
   },
+  "offline": {
+    "text": "No internet connection.",
+    "hint": "The page updates by itself once you are back online."
+  },
   "newVersion": {
     "text": "A new version of Office is available.",
     "hint": "Save what you are editing, then reload.",
