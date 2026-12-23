@@ -53,21 +53,21 @@ async function save() {
   if (!valid.value || !op.currentId.value) return
   busy.value = true
   const values = {
-    name: cleanName.value!,
     short_name: shortName.value.trim() || null,
     color: hex.value,
     text_color: bestTextColor(hex.value!),
     visibility: visibility.value === 'default' ? null : visibility.value,
     active: active.value,
   }
-  // An unchanged fare is left out, so one that someone entered since this
-  // form was loaded stays.
+  // An unchanged name or fare is left out, so one that someone entered since
+  // this form was loaded stays.
+  const nameChanged = !props.route || !sameName(cleanName.value, cleanI18nText(props.route.name))
   const kind = fareKind.value === 'none' ? null : fareKind.value
   const fareChanged = kind !== (props.route?.fare_kind ?? null) || yen.value !== (props.route?.fare_yen ?? null)
   if (fareChanged) Object.assign(values, { fare_kind: kind, fare_yen: yen.value })
   const result = props.route
-    ? await supabase.from('route').update(values).eq('id', props.route.id).select('id').single()
-    : await supabase.from('route').insert({ ...values, operator_id: op.currentId.value }).select('id').single()
+    ? await supabase.from('route').update(nameChanged ? { ...values, name: cleanName.value! } : values).eq('id', props.route.id).select('id').single()
+    : await supabase.from('route').insert({ ...values, name: cleanName.value!, operator_id: op.currentId.value }).select('id').single()
   busy.value = false
   if (result.error) return notify.error(result.error)
   notify.success(t('common.saved'))

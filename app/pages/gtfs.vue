@@ -177,11 +177,11 @@ async function save() {
           <v-card border flat :title="t('gtfs.content')" data-testid="gtfs-content">
             <v-card-text>
               <p class="text-body-2 mb-3">{{ t('gtfs.privacy') }}</p>
-              <v-alert v-if="routes.length === 0" type="info" variant="tonal" density="compact" data-testid="gtfs-empty">{{ t('gtfs.empty') }}</v-alert>
+              <v-alert v-if="partial" type="info" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-partial">{{ t('gtfs.partial') }}</v-alert>
+              <v-alert v-if="routes.length === 0 && !partial" type="info" variant="tonal" density="compact" data-testid="gtfs-empty">{{ t('gtfs.empty') }}</v-alert>
               <template v-else>
                 <v-alert v-if="blocked" type="warning" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-blocked">{{ t('gtfs.blocked') }}</v-alert>
-                <v-alert v-else-if="partial" type="info" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-partial">{{ t('gtfs.partial') }}</v-alert>
-                <v-alert v-else type="success" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-complete">{{ t('gtfs.complete') }}</v-alert>
+                <v-alert v-else-if="!partial" type="success" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-complete">{{ t('gtfs.complete') }}</v-alert>
                 <p v-if="!operatorNamed" class="text-body-2 mb-3" data-testid="gtfs-operator-name">
                   {{ t('gtfs.operatorName') }} <NuxtLink to="/settings">{{ t('nav.settings') }}</NuxtLink>
                 </p>
@@ -192,8 +192,8 @@ async function save() {
                   </v-list-item>
                 </v-list>
                 <div class="text-subtitle-2 mt-3">{{ t('gtfs.stops', { n: stops.length }) }}</div>
-                <p v-if="stopsWithGaps.length === 0" class="text-body-2">{{ t('gtfs.stopsComplete') }}</p>
-                <v-list v-else density="compact" class="stop-gaps">
+                <p v-if="stopsWithGaps.length === 0 && !partial" class="text-body-2">{{ t('gtfs.stopsComplete') }}</p>
+                <v-list v-else-if="stopsWithGaps.length > 0" density="compact" class="stop-gaps">
                   <v-list-item v-for="s in stopsWithGaps" :key="s.id" :to="{ path: '/stops', query: { stop: s.id } }" :title="s.name" data-testid="gtfs-stop">
                     <template #append><GapChips :gaps="s.gaps" /></template>
                   </v-list-item>

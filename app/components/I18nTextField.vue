@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   /** Characters per language (the server's limit); shows a counter while typing. */
   maxlength?: number
-  /** Message on one language's field. */
+  /** Message on one language's field (not with textarea). */
   errors?: Record<string, string>
 }>(), { textarea: false, required: false, disabled: false, maxlength: undefined, errors: () => ({}) })
 

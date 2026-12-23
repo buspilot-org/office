@@ -114,6 +114,16 @@ describe('the page', () => {
     preview = [...preview, { kind: 'stop', id: 'new' }]
     const w = await page()
     expect([shows(w, 'complete'), shows(w, 'partial')]).toEqual([false, true])
+    expect(w.text()).not.toContain('Nothing is missing')
+  })
+
+  it('says that something is unread also beside what is missing, and instead of "no route"', async () => {
+    preview = [...preview, { kind: 'stop', id: 'new' }]
+    const w = await page()
+    expect([shows(w, 'blocked'), shows(w, 'partial')]).toEqual([true, true])
+    preview = [{ kind: 'route', id: 'new' }]
+    const none = await page()
+    expect([shows(none, 'empty'), shows(none, 'partial')]).toEqual([false, true])
   })
 
   it('reads every page of a long list', async () => {
@@ -248,6 +258,7 @@ describe('the fare in the route dialog', () => {
     saveIn().click()
     await flushPromises()
     expect(saved()).toMatchObject({ short_name: '2' })
+    expect(saved()).not.toHaveProperty('name')
     expect(saved()).not.toHaveProperty('fare_kind')
     expect(saved()).not.toHaveProperty('fare_yen')
   })
