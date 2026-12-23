@@ -342,7 +342,7 @@
       "tripsOverlap": "「{trip}」と「{other}」の時間が重なっています。",
       "vehicleInactive": "この車両は、今は使われていません。乗務を始められないので、別の車両を選んでください。"
     },
-    "tripsNoPerson": "予定には入っていて、担当者が未定の便：{n} 件",
+    "tripsNoPerson": "予定には入っていて、担当者が未定の便：{n} 件"
   },
   "vehicles": {
     "title": "車両",

@@ -342,7 +342,7 @@
       "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time.",
       "vehicleInactive": "This vehicle is out of use, so nobody can start a shift on it. Please choose another one."
     },
-    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}",
+    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}"
   },
   "vehicles": {
     "title": "Vehicles",
