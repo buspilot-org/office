@@ -230,18 +230,8 @@ function csvContext(): CsvContext {
     optionLabel,
   }
 }
-function download(filename: string, csv: string) {
-  // A byte order mark, so Excel opens Japanese text as UTF-8.
-  const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+// A byte order mark, so Excel opens Japanese text as UTF-8.
+const download = (filename: string, csv: string) => downloadText(filename, `\uFEFF${csv}`, 'text/csv;charset=utf-8')
 const slug = computed(() => op.operator.value?.slug ?? 'buspilot')
 const rangeName = () => (applied.value ? `${applied.value.from}_${applied.value.to}` : 'export')
 function exportShifts() {
@@ -350,7 +340,11 @@ function exportChecks(onlyAlcohol: boolean) {
 
             <div class="text-caption text-medium-emphasis mt-2">{{ t('shifts.trips') }}</div>
             <div class="d-flex flex-wrap ga-1" data-testid="shift-trips">
-              <v-chip v-for="trip in shiftTrips(s)" :key="trip.id" size="small" variant="tonal">{{ tripLabel(trip) }}</v-chip>
+              <template v-for="trip in shiftTrips(s)" :key="trip.id">
+                <!-- A finished trip offers the route it drove (office#34). -->
+                <DrivenRouteMenu v-if="trip.ended_at" :trip-id="trip.id" :label="tripLabel(trip)" />
+                <v-chip v-else size="small" variant="tonal">{{ tripLabel(trip) }}</v-chip>
+              </template>
               <span v-if="shiftTrips(s).length === 0" class="text-body-2 text-medium-emphasis">{{ t('shifts.noTrips') }}</span>
             </div>
 

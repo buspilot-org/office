@@ -866,6 +866,12 @@
     "awaitingAnswerAgain": "This person can start a shift after answering again, or when another owner or editor confirms this check.",
     "confirmOwnAnswerAgain": "If this was a mistake, answer again in Buspilot Crew."
   },
+  "drivenRoute": {
+    "menu": "Save the route driven",
+    "gpx": "Opens in map apps and GPS software",
+    "geojson": "Opens in map-making software",
+    "none": "There is no saved route for this trip. Either too few positions arrived, or it was deleted after your operator's time for keeping trip tracks."
+  },
   "shifts": {
     "title": "Shift log",
     "subtitle": "Who drove which vehicle and trips, the crew, handovers and checks",
