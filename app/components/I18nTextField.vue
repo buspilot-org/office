@@ -22,7 +22,7 @@ const shown = computed(() => {
   const extra = Object.keys(props.modelValue).filter(l => !props.languages.includes(l))
   return [...props.languages, ...extra]
 })
-const empty = computed(() => !Object.values(props.modelValue).some(v => v.trim()))
+const empty = computed(() => !hasName(props.modelValue))
 
 function update(lang: string, value: string) {
   emit('update:modelValue', { ...props.modelValue, [lang]: value })

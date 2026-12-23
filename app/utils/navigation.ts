@@ -40,6 +40,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/plan', icon: 'mdi-card-text-outline', label: 'nav.plan', roles: EDITORS },
   // Let Buspilot support help, and what it changed (office#96).
   { to: '/support', icon: 'mdi-lifebuoy', label: 'nav.support', roles: ['owner'] },
+  // Publishing the timetable as GTFS-JP (office#32).
+  { to: '/gtfs', icon: 'mdi-earth', label: 'nav.gtfs', roles: ['owner'] },
   { to: '/settings', icon: 'mdi-cog', label: 'nav.settings', roles: ['owner'] },
 ]
 

@@ -74,6 +74,28 @@ describe('StopDialog', () => {
     expect(fake.calls).toContainEqual({ table: 'stop', op: 'eq', args: ['id', 's3'] })
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
+
+  it('saves the reading with the name; kanji in it is refused (office#32)', async () => {
+    operatorState()
+    await mountSuspended(StopDialog, { props: { modelValue: true, stop: far, stops: [far] }, global })
+    await flushPromises()
+    const field = byTestId('i18n-ja-Hrkt')[0]!
+    const input = (field.matches('input') ? field : field.querySelector('input')) as HTMLInputElement
+    const type = async (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+    const save = byTestId('stop-save')[0] as HTMLButtonElement
+    await type('元まち')
+    expect(byTestId('reading-kanji')).toHaveLength(1)
+    expect(save.disabled).toBe(true)
+    await type(' もとまち ')
+    save.click()
+    await flushPromises()
+    const update = fake.calls.find(c => c.table === 'stop' && c.op === 'update')!
+    expect((update.args[0] as { name: unknown }).name).toEqual({ 'ja': '元町', 'ja-Hrkt': 'もとまち' })
+  })
 })
 
 describe('PatternStopsDialog', () => {

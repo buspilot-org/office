@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Create or edit a route's name, colour and visibility. Stops and shapes come
+// Create or edit a route's name, colour, fare and visibility. Stops and shapes come
 // from "record a route" (follow-up) or GTFS import.
 import type { Database } from '~/types/database.types'
 
@@ -20,6 +20,9 @@ const shortName = ref('')
 const color = ref(DEFAULT_COLOR)
 const visibility = ref<Visibility | 'default'>('default')
 const active = ref(true)
+// For the published timetable (office#32): one fare for the whole route.
+const fareKind = ref<FareKind | 'none'>('none')
+const fareInput = ref('')
 const busy = ref(false)
 
 watch(open, (isOpen) => {
@@ -29,6 +32,8 @@ watch(open, (isOpen) => {
   color.value = props.route?.color ?? DEFAULT_COLOR
   visibility.value = props.route?.visibility ?? 'default'
   active.value = props.route?.active ?? true
+  fareKind.value = FARE_KINDS.find(k => k === props.route?.fare_kind) ?? 'none'
+  fareInput.value = props.route?.fare_yen?.toString() ?? ''
 }, { immediate: true })
 
 const visibilityItems = computed(() => [
@@ -37,7 +42,10 @@ const visibilityItems = computed(() => [
 ])
 const cleanName = computed(() => cleanI18nText(name.value))
 const hex = computed(() => normalizeHex(color.value))
-const valid = computed(() => !!cleanName.value && !!hex.value)
+const fareItems = computed(() => (['none', ...FARE_KINDS] as const).map(k => ({ value: k, title: t(`fare.${k}`) })))
+const yen = computed(() => (fareKind.value === 'flat' ? fareYen(fareInput.value) : null))
+const fareOk = computed(() => fareKind.value !== 'flat' || yen.value !== null)
+const valid = computed(() => !!cleanName.value && !!hex.value && fareOk.value)
 
 async function save() {
   if (!valid.value || !op.currentId.value) return
@@ -49,6 +57,8 @@ async function save() {
     text_color: bestTextColor(hex.value!),
     visibility: visibility.value === 'default' ? null : visibility.value,
     active: active.value,
+    fare_kind: fareKind.value === 'none' ? null : fareKind.value,
+    fare_yen: yen.value,
   }
   const result = props.route
     ? await supabase.from('route').update(values).eq('id', props.route.id).select('id').single()
@@ -79,6 +89,19 @@ async function save() {
         </div>
         <ContrastCheck :color="color" class="mb-4" />
         <v-select v-model="visibility" :items="visibilityItems" :label="t('routes.visibility')" :hint="t(`visibilityHint.${visibility === 'default' ? (op.operator.value?.default_visibility ?? 'invited_eta') : visibility}`)" persistent-hint />
+        <div class="d-flex ga-3 align-start mt-4">
+          <v-select v-model="fareKind" :items="fareItems" :label="t('fare.title')" :hint="t('fare.hint')" persistent-hint data-testid="route-fare" />
+          <v-text-field
+            v-if="fareKind === 'flat'"
+            v-model="fareInput"
+            name="fare-yen"
+            inputmode="numeric"
+            :label="t('fare.amount')"
+            :suffix="t('fare.unit')"
+            :error-messages="fareInput.trim() && !fareOk ? [t('fare.invalid')] : []"
+            style="flex: 0 0 150px"
+          />
+        </div>
         <v-switch v-model="active" :label="t('routes.active')" color="primary" class="mt-2" />
       </v-card-text>
       <v-card-actions>

@@ -38,7 +38,8 @@
     "bookings": "Vehicle bookings",
     "plan": "Plan",
     "support": "Support",
-    "history": "Trip history"
+    "history": "Trip history",
+    "gtfs": "Timetable data"
   },
   "roles": {
     "owner": "Owner",
@@ -134,7 +135,8 @@
     "pt": "Portuguese",
     "es": "Spanish",
     "vi": "Vietnamese",
-    "tl": "Tagalog"
+    "tl": "Tagalog",
+    "ja-Hrkt": "Reading in kana"
   },
   "visibility": {
     "public": "Public map",
@@ -1282,7 +1284,9 @@
     "deleteText": "\"{name}\" will be deleted. This cannot be undone.",
     "cannotDeleteTitle": "This stop cannot be deleted",
     "cannotDeleteText": "\"{name}\" is used by these routes. To delete it, first remove it from each route, or replace it with another stop there.",
-    "usedByLiveTrip": "This stop is in the plan or record of an extra trip, so it cannot be deleted. You can still change its name and place."
+    "usedByLiveTrip": "This stop is in the plan or record of an extra trip, so it cannot be deleted. You can still change its name and place.",
+    "readingHint": "Write the reading in hiragana or katakana. It is needed to publish the timetable data.",
+    "readingKanji": "The reading contains kanji. Please write it in hiragana or katakana."
   },
   "patterns": {
     "pickStops": "Choose stops",
@@ -1676,6 +1680,61 @@
       "rateLimited": "Too many requests. Please wait a minute and try again.",
       "captcha": "The passkey could not be added. Please try again.",
       "failed": "The passkey could not be added. Please try again."
+    }
+  },
+  "fare": {
+    "title": "Fare",
+    "none": "Not entered",
+    "free": "Free",
+    "flat": "Same for every ride",
+    "varies": "Depends on the ride",
+    "yen": "{n} yen",
+    "amount": "Amount",
+    "unit": "yen",
+    "invalid": "Enter a whole number from 1 to 100,000.",
+    "hint": "Used when you publish the timetable data. Enter the fare for one adult."
+  },
+  "gtfs": {
+    "title": "Publish timetable data",
+    "intro": "Settings for publishing your timetable in a form that route planners and map services can read (GTFS-JP). Once it is published, anyone can use the data.",
+    "notYet": "We are still preparing this. No data is published yet. You can already save your settings and fill in what is missing.",
+    "settings": "Settings",
+    "enabled": "Publish the timetable data",
+    "enabledHint": "If this is on, your data is published once we are ready. You can switch it off at any time.",
+    "notInPlan": "Your current plan does not include publishing timetable data.",
+    "website": "Website",
+    "websiteHint": "The address of your page for riders. Needed to publish.",
+    "websiteNeeded": "To publish, please enter your website.",
+    "phone": "Phone number (optional)",
+    "phoneHint": "For questions from riders. Include the hyphens, for example 078-123-4567.",
+    "email": "Email for questions about the data (optional)",
+    "emailHint": "For people who use the data. Anyone can see it, so avoid a personal address.",
+    "corporate": "Corporate number (optional)",
+    "corporateHint": "The 13-digit 法人番号. It identifies you in the data.",
+    "licence": "How the data may be used",
+    "licences": {
+      "ccby": "Free to use when the source is named (CC BY 4.0)",
+      "cc0": "Free to use without conditions (CC0)"
+    },
+    "invalid": {
+      "website": "Enter an address that starts with https://.",
+      "phone": "Enter the number with area code and hyphens.",
+      "email": "Please check the email address.",
+      "corporate": "Please check the number. A corporate number has 13 digits."
+    },
+    "content": "What is published",
+    "privacy": "Only routes with a public map are included. Routes for invited riders, and stops only they use, are left out. Nothing about drivers or riders is included.",
+    "empty": "There is no route to publish. A route is included when its visibility is \"Public map\", it is active, and it has trips in the timetable.",
+    "blocked": "To publish, every route needs a fare, every stop a reading in kana, and both a Japanese name. What is missing is shown below.",
+    "complete": "Your routes and stops have everything that is needed.",
+    "routes": "Routes ({n})",
+    "stops": "Stops ({n})",
+    "stopsComplete": "Nothing is missing.",
+    "gaps": {
+      "japanese": "No Japanese name",
+      "reading": "No reading in kana",
+      "fare": "No fare",
+      "english": "An English name would help"
     }
   }
 }
