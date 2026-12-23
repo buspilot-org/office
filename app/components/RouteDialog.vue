@@ -25,9 +25,11 @@ const fareKind = ref<FareKind | 'none'>('none')
 const fareInput = ref('')
 const busy = ref(false)
 
+const nameFields = computed(() => withJapanese(op.languages.value))
+
 watch(open, (isOpen) => {
   if (!isOpen) return
-  name.value = i18nFormValue(props.route?.name, op.languages.value)
+  name.value = i18nFormValue(props.route?.name, nameFields.value)
   shortName.value = props.route?.short_name ?? ''
   color.value = props.route?.color ?? DEFAULT_COLOR
   visibility.value = props.route?.visibility ?? 'default'
@@ -57,9 +59,12 @@ async function save() {
     text_color: bestTextColor(hex.value!),
     visibility: visibility.value === 'default' ? null : visibility.value,
     active: active.value,
-    fare_kind: fareKind.value === 'none' ? null : fareKind.value,
-    fare_yen: yen.value,
   }
+  // An unchanged fare is left out, so one that someone entered since this
+  // form was loaded stays.
+  const kind = fareKind.value === 'none' ? null : fareKind.value
+  const fareChanged = kind !== (props.route?.fare_kind ?? null) || yen.value !== (props.route?.fare_yen ?? null)
+  if (fareChanged) Object.assign(values, { fare_kind: kind, fare_yen: yen.value })
   const result = props.route
     ? await supabase.from('route').update(values).eq('id', props.route.id).select('id').single()
     : await supabase.from('route').insert({ ...values, operator_id: op.currentId.value }).select('id').single()
@@ -75,7 +80,7 @@ async function save() {
   <v-dialog v-model="open" max-width="560">
     <v-card :title="route ? t('routes.edit') : t('routes.new')">
       <v-card-text>
-        <I18nTextField v-model="name" :languages="op.languages.value" :label="t('routes.name')" :maxlength="TEXT_MAX.longName" required />
+        <I18nTextField v-model="name" :languages="nameFields" :label="t('routes.name')" :maxlength="TEXT_MAX.longName" required />
         <v-text-field v-model="shortName" :label="t('routes.shortName')" maxlength="12" />
         <div class="d-flex ga-3 align-start">
           <v-text-field v-model="color" :label="t('routes.color')" prefix="#" maxlength="7" style="max-width: 180px" />

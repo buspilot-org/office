@@ -1706,7 +1706,7 @@
     "websiteHint": "The address of your page for riders. Needed to publish.",
     "websiteNeeded": "To publish, please enter your website.",
     "phone": "Phone number (optional)",
-    "phoneHint": "For questions from riders. Include the hyphens, for example 078-123-4567.",
+    "phoneHint": "For questions from riders. Anyone can see it. Include the hyphens, for example 078-123-4567.",
     "email": "Email for questions about the data (optional)",
     "emailHint": "For people who use the data. Anyone can see it, so avoid a personal address.",
     "corporate": "Corporate number (optional)",
@@ -1717,7 +1717,7 @@
       "cc0": "Free to use without conditions (CC0)"
     },
     "invalid": {
-      "website": "Enter an address that starts with https://.",
+      "website": "Please check the address. Example: https://example.org/",
       "phone": "Enter the number with area code and hyphens.",
       "email": "Please check the email address.",
       "corporate": "Please check the number. A corporate number has 13 digits."
@@ -1725,16 +1725,18 @@
     "content": "What is published",
     "privacy": "Only routes with a public map are included. Routes for invited riders, and stops only they use, are left out. Nothing about drivers or riders is included.",
     "empty": "There is no route to publish. A route is included when its visibility is \"Public map\", it is active, and it has trips in the timetable.",
-    "blocked": "To publish, every route needs a fare, every stop a reading in kana, and both a Japanese name. What is missing is shown below.",
-    "complete": "Your routes and stops have everything that is needed.",
+    "blocked": "To publish, every route needs a fare and a Japanese name, and every stop needs a Japanese name and its reading in kana. What is missing is shown below.",
+    "complete": "All fares, readings and Japanese names are filled in.",
     "routes": "Routes ({n})",
     "stops": "Stops ({n})",
     "stopsComplete": "Nothing is missing.",
     "gaps": {
       "japanese": "No Japanese name",
       "reading": "No reading in kana",
-      "fare": "No fare",
+      "fare": "Fare not entered",
       "english": "An English name would help"
-    }
+    },
+    "partial": "Some routes or stops could not be loaded. Please reload the page.",
+    "operatorName": "Your organisation has no Japanese name. Enter it here:"
   }
 }

@@ -18,10 +18,14 @@ export const FARE_MAX_YEN = 100_000
 function halfWidth(value: string): string {
   return value.normalize('NFKC').replace(/[‐‑‒–—―−ー]/g, '-').trim()
 }
+/** Only full-width letters and signs: Japanese in a web address stays as it is. */
+function halfWidthLatin(value: string): string {
+  return value.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim()
+}
 
-/** Whole yen from 1, or null. */
+/** Whole yen from 1 ("1,200" too), or null. */
 export function fareYen(value: string): number | null {
-  const v = halfWidth(value)
+  const v = halfWidth(value).replace(/^(\d{1,3})((?:,\d{3})+)$/, m => m.replaceAll(',', ''))
   const n = /^\d{1,6}$/.test(v) ? Number(v) : 0
   return n >= 1 && n <= FARE_MAX_YEN ? n : null
 }
@@ -31,13 +35,15 @@ export function fareYen(value: string): number | null {
  * '' stays '' (not filled in); null is not a web address.
  */
 export function websiteUrl(value: string): string | null {
-  const v = value.trim()
+  const v = halfWidthLatin(value)
   if (v === '') return ''
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `https://${v}`)
     if (url.username || url.password || url.href.length > 500) return null
+    // "2026" would become an IP address.
+    if (!/\.[a-z][a-z0-9-]*$/i.test(url.hostname)) return null
     // The server's own check (gtfs_publication.website).
-    return /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d+)?([/?#][\w/?#@!$&'()*+,;=:%.~-]*)?$/.test(url.href) ? url.href : null
+    return /^https?:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d+)?([/?#][\w/?#@!$&'()*+,;=:%.~-]*)?$/.test(url.href) ? url.href : null
   }
   catch {
     return null
@@ -52,8 +58,8 @@ export function phoneNumber(value: string): string | null {
 
 /** An email address; '' stays ''; null is not one. */
 export function contactEmail(value: string): string | null {
-  const v = value.trim()
-  return v === '' || (v.length <= 254 && /^[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(v)) ? v : null
+  const v = halfWidthLatin(value)
+  return v === '' || (v.length <= 254 && /^[\w!#$%&'*+/=?^`{|}~-]+(\.[\w!#$%&'*+/=?^`{|}~-]+)*@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(v)) ? v : null
 }
 
 /**
@@ -71,15 +77,27 @@ export function corporateNumber(value: string): string | null {
 
 const asNames = (name: unknown): I18nText => (name && typeof name === 'object' ? name as I18nText : {})
 const has = (name: unknown, lang: string) => !!asNames(name)[lang]?.trim()
+export const hasJapaneseName = (name: unknown) => has(name, 'ja')
+
+/** Whether two names have the same texts, in any order of languages. */
+export function sameName(a: unknown, b: unknown): boolean {
+  const x = Object.entries(asNames(a))
+  return x.length === Object.keys(asNames(b)).length && x.every(([lang, v]) => asNames(b)[lang] === v)
+}
 
 /** Whether a reading is free of kanji (empty is fine here). */
 export function isReading(value: string): boolean {
   return !/[\p{Script=Han}々]/u.test(value)
 }
 
+/** The name fields of a route: always with Japanese, which publishing needs. */
+export function withJapanese(languages: readonly string[]): string[] {
+  return languages.includes('ja') ? [...languages] : [...languages, 'ja']
+}
+
 /** The name fields of a stop: the reading right after Japanese. */
 export function withReading(languages: readonly string[]): string[] {
-  return languages.flatMap(l => (l === 'ja' ? ['ja', KANA] : [l]))
+  return withJapanese(languages).flatMap(l => (l === 'ja' ? ['ja', KANA] : [l]))
 }
 
 /** At least one real name: a reading alone is none. */

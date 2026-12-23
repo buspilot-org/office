@@ -5,13 +5,13 @@
 // come from the server's own filter (gtfs_export_preview). No file is
 // published yet: the public address follows, and the page says so.
 import type { Database } from '~/types/database.types'
-import type { GtfsLicence, RouteGap, StopGap } from '~/utils/gtfs'
+import type { GtfsLicence } from '~/utils/gtfs'
+import type { StopItem } from '~/utils/stopList'
 
 definePageMeta({ roles: ['owner'] })
 
 type Publication = Database['public']['Tables']['gtfs_publication']['Row']
-interface RouteLine { id: string, name: string, fare: string, gaps: RouteGap[] }
-interface StopLine { id: string, name: string, gaps: StopGap[] }
+type RouteRow = Database['public']['Tables']['route']['Row']
 
 const { t, locale } = useI18n()
 const supabase = useSupabaseClient<Database>()
@@ -28,8 +28,10 @@ const corporate = ref('')
 const phone = ref('')
 const email = ref('')
 const inPlan = ref(true)
-const routes = shallowRef<RouteLine[]>([])
-const stops = shallowRef<StopLine[]>([])
+const routeRows = shallowRef<RouteRow[]>([])
+const stopRows = shallowRef<StopItem[]>([])
+// Something published that this page could not read: never call it complete.
+const partial = ref(false)
 const ready = ref(false)
 const busy = ref(false)
 
@@ -50,25 +52,30 @@ function fareText(kind: string | null, yen: number | null): string {
 
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   ready.value = false
+  // Fresh: a colleague may just have entered a fare or a reading.
+  forgetReferences(operatorId, ['routes', 'stopsBare'])
   const [publication, preview, usage, allRoutes, allStops] = await Promise.all([
     supabase.from('gtfs_publication').select('*').eq('operator_id', operatorId).maybeSingle(),
-    supabase.rpc('gtfs_export_preview', { p_operator_id: operatorId }),
+    fetchAllPages<{ kind: string, id: string }>((from, to) => supabase.rpc('gtfs_export_preview', { p_operator_id: operatorId }).order('kind').order('id').range(from, to)),
     supabase.rpc('operator_plan_usage', { p_operator_id: operatorId }),
     reference.routes(operatorId),
     cachedStops(supabase, operatorId, { routes: false }),
   ])
   if (isStale()) return
   if (publication.error) throw publication.error
-  if (preview.error) throw preview.error
   const plan = parsePlanUsage(usage.data)
   inPlan.value = !plan?.limited || plan.entitlements.gtfs_publishing
-  const published = new Set((preview.data ?? []).map(p => p.id))
-  routes.value = allRoutes.filter(r => published.has(r.id))
-    .map(r => ({ id: r.id, name: text(r.name), fare: fareText(r.fare_kind, r.fare_yen), gaps: routeGaps(r) }))
-  stops.value = allStops.stops.filter(s => published.has(s.id)).map(s => ({ id: s.id, name: text(s.name), gaps: stopGaps(s.name) }))
+  const published = new Set(preview.rows.map(p => p.id))
+  routeRows.value = allRoutes.filter(r => published.has(r.id))
+  stopRows.value = allStops.stops.filter(s => published.has(s.id))
+  partial.value = preview.truncated || routeRows.value.length + stopRows.value.length < published.size
   fill(publication.data)
   ready.value = true
 }, { backOnline: 'ifEmpty' })
+
+const routes = computed(() => routeRows.value.map(r => ({ id: r.id, name: text(r.name), fare: fareText(r.fare_kind, r.fare_yen), gaps: routeGaps(r) })))
+const stops = computed(() => stopRows.value.map(s => ({ id: s.id, name: text(s.name), gaps: stopGaps(s.name) })))
+const operatorNamed = computed(() => hasJapaneseName(op.operator.value?.name))
 
 const checked = computed(() => ({
   website: websiteUrl(website.value),
@@ -81,14 +88,14 @@ const messages = (key: keyof typeof checked.value) => (checked.value[key] === nu
 const websiteMissing = computed(() => enabled.value && checked.value.website === '')
 const valid = computed(() => Object.values(checked.value).every(v => v !== null) && !websiteMissing.value)
 // Switching off always works.
-const switchLocked = computed(() => !enabled.value && !inPlan.value)
+const switchLocked = computed(() => !inPlan.value && !enabled.value && !saved.value?.enabled)
 
 const stopsWithGaps = computed(() => {
   const collator = new Intl.Collator(locale.value)
   return stops.value.filter(s => s.gaps.length > 0)
     .sort((a, b) => Number(blocksPublishing(b.gaps)) - Number(blocksPublishing(a.gaps)) || collator.compare(a.name, b.name))
 })
-const blocked = computed(() => [...routes.value, ...stops.value].some(i => blocksPublishing(i.gaps)))
+const blocked = computed(() => !operatorNamed.value || [...routes.value, ...stops.value].some(i => blocksPublishing(i.gaps)))
 
 async function save() {
   const id = op.currentId.value
@@ -137,7 +144,7 @@ async function save() {
                 color="primary"
                 :label="t('gtfs.enabled')"
                 :disabled="switchLocked"
-                :hint="switchLocked ? t('gtfs.notInPlan') : t('gtfs.enabledHint')"
+                :hint="!inPlan ? t('gtfs.notInPlan') : t('gtfs.enabledHint')"
                 persistent-hint
                 class="mb-4"
                 data-testid="gtfs-enabled"
@@ -173,7 +180,11 @@ async function save() {
               <v-alert v-if="routes.length === 0" type="info" variant="tonal" density="compact" data-testid="gtfs-empty">{{ t('gtfs.empty') }}</v-alert>
               <template v-else>
                 <v-alert v-if="blocked" type="warning" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-blocked">{{ t('gtfs.blocked') }}</v-alert>
+                <v-alert v-else-if="partial" type="info" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-partial">{{ t('gtfs.partial') }}</v-alert>
                 <v-alert v-else type="success" variant="tonal" density="compact" class="mb-3" data-testid="gtfs-complete">{{ t('gtfs.complete') }}</v-alert>
+                <p v-if="!operatorNamed" class="text-body-2 mb-3" data-testid="gtfs-operator-name">
+                  {{ t('gtfs.operatorName') }} <NuxtLink to="/settings">{{ t('nav.settings') }}</NuxtLink>
+                </p>
                 <div class="text-subtitle-2">{{ t('gtfs.routes', { n: routes.length }) }}</div>
                 <v-list density="compact">
                   <v-list-item v-for="r in routes" :key="r.id" :to="`/routes/${r.id}`" :title="r.name" :subtitle="r.fare" data-testid="gtfs-route">

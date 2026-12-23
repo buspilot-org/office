@@ -13,7 +13,9 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   /** Characters per language (the server's limit); shows a counter while typing. */
   maxlength?: number
-}>(), { textarea: false, required: false, disabled: false, maxlength: undefined })
+  /** Message on one language's field. */
+  errors?: Record<string, string>
+}>(), { textarea: false, required: false, disabled: false, maxlength: undefined, errors: () => ({}) })
 
 const emit = defineEmits<{ 'update:modelValue': [value: I18nText] }>()
 const { t } = useI18n()
@@ -56,6 +58,7 @@ function languageName(lang: string) {
       />
       <v-text-field
         v-else
+        :error-messages="errors[lang] ? [errors[lang]] : []"
         :model-value="modelValue[lang] ?? ''"
         :label="languageName(lang)"
         :maxlength="maxlength"

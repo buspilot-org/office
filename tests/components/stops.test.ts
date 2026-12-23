@@ -62,7 +62,7 @@ describe('StopDialog', () => {
     expect(wrapper.emitted('use')).toEqual([['s1']])
   })
 
-  it('saves the name, the note and the position (longitude first)', async () => {
+  it('saves the note and the position (longitude first), not an unchanged name', async () => {
     operatorState()
     const wrapper = await mountSuspended(StopDialog, { props: { modelValue: true, stop: far, stops: [school, gate, far] }, global })
     await flushPromises()
@@ -70,7 +70,7 @@ describe('StopDialog', () => {
     (byTestId('stop-save')[0] as HTMLButtonElement).click()
     await flushPromises()
     const update = fake.calls.find(c => c.table === 'stop' && c.op === 'update')!
-    expect(update.args[0]).toEqual({ name: { ja: '元町' }, notes: null, location: 'SRID=4326;POINT(135.1866 34.6897)' })
+    expect(update.args[0]).toEqual({ notes: null, location: 'SRID=4326;POINT(135.1866 34.6897)' })
     expect(fake.calls).toContainEqual({ table: 'stop', op: 'eq', args: ['id', 's3'] })
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
@@ -88,7 +88,7 @@ describe('StopDialog', () => {
     }
     const save = byTestId('stop-save')[0] as HTMLButtonElement
     await type('元まち')
-    expect(byTestId('reading-kanji')).toHaveLength(1)
+    expect(body().textContent).toContain('The reading contains kanji')
     expect(save.disabled).toBe(true)
     await type(' もとまち ')
     save.click()

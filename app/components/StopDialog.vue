@@ -60,14 +60,16 @@ function start() {
 async function save() {
   if (!valid.value || !op.currentId.value) return
   busy.value = true
+  // An unchanged name is left out, so a reading that someone added since this
+  // form was loaded stays.
+  const nameChanged = !props.stop || !sameName(cleanName.value, cleanI18nText(props.stop.name))
   const values = {
-    name: cleanName.value!,
     notes: cleanI18nText(notes.value),
     location: pointText(point.value!),
   }
   const result = props.stop
-    ? await supabase.from('stop').update(values).eq('id', props.stop.id).select('id').single()
-    : await supabase.from('stop').insert({ ...values, operator_id: op.currentId.value }).select('id').single()
+    ? await supabase.from('stop').update(nameChanged ? { ...values, name: cleanName.value! } : values).eq('id', props.stop.id).select('id').single()
+    : await supabase.from('stop').insert({ ...values, name: cleanName.value!, operator_id: op.currentId.value }).select('id').single()
   busy.value = false
   if (result.error) return notify.error(result.error)
   notify.success(t('common.saved'))
@@ -85,9 +87,8 @@ function useExisting(id: string) {
   <v-dialog v-model="open" max-width="720" @after-enter="start">
     <v-card :title="stop ? t('stops.edit') : t('stops.new')" data-testid="stop-dialog">
       <v-card-text>
-        <I18nTextField v-model="name" :languages="nameFields" :label="t('stops.name')" :maxlength="TEXT_MAX.longName" required />
-        <div v-if="!readingOk" class="text-caption text-error mb-3" role="alert" data-testid="reading-kanji">{{ t('stops.readingKanji') }}</div>
-        <div v-else-if="nameFields.includes(KANA)" class="text-caption text-medium-emphasis mb-3">{{ t('stops.readingHint') }}</div>
+        <I18nTextField v-model="name" :languages="nameFields" :label="t('stops.name')" :maxlength="TEXT_MAX.longName" :errors="readingOk ? {} : { [KANA]: t('stops.readingKanji') }" required />
+        <div class="text-caption text-medium-emphasis mb-3">{{ t('stops.readingHint') }}</div>
         <I18nTextField v-model="notes" :languages="op.languages.value" :label="t('stops.notes')" :maxlength="TEXT_MAX.note" textarea />
         <div class="text-body-2 mb-2">{{ point ? t('stops.placeMoved') : t('stops.placeHint') }}</div>
         <StopMap ref="map" v-model:point="point" :stops="mapStops" placing height="320px" />
