@@ -87,6 +87,9 @@ const returnArrival = ref('')
 // The way there was saved but the way back was not: saving again saves only that.
 const outboundSaved = ref(false)
 let nextKey = 0
+// Counts openings, so an answer that comes late does not reach another trip's form.
+let opening = 0
+const placeOpen = ref(false)
 
 const isDriver = computed(() => props.ownVehicleIds !== null)
 // Set when the dialog opens (the page may stay open past midnight).
@@ -101,6 +104,9 @@ function emptyAudiences(): Record<string, AudienceForm> {
 }
 
 watch(open, async (isOpen) => {
+  opening++
+  placeOpen.value = false
+  loadingPlan.value = false
   if (!isOpen) return
   const tr = props.trip
   const copy = !!tr && !!props.copy
@@ -146,15 +152,15 @@ function newRow(): StopForm {
 
 /** Saved planned stops, their progress and audiences of a trip, into the form. */
 async function loadPlan({ id, service_date }: LiveTripRow) {
-  const isCopy = !!props.copy
+  const mine = opening
   loadingPlan.value = true
   const [st, ev, au] = await Promise.all([
     supabase.from('trip_instance_stop').select('stop_sequence, stop_id, planned_arrival, planned_departure').eq('trip_instance_id', id).order('stop_sequence'),
     supabase.from('stop_event').select('stop_sequence, state').eq('trip_instance_id', id),
     props.audiences ? supabase.from('trip_instance_audience').select('audience_id, can_see_map').eq('trip_instance_id', id) : null,
   ])
-  // Another trip was opened meanwhile, or this one to copy instead.
-  if (props.trip?.id !== id || isCopy !== !!props.copy || !open.value) return
+  // Closed or opened again meanwhile.
+  if (mine !== opening) return
   loadingPlan.value = false
   const failed = [st, ev, au].find(r => r?.error)
   if (failed?.error) {
@@ -208,6 +214,10 @@ const patternItems = computed(() => props.patterns
   .map(p => ({ value: p.id, title: [text(props.routes.find(r => r.id === p.route_id)?.name), p.name].filter(Boolean).join(' · ') })))
 // Places added here that the page's list does not have yet.
 const addedStops = shallowRef<{ id: string, name: unknown }[]>([])
+watch(op.currentId, () => {
+  addedStops.value = []
+  placeStops.value = null
+})
 const stopItems = computed(() => [...props.stops, ...addedStops.value.filter(a => !props.stops.some(s => s.id === a.id))]
   .map(s => ({ value: s.id, title: text(s.name) })))
 const routeVisibility = computed(() => {
@@ -218,7 +228,6 @@ const routeVisibility = computed(() => {
 const mapCapped = computed(() => routeVisibility.value === 'invited_eta')
 
 // A new place (office#66): a stop like any other, so it can be chosen again next time.
-const placeOpen = ref(false)
 const placeStops = shallowRef<StopItem[] | null>(null)
 const placeBusy = ref(false)
 const placeNear = computed(() => {
@@ -242,20 +251,24 @@ async function readStops() {
   }
 }
 async function newPlace() {
-  if (await readStops()) placeOpen.value = true
+  const mine = opening
+  if (await readStops() && mine === opening) placeOpen.value = true
 }
 async function placeSaved(id: string) {
   forgetReferences(op.currentId.value, ['stops', 'stopsBare'])
-  if (await readStops()) usePlace(id)
+  const mine = opening
+  if (await readStops() && mine === opening) usePlace(id)
 }
-/** Into the first row without a stop; with planned stops, else as a new last stop. */
+/** Into the first row without a stop; else as a new last stop, or as the destination. */
 function usePlace(id: string) {
   const stop = placeStops.value?.find(s => s.id === id)
   if (!stop) return
   addedStops.value = [...addedStops.value.filter(a => a.id !== id), { id, name: stop.name }]
   const empty = stopRows.value.find(r => !r.stopId)
   if (empty) empty.stopId = id
-  else if (kind.value === 'stops' && stopRows.value.length < LIST_MAX.stopsPerLiveTrip) stopRows.value.push({ ...newRow(), stopId: id })
+  else if (kind.value === 'ends') stopRows.value.at(-1)!.stopId = id
+  else if (stopRows.value.length < LIST_MAX.stopsPerLiveTrip) stopRows.value.push({ ...newRow(), stopId: id })
+  else notify.info(t('live.placeSaved'))
 }
 
 // Kinds. A saved trip along a route stays one, and the others cannot become one.
@@ -344,9 +357,18 @@ const returnTimes = computed(() => ({
   departure: plannedInstant(returnDeparture.value, serviceDate.value, tz.value),
   arrival: plannedInstant(returnArrival.value, serviceDate.value, tz.value),
 }))
-const returnError = computed(() => returnTimeError(returnTimes.value.departure, returnTimes.value.arrival, plannedTimes.value.at(-1) ?? null))
-const returnOk = computed(() => !hasReturn.value
-  || (stopRows.value.length > 1 && !!returnTimes.value.departure && !returnError.value && (!shared.value || !!returnTimes.value.arrival)))
+const returnErrors = computed(() => returnTimeErrors(returnTimes.value.departure, returnTimes.value.arrival, plannedTimes.value.at(-1) ?? null))
+/** What the way back still needs, said next to the save button. */
+const returnNeeds = computed(() => {
+  if (!hasReturn.value || !serviceDate.value || returnErrors.value.departure || returnErrors.value.arrival) return null
+  const { departure, arrival } = returnTimes.value
+  if (stopRows.value.length < 2) return 'live.returnStopsNeeded'
+  if (!departure) return 'live.returnDepartureNeeded'
+  // Without a last time, the server follows a trip only until its day is over.
+  const nextDay = zonedInstant(addDays(serviceDate.value, 1), 0, tz.value).toISOString()
+  return !arrival && (shared.value || departure >= nextDay) ? 'live.returnArrivalNeeded' : null
+})
+const returnOk = computed(() => !hasReturn.value || (!returnNeeds.value && !returnErrors.value.departure && !returnErrors.value.arrival))
 
 // The server takes at most 200 stops and 50 audiences per live trip.
 const chosenAudiences = computed(() => Object.values(audienceForm.value).filter(a => a.on).length)
@@ -391,7 +413,7 @@ const accessLoss = computed(() => !!tripId.value && savedStops.value.length > 0 
 
 async function save(confirmed = false) {
   const operatorId = op.currentId.value
-  if (!valid.value || !operatorId) return
+  if (busy.value || !operatorId || !(outboundSaved.value ? returnOk.value : valid.value)) return
   if ((lostStops.value > 0 || accessLoss.value) && !confirmed) {
     confirmLoss.value = true
     return
@@ -417,7 +439,7 @@ async function save(confirmed = false) {
       : undefined,
   }
   const name = cleanI18nText(title.value)!
-  const there = () => supabase.rpc('save_live_trip', {
+  const there = {
     ...common,
     p_trip_id: tripId.value ?? undefined,
     p_title: name,
@@ -429,25 +451,30 @@ async function save(confirmed = false) {
     ...(kind.value === 'route'
       ? (tripId.value ? {} : { p_pattern_id: patternId.value! })
       : { p_stops: stopPlan.value.stops as unknown as Json }),
-  })
+  }
   // The way back is a trip of its own, so riders see each with its times.
-  const back = () => {
+  // Both are read from the form now: nothing typed while saving gets in.
+  const wayBack = () => {
     const departure = returnTimes.value.departure!
     const arrival = returnTimes.value.arrival ?? null
-    return supabase.rpc('save_live_trip', {
+    return {
       ...common,
       p_title: returnTitle(name, TEXT_MAX.name),
       p_service_date: serviceDate.value,
       p_visible_until: new Date(new Date(arrival ?? departure).getTime() + (arrival ? VISIBLE_AFTER_LAST_STOP_MS : RETURN_WITHOUT_ARRIVAL_MS)).toISOString(),
       p_stops: returnStops(plannedRows.value, departure, arrival) as unknown as Json,
-    })
+    }
   }
-  let { error } = outboundSaved.value ? { error: null } : await there()
-  if (!error && hasReturn.value) {
-    outboundSaved.value = true
-    error = (await back()).error
-    // The way there is saved: the page shows it, the form stays for the way back.
-    if (error) emit('saved')
+  const back = hasReturn.value ? wayBack() : null
+  let { error } = outboundSaved.value ? { error: null } : await supabase.rpc('save_live_trip', there)
+  if (!error && back) {
+    error = (await supabase.rpc('save_live_trip', back)).error
+    // The way there is saved: the page shows it. Only the way back's times
+    // stay on screen, so the two trips cannot end up different.
+    if (error) {
+      outboundSaved.value = true
+      emit('saved')
+    }
   }
   busy.value = false
   // All or nothing: after an error the saved state is unchanged and the form
@@ -465,10 +492,15 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="860" scrollable>
+  <v-dialog v-model="open" max-width="860" scrollable :persistent="busy || outboundSaved">
     <v-card :title="t(tripId ? 'live.edit' : copy ? 'live.copyTitle' : 'live.new')" data-testid="live-trip-dialog">
-      <v-card-text>
-        <v-alert v-if="copy" type="info" variant="tonal" density="compact" class="mb-4" data-testid="live-copy-hint">{{ t('live.copyHint') }}</v-alert>
+      <v-card-text v-if="outboundSaved">
+        <v-alert type="warning" variant="tonal" density="compact" class="mb-4" data-testid="live-return-not-saved">{{ t('live.returnNotSaved') }}</v-alert>
+        <p class="text-body-2 mb-3">{{ text(returnTitle(cleanI18nText(title) ?? {}, TEXT_MAX.name)) }} · {{ serviceDate }}</p>
+        <LiveTripReturn v-model:departure="returnDeparture" v-model:arrival="returnArrival" :shared="shared" :departure-error="returnErrors.departure" :arrival-error="returnErrors.arrival" />
+      </v-card-text>
+      <v-card-text v-else>
+        <v-alert v-if="copy" type="info" variant="tonal" density="compact" class="mb-4" data-testid="live-copy-hint">{{ t(isDriver ? 'live.copyHintDriver' : 'live.copyHint') }}</v-alert>
         <I18nTextField v-model="title" :languages="op.languages.value" :label="t('live.tripTitle')" :hint="t('live.tripTitleHint')" :maxlength="TEXT_MAX.name" required />
         <v-row dense>
           <v-col cols="12" sm="4">
@@ -503,6 +535,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
         <v-row v-if="kind === 'route'" dense>
           <v-col cols="12" sm="8">
             <v-autocomplete v-model="patternId" :items="patternItems" :label="t('live.pattern')" :disabled="!!tripId" :hint="tripId ? t('live.patternFixed') : t('live.patternHint')" persistent-hint :no-data-text="t('live.noPatterns')" data-testid="live-pattern" />
+            <p v-if="copy && trip?.pattern_id && !patternId" class="text-caption mt-1" data-testid="live-route-gone">{{ t('live.routeGone') }}</p>
           </v-col>
           <v-col cols="12" sm="4">
             <v-text-field
@@ -570,15 +603,10 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
         <v-btn v-if="op.canEdit.value" size="small" variant="text" prepend-icon="mdi-map-marker-plus" :loading="placeBusy" data-testid="live-new-place" @click="newPlace">{{ t('live.newPlace') }}</v-btn>
         <p v-else class="text-caption text-medium-emphasis mt-2">{{ t('live.newPlaceAsk') }}</p>
         <template v-if="!tripId">
-          <v-switch v-model="withReturn" :label="t('live.withReturn')" :disabled="outboundSaved" color="primary" density="compact" hide-details class="mt-2" data-testid="live-with-return" />
+          <v-switch v-model="withReturn" :label="t('live.withReturn')" color="primary" density="compact" hide-details class="mt-2" data-testid="live-with-return" />
           <template v-if="withReturn">
-            <p class="text-caption text-medium-emphasis mb-2">{{ t('live.returnHint') }}</p>
-            <div class="d-flex flex-wrap align-start ga-2">
-              <v-text-field v-model="returnDeparture" :label="t('live.returnDeparture')" placeholder="15:00" hide-details="auto" style="min-width: 150px; max-width: 280px" data-testid="live-return-departure" />
-              <v-text-field v-model="returnArrival" :label="shared ? t('live.returnArrival') : t('live.returnArrivalOptional')" placeholder="17:30" hide-details="auto" style="min-width: 150px; max-width: 280px" data-testid="live-return-arrival" />
-            </div>
-            <p v-if="returnError" class="text-caption text-error mt-1" role="alert" data-testid="live-return-error">{{ t(`live.errors.${returnError}`) }}</p>
-            <v-alert v-if="outboundSaved" type="warning" variant="tonal" density="compact" class="mt-2" data-testid="live-return-not-saved">{{ t('live.returnNotSaved') }}</v-alert>
+            <p class="text-caption text-medium-emphasis mb-2">{{ t(isDriver ? 'live.returnHintDriver' : 'live.returnHint') }}</p>
+            <LiveTripReturn v-model:departure="returnDeparture" v-model:arrival="returnArrival" :shared="shared" :departure-error="returnErrors.departure" :arrival-error="returnErrors.arrival" />
           </template>
         </template>
         </template>
@@ -641,6 +669,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
       <v-alert v-else-if="timesMissing && (kind !== 'route' || patternId)" type="info" variant="tonal" density="compact" class="mx-4" data-testid="live-times-needed">
         {{ t(kind === 'route' ? 'live.startNeeded' : stopRows.length < 2 ? 'live.twoStopsNeeded' : 'live.timesNeeded') }}
       </v-alert>
+      <v-alert v-if="returnNeeds" type="info" variant="tonal" density="compact" class="mx-4 mt-1" data-testid="live-return-needed">{{ t(returnNeeds) }}</v-alert>
       <v-alert v-if="confirmLoss" type="warning" variant="tonal" density="compact" class="mx-4" data-testid="live-confirm-loss">
         <template v-if="lostStops > 0">{{ t('live.lossWarning', { n: lostStops }) }}</template>
         <template v-if="accessLoss"> {{ t('live.accessLossWarning') }}</template>
@@ -651,8 +680,8 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
       </v-alert>
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="open = false">{{ t('common.cancel') }}</v-btn>
-        <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" data-testid="live-save" @click="save()">{{ t('common.save') }}</v-btn>
+        <v-btn variant="text" :disabled="busy" @click="open = false">{{ outboundSaved ? t('common.close') : t('common.cancel') }}</v-btn>
+        <v-btn color="primary" variant="flat" :loading="busy" :disabled="outboundSaved ? !returnOk : !valid" data-testid="live-save" @click="save()">{{ t('common.save') }}</v-btn>
       </v-card-actions>
     </v-card>
     <StopDialog v-if="placeStops" v-model="placeOpen" :stop="null" :stops="placeStops" :near="placeNear" offer-existing @saved="placeSaved" @use="usePlace" />

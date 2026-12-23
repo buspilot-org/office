@@ -13,7 +13,7 @@ import {
   plannedInstant,
   planStops,
   returnStops,
-  returnTimeError,
+  returnTimeErrors,
   returnTitle,
   riderTimesMissing,
   savedKind,
@@ -364,12 +364,15 @@ describe('the way back (office#66)', () => {
   it('is named after the way there, within the limit', () => {
     expect(returnTitle({ ja: '練習試合', en: 'Away game' }, 80)).toEqual({ ja: '練習試合（帰り）', en: 'Away game (return)' })
     expect(returnTitle({ ja: 'あ'.repeat(80) }, 80).ja).toHaveLength(80)
+    // A copied way back, and an emoji at the cut.
+    expect(returnTitle({ ja: '遠足（帰り）' }, 80)).toEqual({ ja: '遠足（帰り）' })
+    expect(returnTitle({ en: `${'a'.repeat(70)}🚌🚌🚌` }, 80).en).toBe(`${'a'.repeat(70)}🚌 (return)`)
   })
   it('leaves after the bus arrived, and arrives after it left', () => {
-    expect(returnTimeError(at('06:00'), at('08:00'), at('02:30'))).toBeNull()
-    expect(returnTimeError(null, null, at('02:30'))).toBeNull()
-    expect(returnTimeError(at('02:00'), null, at('02:30'))).toBe('return_before_arrival')
-    expect(returnTimeError(at('06:00'), at('05:00'), null)).toBe('arrival_before_departure')
-    expect(returnTimeError(undefined, null, null)).toBe('invalid_time')
+    expect(returnTimeErrors(at('06:00'), at('08:00'), at('02:30'))).toEqual({ departure: null, arrival: null })
+    expect(returnTimeErrors(null, null, at('02:30'))).toEqual({ departure: null, arrival: null })
+    expect(returnTimeErrors(at('02:00'), null, at('02:30'))).toEqual({ departure: 'return_before_arrival', arrival: null })
+    expect(returnTimeErrors(at('06:00'), at('05:00'), null)).toEqual({ departure: null, arrival: 'arrival_before_departure' })
+    expect(returnTimeErrors(undefined, undefined, null)).toEqual({ departure: 'invalid_time', arrival: 'invalid_time' })
   })
 })

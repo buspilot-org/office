@@ -176,7 +176,9 @@ export const ROUTE_TRIP_VISIBLE_MS = 6 * 60 * 60 * 1000
 export function returnTitle(title: Record<string, string>, max: number): Record<string, string> {
   return Object.fromEntries(Object.entries(title).map(([lang, name]) => {
     const suffix = lang === 'ja' ? '（帰り）' : ' (return)'
-    return [lang, `${name.slice(0, max - suffix.length)}${suffix}`]
+    // A copied way back already says so. By character, so no emoji is cut in half.
+    if (name.endsWith(suffix)) return [lang, name]
+    return [lang, `${[...name].slice(0, max - suffix.length).join('')}${suffix}`]
   }))
 }
 
@@ -192,12 +194,12 @@ export function returnStops(rows: readonly { stop_id: string }[], departure: str
 
 export type ReturnError = 'invalid_time' | 'return_before_arrival' | 'arrival_before_departure'
 
-/** Checks the way back's times (as read by plannedInstant) against the way there. */
-export function returnTimeError(departure: string | null | undefined, arrival: string | null | undefined, outboundEnd: string | null): ReturnError | null {
-  if (departure === undefined || arrival === undefined) return 'invalid_time'
-  if (departure && outboundEnd && departure < outboundEnd) return 'return_before_arrival'
-  if (departure && arrival && arrival < departure) return 'arrival_before_departure'
-  return null
+/** Checks the way back's times (as read by plannedInstant) against the way there, by field. */
+export function returnTimeErrors(departure: string | null | undefined, arrival: string | null | undefined, outboundEnd: string | null): { departure: ReturnError | null, arrival: ReturnError | null } {
+  return {
+    departure: departure === undefined ? 'invalid_time' : departure && outboundEnd && departure < outboundEnd ? 'return_before_arrival' : null,
+    arrival: arrival === undefined ? 'invalid_time' : departure && arrival && arrival < departure ? 'arrival_before_departure' : null,
+  }
 }
 
 export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' | 'invalid_time'

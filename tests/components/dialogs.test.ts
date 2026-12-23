@@ -467,10 +467,11 @@ describe('LiveTripDialog copy and way back (office#66)', () => {
     await flushPromises()
     expect(button('live-save').disabled).toBe(true)
     await type('live-return-departure', '11:00')
-    expect(byTestId('live-return-error')[0]!.textContent).toContain('after the outbound trip arrives')
+    expect(byTestId('live-return-departure')[0]!.textContent).toContain('after the trip there arrives')
     await type('live-return-departure', '15:00')
-    // Riders see it, so it needs its arrival too.
+    // Riders see it, so it needs its arrival too, and the dialog says so.
     expect(button('live-save').disabled).toBe(true)
+    expect(byTestId('live-return-needed')[0]!.textContent).toContain('arrival time')
     await type('live-return-arrival', '17:30')
     fake.client.rpc.mockResolvedValueOnce({ data: {}, error: null } as never)
       .mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } } as never)
@@ -488,12 +489,59 @@ describe('LiveTripDialog copy and way back (office#66)', () => {
       p_audiences: [{ audience_id: 'a1', can_see_map: true }],
     })
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    // Only the way back's times can still be changed.
     expect(byTestId('live-return-not-saved')).toHaveLength(1)
+    expect(byTestId('live-date')).toHaveLength(0)
+    expect(byTestId('live-kind-route')).toHaveLength(0)
     button('live-save').click()
     await flushPromises()
     expect(fake.client.rpc).toHaveBeenCalledTimes(3)
     expect(sent(2)).toEqual(sent(1))
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('sends the way back as it was when saving started, and cannot be closed meanwhile', async () => {
+    await copy()
+    await type('live-date', '2099-05-10')
+    ;(byTestId('live-with-return')[0]!.querySelector('input') as HTMLInputElement).click()
+    await flushPromises()
+    await type('live-return-departure', '15:00')
+    await type('live-return-arrival', '17:30')
+    let answer!: (v: unknown) => void
+    fake.client.rpc.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }) as never)
+    button('live-save').click()
+    await flushPromises()
+    const cancel = [...body().querySelectorAll('button')].find(b => b.textContent?.trim() === 'Cancel') as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    await type('live-return-departure', '16:00')
+    answer({ data: {}, error: null })
+    await flushPromises()
+    expect(sent(1)).toMatchObject({ p_stops: [{ planned_departure: '2099-05-10T06:00:00.000Z' }, {}] })
+  })
+
+  it('tells a driver that audiences are not copied', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => (table === 'trip_instance_audience' ? [] : tables[table] ?? []))
+    await mountSuspended(LiveTripDialog, { props: { modelValue: true, copy: true, trip, vehicles, routes, patterns, stops, audiences: null, ownVehicleIds: ['v1'] } })
+    await flushPromises()
+    expect(byTestId('live-copy-hint')[0]!.textContent).toContain('Audiences are not copied')
+  })
+
+  it('starts clean when opened again to edit or for a new trip', async () => {
+    const wrapper = await copy()
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, copy: false, trip: { ...trip, status: 'planned' as const } })
+    await flushPromises()
+    expect(byTestId('live-copy-hint')).toHaveLength(0)
+    expect(byTestId('live-with-return')).toHaveLength(0)
+    button('live-save').click()
+    await flushPromises()
+    expect(sent(0)).toMatchObject({ p_trip_id: 't1' })
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, trip: null })
+    await flushPromises()
+    expect(byTestId('live-with-return')).toHaveLength(1)
+    expect((byTestId('live-departure')[0]!.querySelector('input') as HTMLInputElement).value).toBe('')
   })
 })
 
