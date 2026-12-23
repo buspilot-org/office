@@ -36,7 +36,8 @@
     "status": "Bus status",
     "bookings": "Vehicle bookings",
     "plan": "Plan",
-    "support": "Support"
+    "support": "Support",
+    "history": "Trip history"
   },
   "roles": {
     "owner": "Owner",
@@ -1477,5 +1478,36 @@
     "banner": "The Buspilot team can edit your settings until {when}.",
     "bannerLink": "Go to support",
     "bannerSelf": "You are editing as the Buspilot team (until {when}). Every change is recorded and the owner can see it."
+  },
+  "history": {
+    "title": "Trip history",
+    "subtitle": "When finished trips were at which stop",
+    "allRoutes": "Route (all)",
+    "allVehicles": "Vehicle (all)",
+    "allStops": "Stop (all)",
+    "note": "Choose a stop to see right away when the bus was there. The times come from the position of the phone on the bus, so with a weak signal they can be a little off or missing. Only owners and editors see this, never riders. How long it is kept is set in the operator settings.",
+    "arrived": "arrived {time}",
+    "departed": "left {time}",
+    "passed": "passed {time}",
+    "noTime": "no time recorded",
+    "noStops": "No stops were recorded for this trip.",
+    "unknownStop": "Deleted stop",
+    "cancelled": "Stopped midway",
+    "completed": "Finished",
+    "more": "Show more ({n} left)",
+    "empty": "No trips to show",
+    "emptyText": "No trip ended in this period.",
+    "emptyFilter": "No trip in this period matches the chosen route, vehicle or stop.",
+    "date": "Service date",
+    "trip": "Trip",
+    "vehicle": "Vehicle",
+    "status": "Status",
+    "start": "Trip start",
+    "end": "Trip end",
+    "stopNumber": "No.",
+    "stop": "Stop",
+    "arrival": "Arrival",
+    "departure": "Departure",
+    "passedAt": "Passed"
   }
 }

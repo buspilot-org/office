@@ -28,6 +28,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/vehicles', icon: 'mdi-bus', label: 'nav.vehicles', roles: EDITORS },
   { to: '/drivers', icon: 'mdi-card-account-details-outline', label: 'nav.drivers', roles: EDITORS, notForSupport: true },
   { to: '/checklists', icon: 'mdi-clipboard-check-outline', label: 'nav.checklists', roles: EDITORS },
+  // When finished trips were at their stops (office#17); no names.
+  { to: '/history', icon: 'mdi-history', label: 'nav.history', roles: EDITORS },
   // Personal data about employees: owners and editors only (server#29).
   { to: '/shifts', icon: 'mdi-account-clock', label: 'nav.shifts', roles: EDITORS },
   { to: '/audiences', icon: 'mdi-account-group', label: 'nav.audiences', roles: EDITORS },

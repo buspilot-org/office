@@ -1,0 +1,161 @@
+<script setup lang="ts">
+// Trip history across days (office#17): the finished trips with the times at
+// their stops, for example to tell a parent when the bus was at a stop
+// yesterday. Owners and editors only (RLS and the page roles), never riders.
+// It names no driver: that is in the shift log.
+import type { Database } from '~/types/database.types'
+import type { HistoryRow, HistoryStop } from '~/utils/tripHistory'
+
+definePageMeta({ roles: ['owner', 'editor'] })
+
+const { t, locale } = useI18n()
+const supabase = useSupabaseClient<Database>()
+const op = useOperator()
+const text = useText()
+
+const todayLocal = computed(() => dateInTimeZone(new Date(), op.timezone.value))
+const from = ref(daysBefore(todayLocal.value, 6))
+const to = ref(todayLocal.value)
+const rangeValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(from.value) && /^\d{4}-\d{2}-\d{2}$/.test(to.value) && from.value <= to.value)
+
+const loaded = shallowRef<{ operatorId: string, from: string, to: string, rows: HistoryRow[], truncated: boolean } | null>(null)
+// Never another operator's trips, also when reading this one's failed.
+const current = computed(() => (loaded.value?.operatorId === op.currentId.value ? loaded.value : null))
+const rows = computed(() => current.value?.rows ?? [])
+const stopNames = shallowRef<Map<string, unknown>>(new Map())
+
+const SELECT = 'id, trip_instance_id, kind, service_date, status, title, route_id, vehicle_id, vehicle_name, started_at, ended_at, stops, route(name, short_name), trip_pattern(name)'
+// Each trip carries its stops: fewer than other lists at once.
+const MAX_ROWS = 5 * PAGE_SIZE
+
+const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
+  if (!rangeValid.value) return
+  const range = { from: from.value, to: to.value }
+  const [found, list] = await Promise.all([
+    fetchAllPages((a, b) => supabase
+      .from('trip_track')
+      .select(SELECT)
+      .eq('operator_id', operatorId)
+      .gte('service_date', range.from)
+      .lte('service_date', range.to)
+      .order('service_date', { ascending: false })
+      .order('started_at', { ascending: false })
+      .order('id')
+      .range(a, b), MAX_ROWS),
+    cachedStops(supabase, operatorId, { routes: false }),
+  ])
+  if (isStale()) return
+  stopNames.value = new Map(list.stops.map(s => [s.id, s.name]))
+  loaded.value = {
+    operatorId,
+    ...range,
+    rows: uniqueById(found.rows).map(r => ({ ...r, stops: readHistoryStops(r.stops) })),
+    truncated: found.truncated,
+  }
+  shown.value = STEP
+  // A choice that is not in this period any more would hide everything.
+  if (!routeItems.value.some(i => i.value === routeId.value)) routeId.value = null
+  if (!vehicleItems.value.some(i => i.value === vehicle.value)) vehicle.value = null
+  if (!stopItems.value.some(i => i.value === stopId.value)) stopId.value = null
+})
+const rangeChanged = computed(() => !!current.value && (current.value.from !== from.value || current.value.to !== to.value))
+
+// Filters: what occurs in the period.
+const routeId = ref<string | null>(null)
+const vehicle = ref<string | null>(null)
+const stopId = ref<string | null>(null)
+const routeName = (r: HistoryRow['route']) => (r ? [r.short_name, text(r.name)].filter(Boolean).join(' ') : '')
+const stopName = (id: string | null) => (id && stopNames.value.has(id) ? text(stopNames.value.get(id)) : '') || t('history.unknownStop')
+function options(entries: (readonly [string, string])[]) {
+  return [...new Map(entries)].map(([value, title]) => ({ value, title })).sort((a, b) => a.title.localeCompare(b.title, locale.value, { numeric: true }))
+}
+const routeItems = computed(() => options(rows.value.flatMap(r => (r.route_id ? [[r.route_id, routeName(r.route) || t('shifts.trip')] as const] : []))))
+const vehicleItems = computed(() => options(rows.value.map(r => [vehicleKey(r), r.vehicle_name] as const)))
+const stopItems = computed(() => options(rows.value.flatMap(r => r.stops.flatMap(s => (s.stopId ? [[s.stopId, stopName(s.stopId)] as const] : [])))))
+
+const filtered = computed(() => filterHistory(rows.value, { routeId: routeId.value, vehicle: vehicle.value, stopId: stopId.value }))
+// Long periods: a part at a time, so the page stays quick.
+const STEP = 100
+const shown = ref(STEP)
+watch([routeId, vehicle, stopId], () => {
+  shown.value = STEP
+})
+const days = computed(() => historyDays(filtered.value.slice(0, shown.value)))
+
+const clock = (iso: string) => formatClock(iso, op.timezone.value)
+function tripName(r: HistoryRow): string {
+  if (r.kind === 'live') return text(r.title) || routeName(r.route) || t('today.liveTrip')
+  return [routeName(r.route) || t('shifts.trip'), r.trip_pattern?.name].filter(Boolean).join(' · ')
+}
+/** "7:52 arrived, 7:53 left", or that no time was kept. */
+function stopTimes(s: HistoryStop): string {
+  if (s.passedAt && !s.arrivedAt) return t('history.passed', { time: clock(s.passedAt) })
+  const parts = [
+    s.arrivedAt ? t('history.arrived', { time: clock(s.arrivedAt) }) : null,
+    s.departedAt ? t('history.departed', { time: clock(s.departedAt) }) : null,
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : t('history.noTime')
+}
+const atStop = (r: HistoryRow) => r.stops.filter(s => s.stopId === stopId.value).map(stopTimes).join(' / ')
+const dayTitle = (date: string) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+
+function exportCsv() {
+  if (!current.value) return
+  const csv = historyCsv(filtered.value, stopId.value, { timeZone: op.timezone.value, t: key => t(key), tripName, stopName })
+  // A byte order mark, so Excel opens Japanese text as UTF-8.
+  downloadText(`${op.operator.value?.slug ?? 'buspilot'}-trips-${current.value.from}_${current.value.to}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8')
+}
+</script>
+
+<template>
+  <div>
+    <PageHeader :title="t('history.title')" :subtitle="t('history.subtitle')">
+      <v-btn variant="tonal" prepend-icon="mdi-download" :disabled="loading || rangeChanged || !!current?.truncated || filtered.length === 0" data-testid="history-export" @click="exportCsv">{{ t('shifts.export') }}</v-btn>
+    </PageHeader>
+
+    <div class="d-flex flex-wrap align-center ga-3 mb-3">
+      <v-text-field v-model="from" type="date" :label="t('shifts.from')" density="compact" hide-details style="max-width: 180px" data-testid="range-from" />
+      <v-text-field v-model="to" type="date" :label="t('shifts.to')" density="compact" hide-details style="max-width: 180px" data-testid="range-to" />
+      <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" :disabled="!rangeValid" data-testid="range-apply" @click="refresh">{{ t('shifts.show') }}</v-btn>
+    </div>
+    <div class="d-flex flex-wrap ga-3 mb-2">
+      <v-autocomplete v-model="routeId" :items="routeItems" :label="t('history.allRoutes')" clearable density="compact" hide-details style="min-width: 200px; max-width: 320px" data-testid="history-route" />
+      <v-autocomplete v-model="vehicle" :items="vehicleItems" :label="t('history.allVehicles')" clearable density="compact" hide-details style="min-width: 200px; max-width: 320px" data-testid="history-vehicle" />
+      <v-autocomplete v-model="stopId" :items="stopItems" :label="t('history.allStops')" clearable density="compact" hide-details style="min-width: 200px; max-width: 320px" data-testid="history-stop" />
+    </div>
+    <p class="text-caption text-medium-emphasis mb-4">{{ t('history.note') }}</p>
+    <v-alert v-if="rangeChanged" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-changed">{{ t('shifts.rangeChanged') }}</v-alert>
+    <v-alert v-if="current?.truncated" type="warning" variant="tonal" density="compact" class="mb-4" data-testid="truncated">{{ t('shifts.truncated') }}</v-alert>
+    <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
+
+    <section v-for="day in days" :key="day.date" class="mb-5" data-testid="history-day">
+      <h2 class="text-subtitle-1 font-weight-bold mb-2">{{ dayTitle(day.date) }}</h2>
+      <v-expansion-panels variant="accordion" multiple>
+        <v-expansion-panel v-for="r in day.rows" :key="r.id" data-testid="history-trip">
+          <v-expansion-panel-title>
+            <div class="d-flex flex-wrap align-center ga-2">
+              <span class="tabular">{{ clock(r.started_at) }}–{{ clock(r.ended_at) }}</span>
+              <span class="font-weight-bold">{{ tripName(r) }}</span>
+              <span class="text-medium-emphasis"><v-icon icon="mdi-bus" size="small" /> {{ r.vehicle_name }}</span>
+              <StatusChip v-if="r.status === 'cancelled'" tone="unknown">{{ t('history.cancelled') }}</StatusChip>
+              <span v-if="stopId" class="tabular font-weight-bold text-primary" data-testid="history-at-stop">{{ stopName(stopId) }} {{ atStop(r) }}</span>
+            </div>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <ol v-if="r.stops.length > 0" class="pl-6">
+              <li v-for="s in r.stops" :key="s.sequence" class="text-body-2 py-1" data-testid="history-stop-row">
+                {{ stopName(s.stopId) }}
+                <span class="tabular ml-2" :class="{ 'text-medium-emphasis': !s.arrivedAt && !s.departedAt && !s.passedAt }">{{ stopTimes(s) }}</span>
+              </li>
+            </ol>
+            <p v-else class="text-body-2 text-medium-emphasis">{{ t('history.noStops') }}</p>
+            <!-- The route it drove (office#34). -->
+            <DrivenRouteMenu v-if="r.trip_instance_id" :trip-id="r.trip_instance_id" :label="t('drivenRoute.menu')" class="mt-2" />
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
+    </section>
+    <v-btn v-if="filtered.length > shown" variant="tonal" data-testid="history-more" @click="shown += STEP">{{ t('history.more', { n: filtered.length - shown }) }}</v-btn>
+    <EmptyState v-if="!loading && current && filtered.length === 0" icon="mdi-history" :title="t('history.empty')" :text="rows.length > 0 ? t('history.emptyFilter') : t('history.emptyText')" />
+  </div>
+</template>
