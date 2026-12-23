@@ -5,7 +5,13 @@
 import type { Database } from '~/types/database.types'
 import type { RouteFormat } from '~/utils/drivenRoute'
 
-const props = defineProps<{ tripId: string, label: string }>()
+const props = defineProps<{
+  tripId: string
+  /** The trip: the name in the file, and for screen readers. */
+  label: string
+  /** What the button shows instead of the trip. */
+  text?: string
+}>()
 
 const { t } = useI18n()
 const supabase = useSupabaseClient<Database>()
@@ -48,7 +54,7 @@ async function save(format: RouteFormat) {
   <v-menu>
     <template #activator="{ props: menu }">
       <v-chip v-bind="menu" size="small" variant="tonal" append-icon="mdi-download" tag="button" type="button" :aria-busy="busy" :aria-label="`${label}: ${t('drivenRoute.menu')}`" data-testid="driven-route">
-        {{ label }}
+        {{ text ?? label }}
       </v-chip>
     </template>
     <v-list density="compact">

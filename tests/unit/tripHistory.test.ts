@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterHistory, historyCsv, historyDays, readHistoryStops } from '../../app/utils/tripHistory'
+import { endRecorded, filterHistory, historyCsv, historyDays, readHistoryStops, stopResult } from '../../app/utils/tripHistory'
 import type { HistoryRow } from '../../app/utils/tripHistory'
 
 const stop = (sequence: number, stopId: string | null, at: Partial<HistoryRow['stops'][number]> = {}) => ({ sequence, stopId, arrivedAt: null, departedAt: null, passedAt: null, ...at })
@@ -21,6 +21,22 @@ describe('readHistoryStops', () => {
     ])
     expect(readHistoryStops(null)).toEqual([])
     expect(readHistoryStops({})).toEqual([])
+  })
+})
+
+describe('what the record says', () => {
+  const at = '2026-11-25T22:52:00+00:00'
+  it('tells a stop not served from one without a record', () => {
+    expect(stopResult(stop(1, 's', { arrivedAt: at }), 'completed')).toBe('stopped')
+    expect(stopResult(stop(1, 's', { passedAt: at }), 'completed')).toBe('passed')
+    expect(stopResult(stop(1, 's'), 'completed')).toBe('noRecord')
+    expect(stopResult(stop(1, 's'), 'cancelled')).toBe('notReached')
+  })
+  it('knows the end only when the bus was seen at the last stop, or the crew ended the trip', () => {
+    expect(endRecorded(row({ stops: [stop(1, 's'), stop(2, 't', { arrivedAt: at })] }))).toBe(true)
+    expect(endRecorded(row({ stops: [stop(1, 's', { arrivedAt: at }), stop(2, 't')] }))).toBe(false)
+    expect(endRecorded(row({ status: 'cancelled', stops: [stop(1, 's')] }))).toBe(true)
+    expect(endRecorded(row({ stops: [] }))).toBe(true)
   })
 })
 
@@ -56,11 +72,11 @@ describe('historyCsv', () => {
     const [header, first, second, third] = lines(null)
     expect(header).toContain('history.arrival (Asia/Tokyo)')
     // A name that looks like a formula stays text in Excel.
-    expect(first).toMatch(/^2026-11-26,trip early,Bus 1,history\.completed,2026-11-26 07:20.*,1,'=Gate,2026-11-26 07:52/)
-    expect(second).toMatch(/,2,\?,,,$/)
-    expect(third).toMatch(/^2026-11-26,trip late,Bus 1,history\.cancelled,.*,,,,,$/)
+    expect(first).toMatch(/^2026-11-26,trip early,Bus 1,history\.endUnknown,2026-11-26 07:20[^,]*,,1,'=Gate,history\.results\.stopped,2026-11-26 07:52/)
+    expect(second).toMatch(/,2,\?,history\.results\.noRecord,,,$/)
+    expect(third).toMatch(/^2026-11-26,trip late,Bus 1,history\.cancelled,.*,,,,,,$/)
   })
   it('has only the chosen stop', () => {
-    expect(lines('s2').filter(l => l.includes('early'))).toEqual([expect.stringMatching(/,2,\?,,,$/)])
+    expect(lines('s2').filter(l => l.includes('early'))).toEqual([expect.stringMatching(/,2,\?,history\.results\.noRecord,,,$/)])
   })
 })

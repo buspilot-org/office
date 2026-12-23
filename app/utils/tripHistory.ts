@@ -9,8 +9,31 @@ export interface HistoryStop {
   stopId: string | null
   arrivedAt: string | null
   departedAt: string | null
-  /** The bus went past without stopping. */
+  /**
+   * The bus was seen beyond the stop, with no stop recorded. After a gap in
+   * the positions several stops carry the time it was next seen, so it may
+   * have stopped there earlier.
+   */
   passedAt: string | null
+}
+
+/** What the record says about a stop. */
+export type StopResult = 'stopped' | 'passed' | 'notReached' | 'noRecord'
+
+/** A trip ended early did not serve the stops it had not reached; for a finished one, nothing is known. */
+export function stopResult(stop: HistoryStop, tripStatus: string): StopResult {
+  if (stop.arrivedAt || stop.departedAt) return 'stopped'
+  if (stop.passedAt) return 'passed'
+  return tripStatus === 'cancelled' ? 'notReached' : 'noRecord'
+}
+
+/**
+ * Whether the bus was seen at (or beyond) the last stop. Else the end of a
+ * finished trip is when the server closed it, not when the bus arrived.
+ */
+export function endRecorded(row: Pick<HistoryRow, 'status' | 'stops'>): boolean {
+  const last = row.stops.at(-1)
+  return row.status === 'cancelled' || !last || stopResult(last, row.status) !== 'noRecord'
 }
 
 export interface HistoryRow {
@@ -86,14 +109,14 @@ export function historyCsv(rows: readonly HistoryRow[], stopId: string | null, c
   const at = (iso: string | null) => formatDateTime(iso, ctx.timeZone)
   const header = [
     ctx.t('history.date'), ctx.t('history.trip'), ctx.t('history.vehicle'), ctx.t('history.status'), timed('history.start'), timed('history.end'),
-    ctx.t('history.stopNumber'), ctx.t('history.stop'), timed('history.arrival'), timed('history.departure'), timed('history.passedAt'),
+    ctx.t('history.stopNumber'), ctx.t('history.stop'), ctx.t('history.record'), timed('history.arrival'), timed('history.departure'), timed('history.passedAt'),
   ]
   const lines = [...rows].sort((a, b) => a.started_at.localeCompare(b.started_at)).flatMap((r) => {
-    const trip = [r.service_date, ctx.tripName(r), r.vehicle_name, ctx.t(r.status === 'cancelled' ? 'history.cancelled' : 'history.completed'), at(r.started_at), at(r.ended_at)]
+    const trip = [r.service_date, ctx.tripName(r), r.vehicle_name, ctx.t(r.status === 'cancelled' ? 'history.cancelled' : endRecorded(r) ? 'history.completed' : 'history.endUnknown'), at(r.started_at), endRecorded(r) ? at(r.ended_at) : '']
     // Numbered along the trip, as on the page.
     const stops = r.stops.map((s, i) => ({ ...s, number: i + 1 })).filter(s => !stopId || s.stopId === stopId)
-    if (stops.length === 0) return [[...trip, '', '', '', '', '']]
-    return stops.map(s => [...trip, s.number, ctx.stopName(s.stopId), at(s.arrivedAt), at(s.departedAt), at(s.passedAt)])
+    if (stops.length === 0) return [[...trip, '', '', '', '', '', '']]
+    return stops.map(s => [...trip, s.number, ctx.stopName(s.stopId), ctx.t(`history.results.${stopResult(s, r.status)}`), at(s.arrivedAt), at(s.departedAt), at(s.passedAt)])
   })
   return toCsv([header, ...lines])
 }

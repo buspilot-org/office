@@ -1485,18 +1485,17 @@
     "allRoutes": "Route (all)",
     "allVehicles": "Vehicle (all)",
     "allStops": "Stop (all)",
-    "note": "Choose a stop to see right away when the bus was there. The times come from the position of the phone on the bus, so with a weak signal they can be a little off or missing. Only owners and editors see this, never riders. How long it is kept is set in the operator settings.",
+    "note": "Choose a stop to see right away when the bus was there. The times are recorded from the position of the phone on the bus. When the signal drops, times can be missing, or several stops can carry the same, later time. Trips without recorded positions and trips older than the time you keep them are not listed. Only owners and editors see this, never riders. The owner can change how long trips are kept under \"Trip tracks\" in the operator settings.",
     "arrived": "arrived {time}",
     "departed": "left {time}",
-    "passed": "passed {time}",
-    "noTime": "no time recorded",
+    "passed": "went by before {time}, no stop recorded",
     "noStops": "No stops were recorded for this trip.",
-    "unknownStop": "Deleted stop",
+    "unknownStop": "Stop with unknown name",
     "cancelled": "Stopped midway",
     "completed": "Finished",
     "more": "Show more ({n} left)",
     "empty": "No trips to show",
-    "emptyText": "No trip ended in this period.",
+    "emptyText": "No trip with recorded positions in this period.",
     "emptyFilter": "No trip in this period matches the chosen route, vehicle or stop.",
     "date": "Service date",
     "trip": "Trip",
@@ -1508,6 +1507,16 @@
     "stop": "Stop",
     "arrival": "Arrival",
     "departure": "Departure",
-    "passedAt": "Passed"
+    "passedAt": "Seen beyond the stop",
+    "endUnknown": "End not recorded",
+    "record": "Record",
+    "nextDay": "{time} (next day)",
+    "results": {
+      "stopped": "Stopped",
+      "passed": "Went by, no stop recorded",
+      "notReached": "Not reached",
+      "noRecord": "No record"
+    },
+    "rangeInvalid": "Please check the start and end date."
   }
 }

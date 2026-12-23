@@ -25,8 +25,8 @@ const rows = computed(() => current.value?.rows ?? [])
 const stopNames = shallowRef<Map<string, unknown>>(new Map())
 
 const SELECT = 'id, trip_instance_id, kind, service_date, status, title, route_id, vehicle_id, vehicle_name, started_at, ended_at, stops, route(name, short_name), trip_pattern(name)'
-// Each trip carries its stops: fewer than other lists at once.
-const MAX_ROWS = 5 * PAGE_SIZE
+// Each trip carries its stops (about 4 kB): fewer than other lists at once.
+const MAX_ROWS = 3 * PAGE_SIZE
 
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   if (!rangeValid.value) return
@@ -53,25 +53,29 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
     truncated: found.truncated,
   }
   shown.value = STEP
-  // A choice that is not in this period any more would hide everything.
-  if (!routeItems.value.some(i => i.value === routeId.value)) routeId.value = null
-  if (!vehicleItems.value.some(i => i.value === vehicle.value)) vehicle.value = null
-  if (!stopItems.value.some(i => i.value === stopId.value)) stopId.value = null
 })
 const rangeChanged = computed(() => !!current.value && (current.value.from !== from.value || current.value.to !== to.value))
 
-// Filters: what occurs in the period.
+// Filters: what occurs in the period, and what is chosen (a choice stays when
+// the period changes, so "no trip at this stop" is an answer too).
 const routeId = ref<string | null>(null)
 const vehicle = ref<string | null>(null)
 const stopId = ref<string | null>(null)
+watch(op.currentId, () => {
+  routeId.value = vehicle.value = stopId.value = null
+})
+const titles = new Map<string, string>()
 const routeName = (r: HistoryRow['route']) => (r ? [r.short_name, text(r.name)].filter(Boolean).join(' ') : '')
 const stopName = (id: string | null) => (id && stopNames.value.has(id) ? text(stopNames.value.get(id)) : '') || t('history.unknownStop')
-function options(entries: (readonly [string, string])[]) {
-  return [...new Map(entries)].map(([value, title]) => ({ value, title })).sort((a, b) => a.title.localeCompare(b.title, locale.value, { numeric: true }))
+function options(entries: (readonly [string, string])[], chosen: string | null) {
+  for (const [id, title] of entries) titles.set(id, title)
+  const all = new Map(entries)
+  if (chosen && !all.has(chosen)) all.set(chosen, titles.get(chosen) ?? '')
+  return [...all].map(([value, title]) => ({ value, title })).sort((a, b) => a.title.localeCompare(b.title, locale.value, { numeric: true }))
 }
-const routeItems = computed(() => options(rows.value.flatMap(r => (r.route_id ? [[r.route_id, routeName(r.route) || t('shifts.trip')] as const] : []))))
-const vehicleItems = computed(() => options(rows.value.map(r => [vehicleKey(r), r.vehicle_name] as const)))
-const stopItems = computed(() => options(rows.value.flatMap(r => r.stops.flatMap(s => (s.stopId ? [[s.stopId, stopName(s.stopId)] as const] : [])))))
+const routeItems = computed(() => options(rows.value.flatMap(r => (r.route_id ? [[r.route_id, routeName(r.route) || t('shifts.trip')] as const] : [])), routeId.value))
+const vehicleItems = computed(() => options(rows.value.map(r => [vehicleKey(r), r.vehicle_name] as const), vehicle.value))
+const stopItems = computed(() => options(rows.value.flatMap(r => r.stops.flatMap(s => (s.stopId ? [[s.stopId, stopName(s.stopId)] as const] : []))), stopId.value))
 
 const filtered = computed(() => filterHistory(rows.value, { routeId: routeId.value, vehicle: vehicle.value, stopId: stopId.value }))
 // Long periods: a part at a time, so the page stays quick.
@@ -82,21 +86,27 @@ watch([routeId, vehicle, stopId], () => {
 })
 const days = computed(() => historyDays(filtered.value.slice(0, shown.value)))
 
-const clock = (iso: string) => formatClock(iso, op.timezone.value)
+/** The time; after midnight of the service date it says so. */
+function clock(iso: string, r: HistoryRow): string {
+  const time = formatClock(iso, op.timezone.value)
+  return dateInTimeZone(new Date(iso), op.timezone.value) > r.service_date ? t('history.nextDay', { time }) : time
+}
 function tripName(r: HistoryRow): string {
   if (r.kind === 'live') return text(r.title) || routeName(r.route) || t('today.liveTrip')
   return [routeName(r.route) || t('shifts.trip'), r.trip_pattern?.name].filter(Boolean).join(' · ')
 }
-/** "7:52 arrived, 7:53 left", or that no time was kept. */
-function stopTimes(s: HistoryStop): string {
-  if (s.passedAt && !s.arrivedAt) return t('history.passed', { time: clock(s.passedAt) })
+/** "7:52 arrived, 7:53 left", or what else is known. */
+function stopTimes(s: HistoryStop, r: HistoryRow): string {
+  const result = stopResult(s, r.status)
+  if (result === 'passed') return t('history.passed', { time: clock(s.passedAt!, r) })
+  if (result !== 'stopped') return t(`history.results.${result}`)
   const parts = [
-    s.arrivedAt ? t('history.arrived', { time: clock(s.arrivedAt) }) : null,
-    s.departedAt ? t('history.departed', { time: clock(s.departedAt) }) : null,
+    s.arrivedAt ? t('history.arrived', { time: clock(s.arrivedAt, r) }) : null,
+    s.departedAt ? t('history.departed', { time: clock(s.departedAt, r) }) : null,
   ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' ') : t('history.noTime')
+  return parts.join(' ')
 }
-const atStop = (r: HistoryRow) => r.stops.filter(s => s.stopId === stopId.value).map(stopTimes).join(' / ')
+const atStop = (r: HistoryRow) => r.stops.filter(s => s.stopId === stopId.value).map(s => stopTimes(s, r)).join(' / ')
 const dayTitle = (date: string) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 
 function exportCsv() {
@@ -124,6 +134,7 @@ function exportCsv() {
       <v-autocomplete v-model="stopId" :items="stopItems" :label="t('history.allStops')" clearable density="compact" hide-details style="min-width: 200px; max-width: 320px" data-testid="history-stop" />
     </div>
     <p class="text-caption text-medium-emphasis mb-4">{{ t('history.note') }}</p>
+    <v-alert v-if="!rangeValid" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-invalid">{{ t('history.rangeInvalid') }}</v-alert>
     <v-alert v-if="rangeChanged" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-changed">{{ t('shifts.rangeChanged') }}</v-alert>
     <v-alert v-if="current?.truncated" type="warning" variant="tonal" density="compact" class="mb-4" data-testid="truncated">{{ t('shifts.truncated') }}</v-alert>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
@@ -134,10 +145,11 @@ function exportCsv() {
         <v-expansion-panel v-for="r in day.rows" :key="r.id" data-testid="history-trip">
           <v-expansion-panel-title>
             <div class="d-flex flex-wrap align-center ga-2">
-              <span class="tabular">{{ clock(r.started_at) }}–{{ clock(r.ended_at) }}</span>
+              <span class="tabular">{{ clock(r.started_at, r) }}–{{ endRecorded(r) ? clock(r.ended_at, r) : '' }}</span>
               <span class="font-weight-bold">{{ tripName(r) }}</span>
               <span class="text-medium-emphasis"><v-icon icon="mdi-bus" size="small" /> {{ r.vehicle_name }}</span>
               <StatusChip v-if="r.status === 'cancelled'" tone="unknown">{{ t('history.cancelled') }}</StatusChip>
+              <StatusChip v-else-if="!endRecorded(r)" tone="unknown">{{ t('history.endUnknown') }}</StatusChip>
               <span v-if="stopId" class="tabular font-weight-bold text-primary" data-testid="history-at-stop">{{ stopName(stopId) }} {{ atStop(r) }}</span>
             </div>
           </v-expansion-panel-title>
@@ -145,12 +157,12 @@ function exportCsv() {
             <ol v-if="r.stops.length > 0" class="pl-6">
               <li v-for="s in r.stops" :key="s.sequence" class="text-body-2 py-1" data-testid="history-stop-row">
                 {{ stopName(s.stopId) }}
-                <span class="tabular ml-2" :class="{ 'text-medium-emphasis': !s.arrivedAt && !s.departedAt && !s.passedAt }">{{ stopTimes(s) }}</span>
+                <span class="tabular ml-2" :class="{ 'text-medium-emphasis': stopResult(s, r.status) !== 'stopped' }">{{ stopTimes(s, r) }}</span>
               </li>
             </ol>
             <p v-else class="text-body-2 text-medium-emphasis">{{ t('history.noStops') }}</p>
             <!-- The route it drove (office#34). -->
-            <DrivenRouteMenu v-if="r.trip_instance_id" :trip-id="r.trip_instance_id" :label="t('drivenRoute.menu')" class="mt-2" />
+            <DrivenRouteMenu v-if="r.trip_instance_id" :trip-id="r.trip_instance_id" :label="`${tripName(r)} ${r.service_date}`" :text="t('drivenRoute.menu')" class="mt-2" />
           </v-expansion-panel-text>
         </v-expansion-panel>
       </v-expansion-panels>

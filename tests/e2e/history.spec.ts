@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { DRIVER_STATE, OWNER_STATE } from './global-setup'
-import { api, asUser, E2E_LABEL_PREFIX, OPERATOR_ID, select, tokenOf } from './local-supabase'
+import { api, asUser, E2E_LABEL_PREFIX, E2E_LIVE_DRIVER_EMAIL, ensureStaff, OPERATOR_ID, select, tokenOf } from './local-supabase'
 
 test.use({ storageState: OWNER_STATE })
 
@@ -39,6 +39,8 @@ test.beforeAll(async () => {
     { operator_id: OPERATOR_ID, trip_instance_id: tripId, stop_sequence: 10, state: 'departed', arrived_at: at('07:25'), departed_at: at('07:31') },
     { operator_id: OPERATOR_ID, trip_instance_id: tripId, stop_sequence: 20, state: 'arrived', arrived_at: at('07:52'), departed_at: null },
   ]) })
+  // Another driver's shift, so the driver below must not see the trip.
+  await api('/rest/v1/shift', { method: 'POST', body: JSON.stringify({ operator_id: OPERATOR_ID, vehicle_id: vehicle!.id, vehicle_name: bus, started_by: await ensureStaff(E2E_LIVE_DRIVER_EMAIL, 'driver'), started_at: at('07:20'), ended_at: at('08:00'), ended_how: 'by_hand' }) })
   await owner(`/rest/v1/trip_instance?id=eq.${tripId}`, 'PATCH', { status: 'completed', ended_at: at('07:55') })
 })
 
@@ -46,6 +48,7 @@ test.afterAll(async () => {
   const name = `eq.${encodeURIComponent(bus)}`
   await api(`/rest/v1/trip_track?vehicle_name=${name}`, { method: 'DELETE' })
   if (tripId) await api(`/rest/v1/trip_instance?id=eq.${tripId}`, { method: 'DELETE' })
+  await api(`/rest/v1/shift?vehicle_name=${name}`, { method: 'DELETE' })
   await api(`/rest/v1/vehicle?name=${name}`, { method: 'DELETE' })
   await api(`/rest/v1/stop?operator_id=eq.${OPERATOR_ID}&name->>ja=eq.${encodeURIComponent(place)}`, { method: 'DELETE' })
 })
@@ -69,7 +72,7 @@ test('when was the bus at the school gate yesterday?', async ({ page }) => {
   const lines = (await readFile((await file.path())!, 'utf8')).trim().split('\r\n')
   expect(lines).toHaveLength(2)
   expect(lines[1]).toContain(`${date},${title},${bus},終了,${date} 07:31`)
-  expect(lines[1]).toContain(`,2,${place},${date} 07:52`)
+  expect(lines[1]).toContain(`,2,${place},停車,${date} 07:52`)
 })
 
 test.describe('as a driver', () => {
@@ -78,7 +81,8 @@ test.describe('as a driver', () => {
   test('no trip history', async ({ page }) => {
     await page.goto('/history')
     await expect(page).not.toHaveURL(/history/)
-    const res = await asUser(await tokenOf(DRIVER_STATE), `/rest/v1/trip_track?trip_instance_id=eq.${tripId}&select=id`)
-    expect(await res.json()).toEqual([])
+    const read = async (state: string) => (await asUser(await tokenOf(state), `/rest/v1/trip_track?trip_instance_id=eq.${tripId}&select=shift_id`)).json()
+    expect(await read(OWNER_STATE)).toEqual([{ shift_id: expect.any(String) }])
+    expect(await read(DRIVER_STATE)).toEqual([])
   })
 })
