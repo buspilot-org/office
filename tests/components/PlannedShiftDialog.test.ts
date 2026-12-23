@@ -122,14 +122,6 @@ describe('PlannedShiftDialog (office#24)', () => {
     expect(filters).toContainEqual(['planned_shift', 'delete', 'eq', 'updated_at', 'u1'])
   })
 
-  it('says that Crew does not show a start after midnight', async () => {
-    await open()
-    await type('plan-start', '23:30')
-    expect(el('plan-next-day')).toBeNull()
-    await type('plan-start', '24:30')
-    expect(el('plan-next-day')).not.toBeNull()
-  })
-
   it('leaves out a trip that someone else planned meanwhile, and saves the rest', async () => {
     answers = [
       { table: 'planned_shift_trip', op: 'insert', error: { code: '23505', message: 'duplicate' } },

@@ -343,7 +343,6 @@
       "vehicleInactive": "This vehicle is out of use, so nobody can start a shift on it. Please choose another one."
     },
     "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}",
-    "startsNextDay": "Buspilot Crew does not show a planned shift that starts after midnight yet. Please tell the person separately."
   },
   "vehicles": {
     "title": "Vehicles",

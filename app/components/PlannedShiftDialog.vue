@@ -86,8 +86,6 @@ const endError = computed(() => {
   if (endIso.value === undefined) return t('live.errors.invalid_time')
   return startIso.value && endIso.value && endIso.value <= startIso.value ? t('dayPlan.endBeforeStart') : null
 })
-// Buspilot Crew offers a plan on its service date only.
-const startsNextDay = computed(() => !!startIso.value && startIso.value >= zonedInstant(addDays(props.date, 1), 0, tz.value).toISOString())
 const tooManyTrips = computed(() => tripIds.value.length > LIST_MAX.tripsPerPlannedShift)
 const valid = computed(() => !!startIso.value && !!endIso.value && !endError.value && !tooManyTrips.value && note.value.length <= TEXT_MAX.note)
 
@@ -195,7 +193,6 @@ async function remove() {
           <v-text-field v-model="starts" :label="t('dayPlan.start')" placeholder="7:00" :error-messages="startError ? [startError] : []" style="min-width: 130px" data-testid="plan-start" />
           <v-text-field v-model="ends" :label="t('dayPlan.end')" placeholder="16:00" :hint="t('dayPlan.endHint')" persistent-hint :error-messages="endError ? [endError] : []" style="min-width: 130px" data-testid="plan-end" />
         </div>
-        <p v-if="startsNextDay" class="text-body-2 text-medium-emphasis mt-2" data-testid="plan-next-day">{{ t('dayPlan.startsNextDay') }}</p>
         <v-textarea v-model="note" :label="t('dayPlan.note')" :hint="t('dayPlan.noteHint')" persistent-hint :maxlength="TEXT_MAX.note" rows="2" auto-grow class="mt-3" data-testid="plan-note" />
       </v-card-text>
       <v-alert v-if="warnings.length > 0" type="warning" variant="tonal" density="compact" class="mx-4 flex-shrink-0" style="max-height: 30vh; overflow-y: auto" data-testid="plan-dialog-warnings">
