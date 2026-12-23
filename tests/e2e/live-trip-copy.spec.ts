@@ -54,7 +54,7 @@ test('copy a trip to another day with a new place and the way back', async ({ pa
   await expect(rows.nth(2)).toContainText(place)
   await rows.nth(2).getByTestId('live-arrival').locator('input').fill('12:00')
 
-  await dialog.getByTestId('live-with-return').getByRole('switch').or(dialog.locator('input[data-testid="live-with-return"]')).check()
+  await dialog.getByTestId('live-with-return').locator('input').check()
   await dialog.getByTestId('live-return-departure').locator('input').fill('15:00')
   await dialog.getByTestId('live-save').click()
   await expect(dialog).toBeHidden()

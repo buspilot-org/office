@@ -574,8 +574,8 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
           <template v-if="withReturn">
             <p class="text-caption text-medium-emphasis mb-2">{{ t('live.returnHint') }}</p>
             <div class="d-flex flex-wrap align-start ga-2">
-              <v-text-field v-model="returnDeparture" :label="t('live.returnDeparture')" placeholder="15:00" hide-details="auto" style="min-width: 150px; max-width: 200px" data-testid="live-return-departure" />
-              <v-text-field v-model="returnArrival" :label="shared ? t('live.returnArrival') : t('live.returnArrivalOptional')" placeholder="17:30" hide-details="auto" style="min-width: 150px; max-width: 200px" data-testid="live-return-arrival" />
+              <v-text-field v-model="returnDeparture" :label="t('live.returnDeparture')" placeholder="15:00" hide-details="auto" style="min-width: 150px; max-width: 280px" data-testid="live-return-departure" />
+              <v-text-field v-model="returnArrival" :label="shared ? t('live.returnArrival') : t('live.returnArrivalOptional')" placeholder="17:30" hide-details="auto" style="min-width: 150px; max-width: 280px" data-testid="live-return-arrival" />
             </div>
             <p v-if="returnError" class="text-caption text-error mt-1" role="alert" data-testid="live-return-error">{{ t(`live.errors.${returnError}`) }}</p>
             <v-alert v-if="outboundSaved" type="warning" variant="tonal" density="compact" class="mt-2" data-testid="live-return-not-saved">{{ t('live.returnNotSaved') }}</v-alert>
