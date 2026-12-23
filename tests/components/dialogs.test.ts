@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import LiveTripDialog from '~/components/LiveTripDialog.vue'
+import PastTripPicker from '~/components/PastTripPicker.vue'
 import DriverVehicleDialog from '~/components/DriverVehicleDialog.vue'
 import BrandingImageUpload from '~/components/BrandingImageUpload.vue'
 import PostDialog from '~/components/PostDialog.vue'
@@ -406,6 +407,206 @@ describe('LiveTripDialog kinds (office#18)', () => {
     await open({ ...saved, not_before: null as unknown as string, status: 'active' as unknown as 'planned' })
     expect(byTestId('live-times-needed')).toHaveLength(0)
     expect(saveButton().disabled).toBe(false)
+  })
+})
+
+describe('LiveTripDialog copy and way back (office#66)', () => {
+  // A trip that already ran, its first stop reached.
+  const trip = { id: 't1', service_date: '2026-11-26', title: { ja: '練習試合' }, vehicle_id: 'v1', route_id: null, pattern_id: null, visible_until: '2026-11-26T05:00:00+00:00', not_before: '2026-11-25T23:30:00+00:00', status: 'completed' as const }
+  const tables: Record<string, unknown> = {
+    trip_instance_stop: [
+      { stop_sequence: 10, stop_id: 's1', planned_arrival: null, planned_departure: '2026-11-26T00:00:00+00:00' },
+      { stop_sequence: 20, stop_id: 's2', planned_arrival: '2026-11-26T02:30:00+00:00', planned_departure: null },
+    ],
+    stop_event: [{ stop_sequence: 10, state: 'departed' }],
+    trip_instance_audience: [{ audience_id: 'a1', can_see_map: true }],
+  }
+  const button = (id: string) => byTestId(id)[0] as HTMLButtonElement
+  async function type(id: string, value: string) {
+    const el = byTestId(id)[0]!.querySelector('input') as HTMLInputElement
+    el.value = value
+    el.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+  const sent = (n: number) => fake.client.rpc.mock.calls[n]!.at(1) as Record<string, unknown>
+  async function copy() {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => tables[table] ?? [])
+    const wrapper = await mountSuspended(LiveTripDialog, { props: { modelValue: true, copy: true, trip, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('saves a new trip on the chosen day with everything else as it was', async () => {
+    await copy()
+    // The day is the person's choice; nothing of the finished trip is locked.
+    expect(button('live-save').disabled).toBe(true)
+    expect(body().textContent).not.toContain('it cannot be changed')
+    await type('live-date', '2099-05-10')
+    button('live-save').click()
+    await flushPromises()
+    expect(fake.client.rpc).toHaveBeenCalledTimes(1)
+    expect(sent(0)).toMatchObject({
+      p_trip_id: undefined,
+      p_title: { ja: '練習試合' },
+      p_vehicle_id: 'v1',
+      p_service_date: '2099-05-10',
+      p_not_before: '2099-05-09T23:30:00.000Z',
+      p_visible_until: '2099-05-10T04:30:00.000Z',
+      p_stops: [
+        { stop_sequence: 10, stop_id: 's1', planned_arrival: null, planned_departure: '2099-05-10T00:00:00.000Z' },
+        { stop_sequence: 20, stop_id: 's2', planned_arrival: '2099-05-10T02:30:00.000Z', planned_departure: null },
+      ],
+      p_audiences: [{ audience_id: 'a1', can_see_map: true }],
+    })
+  })
+
+  it('saves the way back too, and after a failure only that one again', async () => {
+    const wrapper = await copy()
+    await type('live-date', '2099-05-10')
+    ;(byTestId('live-with-return')[0]!.querySelector('input') ?? byTestId('live-with-return')[0] as HTMLInputElement).click()
+    await flushPromises()
+    expect(button('live-save').disabled).toBe(true)
+    await type('live-return-departure', '11:00')
+    expect(byTestId('live-return-departure')[0]!.textContent).toContain('after the trip there arrives')
+    await type('live-return-departure', '15:00')
+    // Riders see it, so it needs its arrival too, and the dialog says so.
+    expect(button('live-save').disabled).toBe(true)
+    expect(byTestId('live-return-needed')[0]!.textContent).toContain('arrival time')
+    await type('live-return-arrival', '17:30')
+    fake.client.rpc.mockResolvedValueOnce({ data: {}, error: null } as never)
+      .mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } } as never)
+    button('live-save').click()
+    await flushPromises()
+    expect(fake.client.rpc).toHaveBeenCalledTimes(2)
+    expect(sent(1)).toMatchObject({
+      p_title: { ja: '練習試合（帰り）' },
+      p_service_date: '2099-05-10',
+      p_visible_until: '2099-05-10T10:30:00.000Z',
+      p_stops: [
+        { stop_sequence: 10, stop_id: 's2', planned_arrival: null, planned_departure: '2099-05-10T06:00:00.000Z' },
+        { stop_sequence: 20, stop_id: 's1', planned_arrival: '2099-05-10T08:30:00.000Z', planned_departure: null },
+      ],
+      p_audiences: [{ audience_id: 'a1', can_see_map: true }],
+    })
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    // Only the way back's times can still be changed.
+    expect(byTestId('live-return-not-saved')).toHaveLength(1)
+    expect(byTestId('live-date')).toHaveLength(0)
+    expect(byTestId('live-kind-route')).toHaveLength(0)
+    button('live-save').click()
+    await flushPromises()
+    expect(fake.client.rpc).toHaveBeenCalledTimes(3)
+    expect(sent(2)).toEqual(sent(1))
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('sends the way back as it was when saving started, and cannot be closed meanwhile', async () => {
+    await copy()
+    await type('live-date', '2099-05-10')
+    ;(byTestId('live-with-return')[0]!.querySelector('input') as HTMLInputElement).click()
+    await flushPromises()
+    await type('live-return-departure', '15:00')
+    await type('live-return-arrival', '17:30')
+    let answer!: (v: unknown) => void
+    fake.client.rpc.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }) as never)
+    button('live-save').click()
+    await flushPromises()
+    const cancel = [...body().querySelectorAll('button')].find(b => b.textContent?.trim() === 'Cancel') as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    await type('live-return-departure', '16:00')
+    answer({ data: {}, error: null })
+    await flushPromises()
+    expect(sent(1)).toMatchObject({ p_stops: [{ planned_departure: '2099-05-10T06:00:00.000Z' }, {}] })
+  })
+
+  it('tells a driver that audiences are not copied', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => (table === 'trip_instance_audience' ? [] : tables[table] ?? []))
+    await mountSuspended(LiveTripDialog, { props: { modelValue: true, copy: true, trip, vehicles, routes, patterns, stops, audiences: null, ownVehicleIds: ['v1'] } })
+    await flushPromises()
+    expect(byTestId('live-copy-hint')[0]!.textContent).toContain('Audiences are not copied')
+  })
+
+  it('starts clean when opened again to edit or for a new trip', async () => {
+    const wrapper = await copy()
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, copy: false, trip: { ...trip, status: 'planned' as const } })
+    await flushPromises()
+    expect(byTestId('live-copy-hint')).toHaveLength(0)
+    expect(byTestId('live-with-return')).toHaveLength(0)
+    button('live-save').click()
+    await flushPromises()
+    expect(sent(0)).toMatchObject({ p_trip_id: 't1' })
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, trip: null })
+    await flushPromises()
+    expect(byTestId('live-with-return')).toHaveLength(1)
+    expect((byTestId('live-departure')[0]!.querySelector('input') as HTMLInputElement).value).toBe('')
+  })
+
+  it('asks to choose again when the bus or route is out of use', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => tables[table] ?? [])
+    await mountSuspended(LiveTripDialog, { props: {
+      modelValue: true, copy: true, trip: { ...trip, route_id: routes[0]!.id },
+      vehicles: vehicles.map(v => ({ ...v, active: false })), routes: routes.map(r => ({ ...r, active: false })), patterns, stops, audiences, ownVehicleIds: null,
+    } })
+    await flushPromises()
+    expect(byTestId('live-gone')).toHaveLength(2)
+    await type('live-date', '2099-05-10')
+    button('live-save').click()
+    await flushPromises()
+    expect(sent(0)).toMatchObject({ p_vehicle_id: undefined, p_route_id: undefined })
+  })
+
+  it('ignores the stops of a trip that was closed before they arrived', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => tables[table] ?? [])
+    const wrapper = await mountSuspended(LiveTripDialog, { props: { modelValue: true, copy: true, trip, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null } })
+    // No waiting: the answers are still on their way.
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, copy: false, trip: null })
+    await flushPromises()
+    const departures = byTestId('live-departure').map(el => (el.querySelector('input') as HTMLInputElement).value)
+    expect(departures).toEqual(['', ''])
+  })
+})
+
+describe('PastTripPicker (office#66)', () => {
+  const past = [
+    { id: 'p1', title: { ja: '練習試合' }, service_date: '2026-11-20', vehicle_id: 'v1' },
+    { id: 'p2', title: { ja: '遠足' }, service_date: '2026-10-02', vehicle_id: null },
+  ]
+  async function open(rows: unknown, errors = {}) {
+    operatorState(['ja'])
+    fake = fakeSupabase(rows, errors)
+    const wrapper = await mountSuspended(PastTripPicker, { props: { modelValue: true, vehicles } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('finds a trip by name or date and hands it over to copy', async () => {
+    const wrapper = await open(past)
+    expect(byTestId('past-trip')).toHaveLength(2)
+    const search = byTestId('past-search')[0]!.querySelector('input') as HTMLInputElement
+    search.value = '2026-10'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(byTestId('past-trip')).toHaveLength(1)
+    byTestId('past-trip')[0]!.click()
+    await flushPromises()
+    expect(wrapper.emitted('copy')).toEqual([[past[1]]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('says when there are none, and when they could not be read', async () => {
+    const wrapper = await open([])
+    expect(body().textContent).toContain('No trips found')
+    wrapper.unmount()
+    await open([], { staff_trip_instance: { message: 'network' } })
+    expect(body().textContent).toContain('could not be loaded')
+    expect(body().textContent).not.toContain('No trips found')
   })
 })
 

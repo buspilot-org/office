@@ -172,6 +172,36 @@ export function fitsEnds(rows: readonly { stopId: string | null, arrival: string
 /** A trip along a route is shown to the end of its day, and at least this long after its start. */
 export const ROUTE_TRIP_VISIBLE_MS = 6 * 60 * 60 * 1000
 
+/** The name of the way back: "… (return)" in each language, within `max` characters. */
+export function returnTitle(title: Record<string, string>, max: number): Record<string, string> {
+  return Object.fromEntries(Object.entries(title).map(([lang, name]) => {
+    const suffix = lang === 'ja' ? '（帰り）' : ' (return)'
+    // A copied way back already says so. By character, so no emoji is cut in half.
+    if (name.endsWith(suffix)) return [lang, name]
+    return [lang, `${[...name].slice(0, max - suffix.length).join('')}${suffix}`]
+  }))
+}
+
+/** The stops of the way back: the same places in reverse, with a time at the first and the last. */
+export function returnStops(rows: readonly { stop_id: string }[], departure: string, arrival: string | null): PlannedStop[] {
+  return [...rows].reverse().map((row, i, all) => ({
+    stop_sequence: SEQUENCE_STEP * (i + 1),
+    stop_id: row.stop_id,
+    planned_arrival: i > 0 && i === all.length - 1 ? arrival : null,
+    planned_departure: i === 0 ? departure : null,
+  }))
+}
+
+export type ReturnError = 'invalid_time' | 'return_before_arrival' | 'arrival_before_departure'
+
+/** Checks the way back's times (as read by plannedInstant) against the way there, by field. */
+export function returnTimeErrors(departure: string | null | undefined, arrival: string | null | undefined, outboundEnd: string | null): { departure: ReturnError | null, arrival: ReturnError | null } {
+  return {
+    departure: departure === undefined ? 'invalid_time' : departure && outboundEnd && departure < outboundEnd ? 'return_before_arrival' : null,
+    arrival: arrival === undefined ? 'invalid_time' : departure && arrival && arrival < departure ? 'arrival_before_departure' : null,
+  }
+}
+
 export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' | 'invalid_time'
 
 /**

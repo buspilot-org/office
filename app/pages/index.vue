@@ -21,6 +21,10 @@ const { holidayOn } = useNationalHolidays()
 // Live trips (their dialogs hold the refresh while open).
 const liveDialog = ref(false)
 const liveSelected = ref<LiveTripRow | null>(null)
+const liveCopy = ref(false)
+const pastOpen = ref(false)
+// The dialog needs the vehicles, routes and audiences: without them a copy would lose some.
+const liveReady = computed(() => (isDriver.value ? ownVehicleIds.value : audiences.value) !== null)
 const cancelling = ref<InstanceRow | null>(null)
 const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
 
@@ -114,8 +118,10 @@ const chip = (inst: { id: string }) => chips.value.get(inst.id) ?? { status: 'pl
 
 // Live trips
 const canCreateLive = computed(() => !isDriver.value || (ownVehicleIds.value?.length ?? 0) > 0)
-function openLive(inst: InstanceRow | null) {
+/** A new trip, one to edit, or with `copy` a new one filled in from it (office#66). */
+function openLive(inst: InstanceRow | null, copy = false) {
   liveSelected.value = inst
+  liveCopy.value = copy
   liveDialog.value = true
 }
 const busy = ref(false)
@@ -135,7 +141,8 @@ async function cancelLive() {
   <div>
     <PageHeader :title="t('today.title')" :subtitle="today ? t('today.date', { date: today }) : ''">
       <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" @click="reloadAll">{{ t('common.refresh') }}</v-btn>
-      <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
+      <v-btn v-if="canCreateLive" variant="tonal" prepend-icon="mdi-content-copy" :disabled="!liveReady" data-testid="copy-past-trip" @click="pastOpen = true">{{ t('live.copyPast') }}</v-btn>
+      <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" :disabled="!liveReady" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
     </PageHeader>
 
     <FirstSteps />
@@ -207,6 +214,7 @@ async function cancelLive() {
               <td class="tabular">{{ inst.visible_until ? `${dateInTimeZone(new Date(inst.visible_until), op.timezone.value)} ${formatClock(inst.visible_until, op.timezone.value)}` : '—' }}</td>
               <td><StatusChip :status="chip(inst).status">{{ chip(inst).label }}</StatusChip></td>
               <td class="text-right text-no-wrap">
+                <v-btn v-if="canCreateLive" size="small" variant="text" icon="mdi-content-copy" :aria-label="t('live.copy')" :title="t('live.copy')" data-testid="copy-live-trip" @click="openLive(inst, true)" />
                 <template v-if="inst.status === 'planned' || inst.status === 'active'">
                   <v-btn size="small" variant="text" icon="mdi-pencil" :aria-label="t('common.edit')" data-testid="edit-live-trip" @click="openLive(inst)" />
                   <v-btn size="small" variant="text" color="error" icon="mdi-cancel" :aria-label="t('live.cancel')" :title="t('live.cancel')" @click="cancelling = inst" />
@@ -278,9 +286,11 @@ async function cancelLive() {
       </template>
     </section>
 
+    <PastTripPicker v-model="pastOpen" :vehicles="vehicles" @copy="inst => openLive(inst, true)" />
     <LiveTripDialog
       v-model="liveDialog"
       :trip="liveSelected"
+      :copy="liveCopy"
       :vehicles="vehicles"
       :routes="routes"
       :patterns="patterns"
