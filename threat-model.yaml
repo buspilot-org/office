@@ -637,7 +637,7 @@ contract_dimensions:
 - component: staff-sign-in
   dimension: reference-lifecycle
   status: disclaimed
-  conditions: sign-out ends the session in this browser; an access token copied before stays valid until it expires
+  conditions: sign-out ends the person's sessions on all devices; an access token copied before stays valid until it expires
   property_id: D-TOKEN-AFTER-SIGN-OUT
   provenance:
     kind: maintainer
@@ -1738,7 +1738,7 @@ properties_disclaimed:
 - id: D-TOKEN-AFTER-SIGN-OUT
   components:
   - staff-sign-in
-  statement: 'revocation of a copied access token: sign-out ends the session in this browser, and an access token copied before
+  statement: 'revocation of a copied access token: sign-out ends the person''s sessions on all devices, and an access token copied before
     keeps working until it expires, against the Data API and the Engine alike'
   conditions: 'staff-sign-in; the server''s supabase/config.toml, which the Supabase GitHub integration applies to the hosted
     project (server P-MIGRATIONS-FROM-MAIN), sets one-hour access tokens and refresh-token rotation. Basis: a maintainer ruling:
@@ -1751,7 +1751,7 @@ properties_disclaimed:
 - id: D-SINGLE-FACTOR-SIGN-IN
   components:
   - staff-sign-in
-  statement: 'a second factor: whoever reads a staff member''s mailbox can sign in as them; passkeys are planned (buspilot-org/office#12)'
+  statement: 'a second factor: whoever reads a staff member''s mailbox can sign in as them; a passkey (buspilot-org/office#12) is a choice next to the emailed code, not a replacement; adding one asks for no new code, so an unlocked, signed-in computer is enough'
   conditions: 'staff-sign-in. Basis: a maintainer ruling: a stated limit'
   tier: security-critical
   false_friend: false
