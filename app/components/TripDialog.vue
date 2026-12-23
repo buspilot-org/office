@@ -27,7 +27,7 @@ watch(open, (isOpen) => {
   if (!isOpen) return
   startTime.value = props.trip && props.mode === 'edit' ? formatTimeOfDay(props.trip.start_time) : ''
   calendarId.value = props.trip?.service_calendar_id ?? props.calendars[0]?.id ?? null
-  headsign.value = i18nFormValue(props.trip?.headsign, op.languages.value)
+  headsign.value = i18nFormValue(props.trip?.headsign, withJapanese(op.languages.value))
 }, { immediate: true })
 
 const seconds = computed(() => parseTimeOfDay(startTime.value))
@@ -75,7 +75,7 @@ async function save() {
           item-value="id"
           :label="t('schedule.calendar')"
         />
-        <I18nTextField v-model="headsign" :languages="op.languages.value" :label="t('schedule.headsign')" :maxlength="TEXT_MAX.longName" />
+        <I18nTextField v-model="headsign" :languages="withJapanese(op.languages.value)" :label="t('schedule.headsign')" :maxlength="TEXT_MAX.longName" />
       </v-card-text>
       <v-card-actions>
         <v-spacer />

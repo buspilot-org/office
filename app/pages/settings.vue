@@ -35,7 +35,7 @@ function fill() {
   const o = op.operator.value
   if (!o) return
   const branding = readBranding(o.branding)
-  name.value = i18nFormValue(o.name, o.languages)
+  name.value = i18nFormValue(o.name, withJapanese(o.languages))
   color.value = branding.color ?? DEFAULT_COLOR
   logoUrl.value = branding.logo_url
   coverUrl.value = branding.cover_url
@@ -126,7 +126,7 @@ async function save() {
       <v-col cols="12" lg="7">
         <v-card border flat class="mb-4" :title="t('settings.general')">
           <v-card-text>
-            <I18nTextField v-model="name" :languages="languages" :label="t('settings.displayName')" :maxlength="TEXT_MAX.longName" required />
+            <I18nTextField v-model="name" :languages="withJapanese(languages)" :label="t('settings.displayName')" :maxlength="TEXT_MAX.longName" required />
             <v-select v-model="languages" :items="languageItems" :label="t('settings.languages')" :hint="t('settings.languagesHint')" persistent-hint multiple chips closable-chips class="mb-2" />
             <v-text-field v-model="timezone" :label="t('settings.timezone')" :error-messages="timezoneValid ? [] : [t('settings.invalidTimezone')]" class="mt-2" />
             <v-select

@@ -423,6 +423,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"gtfs_publication": {
+                  Row: {
+                    "contact_email": string | null,"corporate_number": string | null,"created_at": string,"enabled": boolean,"feed_code": string,"licence": string,"operator_id": string,"phone": string | null,"updated_at": string,"website": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contact_email"?: string | null,"corporate_number"?: string | null,"created_at"?: string,"enabled"?: boolean,"feed_code"?: string,"licence"?: string,"operator_id": string,"phone"?: string | null,"updated_at"?: string,"website"?: string | null
+                  }
+                  Update: {
+                    "contact_email"?: string | null,"corporate_number"?: string | null,"created_at"?: string,"enabled"?: boolean,"feed_code"?: string,"licence"?: string,"operator_id"?: string,"phone"?: string | null,"updated_at"?: string,"website"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "gtfs_publication_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: true
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"gtfs_source": {
                   Row: {
                     "created_at": string,"excluded_reason": string | null,"failed_since": string | null,"feed_id": string,"feed_key": string | null,"feed_name": string | null,"feed_page_url": string | null,"id": string,"last_checked_at": string | null,"last_error": string | null,"licence_id": string | null,"licence_url": string | null,"operator_id": string | null,"organization_id": string,"organization_name": string | null,"organization_url": string | null,"pref_id": number | null,"provider": string,"realtime": NonNullable<Json>,"status": Database["public"]['Enums']["gtfs_source_status"],"updated_at": string
@@ -991,14 +1011,14 @@ isOneToOne: false
                   ]
                 },"route": {
                   Row: {
-                    "active": boolean,"color": string | null,"created_at": string,"gtfs_id": string | null,"id": string,"name": NonNullable<Json>,"operator_id": string,"route_type": number,"short_name": string | null,"slug": string,"sort_order": number,"text_color": string | null,"updated_at": string,"visibility": Database["public"]['Enums']["route_visibility"] | null
+                    "active": boolean,"color": string | null,"created_at": string,"fare_kind": string | null,"fare_yen": number | null,"gtfs_id": string | null,"id": string,"name": NonNullable<Json>,"operator_id": string,"route_type": number,"short_name": string | null,"slug": string,"sort_order": number,"text_color": string | null,"updated_at": string,"visibility": Database["public"]['Enums']["route_visibility"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"gtfs_id"?: string | null,"id"?: string,"name": NonNullable<Json>,"operator_id": string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
+                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"fare_kind"?: string | null,"fare_yen"?: number | null,"gtfs_id"?: string | null,"id"?: string,"name": NonNullable<Json>,"operator_id": string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
                   }
                   Update: {
-                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"gtfs_id"?: string | null,"id"?: string,"name"?: NonNullable<Json>,"operator_id"?: string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
+                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"fare_kind"?: string | null,"fare_yen"?: number | null,"gtfs_id"?: string | null,"id"?: string,"name"?: NonNullable<Json>,"operator_id"?: string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
                   }
                   Relationships: [
                     {
@@ -2156,6 +2176,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"gtfs_export_preview":
+{ Args: { "p_operator_id": string }; Returns: {
+              "id": string,"kind": string
+            }[]
+                           },
 "is_support_account":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -2194,6 +2219,8 @@ isOneToOne: false
               "active": boolean,
 "color": string | null,
 "created_at": string,
+"fare_kind": string | null,
+"fare_yen": number | null,
 "gtfs_id": string | null,
 "id": string,
 "name": NonNullable<Json>,

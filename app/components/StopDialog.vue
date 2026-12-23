@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Create or change a stop (office#50): name in the operator's languages, a
+// Create or change a stop (office#50): name in the operator's languages with
+// its reading in kana (needed to publish the timetable, office#32), a
 // note for staff, and its position on the map. Placing it close to a stop
 // that already exists names that stop, so the same place is not entered
 // twice; from the route editor the existing stop can be taken instead.
@@ -32,9 +33,11 @@ const point = ref<LngLat | null>(null)
 const busy = ref(false)
 const map = ref<{ show: (p: LngLat) => void, resize: () => void } | null>(null)
 
+const nameFields = computed(() => withReading(op.languages.value))
+
 watch(open, (isOpen) => {
   if (!isOpen) return
-  name.value = i18nFormValue(props.stop?.name, op.languages.value)
+  name.value = i18nFormValue(props.stop?.name, nameFields.value)
   notes.value = i18nFormValue(props.stop?.notes, op.languages.value)
   point.value = props.stop?.coordinates ?? null
 }, { immediate: true })
@@ -43,7 +46,8 @@ const others = computed(() => props.stops.filter(s => s.id !== props.stop?.id))
 const mapStops = computed(() => others.value.map(s => ({ id: s.id, name: text(s.name), coordinates: s.coordinates })))
 const nearby = computed(() => byDistance(others.value, point.value, NEARBY_METRES))
 const cleanName = computed(() => cleanI18nText(name.value))
-const valid = computed(() => !!cleanName.value && validLngLat(point.value))
+const readingOk = computed(() => isReading(name.value[KANA] ?? ''))
+const valid = computed(() => hasName(name.value) && readingOk.value && validLngLat(point.value))
 const routeNames = computed(() => (props.stop?.routes ?? []).map(r => text(r.name)).join('、'))
 
 /** Once the dialog is open: the stop itself, or for a new one where the editor was looking. */
@@ -56,14 +60,16 @@ function start() {
 async function save() {
   if (!valid.value || !op.currentId.value) return
   busy.value = true
+  // An unchanged name is left out, so a reading that someone added since this
+  // form was loaded stays.
+  const nameChanged = !props.stop || !sameName(cleanName.value, cleanI18nText(props.stop.name))
   const values = {
-    name: cleanName.value!,
     notes: cleanI18nText(notes.value),
     location: pointText(point.value!),
   }
   const result = props.stop
-    ? await supabase.from('stop').update(values).eq('id', props.stop.id).select('id').single()
-    : await supabase.from('stop').insert({ ...values, operator_id: op.currentId.value }).select('id').single()
+    ? await supabase.from('stop').update(nameChanged ? { ...values, name: cleanName.value! } : values).eq('id', props.stop.id).select('id').single()
+    : await supabase.from('stop').insert({ ...values, name: cleanName.value!, operator_id: op.currentId.value }).select('id').single()
   busy.value = false
   if (result.error) return notify.error(result.error)
   notify.success(t('common.saved'))
@@ -81,7 +87,8 @@ function useExisting(id: string) {
   <v-dialog v-model="open" max-width="720" @after-enter="start">
     <v-card :title="stop ? t('stops.edit') : t('stops.new')" data-testid="stop-dialog">
       <v-card-text>
-        <I18nTextField v-model="name" :languages="op.languages.value" :label="t('stops.name')" :maxlength="TEXT_MAX.longName" required />
+        <I18nTextField v-model="name" :languages="nameFields" :label="t('stops.name')" :maxlength="TEXT_MAX.longName" :errors="readingOk ? {} : { [KANA]: t('stops.readingKanji') }" required />
+        <div class="text-caption text-medium-emphasis mb-3">{{ t('stops.readingHint') }}</div>
         <I18nTextField v-model="notes" :languages="op.languages.value" :label="t('stops.notes')" :maxlength="TEXT_MAX.note" textarea />
         <div class="text-body-2 mb-2">{{ point ? t('stops.placeMoved') : t('stops.placeHint') }}</div>
         <StopMap ref="map" v-model:point="point" :stops="mapStops" placing height="320px" />

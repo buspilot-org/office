@@ -4,7 +4,8 @@
 // silently dropping the fix.
 //
 // - Insert: route.slug, stop.slug and print_sheet.code are NOT NULL without a
-//   default, but a BEFORE INSERT trigger fills them, so Office leaves them out.
+//   default, but a BEFORE INSERT trigger fills them, so Office leaves them
+//   out. The same goes for gtfs_publication.feed_code, which staff cannot set.
 // - Functions: set_staff_display_name takes and returns null (clears the
 //   name), and list_staff returns null for people without a name, an email
 //   or a sign-in yet. The generator types plain SQL function values as
@@ -30,6 +31,7 @@ function fix(anchor, from, to) {
 fix('"route": {', '"slug": string,"sort_order"?', '"slug"?: string,"sort_order"?')
 fix('"stop": {', '"slug": string,"updated_at"?', '"slug"?: string,"updated_at"?')
 fix('"print_sheet": {', 'Insert: {\n                    "code": string,', 'Insert: {\n                    "code"?: string,')
+fix('"gtfs_publication": {', '"feed_code": string,"licence"?', '"feed_code"?: string,"licence"?')
 fix('"set_staff_display_name":', '"p_display_name": string,', '"p_display_name": string | null,')
 fix('"set_staff_display_name":', 'Returns: string\n', 'Returns: string | null\n')
 fix('"list_staff":', '"display_name": string,', '"display_name": string | null,')
