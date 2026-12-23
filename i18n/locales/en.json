@@ -36,7 +36,8 @@
     "status": "Bus status",
     "bookings": "Vehicle bookings",
     "plan": "Plan",
-    "support": "Support"
+    "support": "Support",
+    "dispatch": "Day plan"
   },
   "roles": {
     "owner": "Owner",
@@ -1471,5 +1472,52 @@
     "banner": "The Buspilot team can edit your settings until {when}.",
     "bannerLink": "Go to support",
     "bannerSelf": "You are editing as the Buspilot team (until {when}). Every change is recorded and the owner can see it."
+  },
+  "dayPlan": {
+    "title": "Day plan",
+    "subtitle": "Who drives which vehicle and trips, and when",
+    "new": "Add a planned shift",
+    "edit": "Edit planned shift",
+    "date": "Service date",
+    "today": "Today",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "person": "Person",
+    "vehicle": "Vehicle",
+    "trips": "Trips (optional)",
+    "start": "Start",
+    "end": "End",
+    "endHint": "After midnight, enter for example 25:10",
+    "note": "Note (optional)",
+    "noteHint": "The person also sees it in Buspilot Crew",
+    "noPerson": "Nobody chosen yet",
+    "noVehicle": "No vehicle chosen yet",
+    "tripsHint": "Start and end are filled in from the trips you choose. You can change them.",
+    "noTripsLeft": "No trips to choose",
+    "endBeforeStart": "The end must be after the start",
+    "changedMeanwhile": "Someone else changed this planned shift. Check the latest version and enter your change again.",
+    "tripTaken": "The planned shift is saved, but a trip you chose is already in another one. The list is up to date now: please choose the trips again.",
+    "deleted": "Planned shift deleted",
+    "deleteTitle": "Delete this planned shift?",
+    "deleteText": "Its trips stay and go back to the trips nobody is planned for.",
+    "past": "This day is over. The shift log shows what really happened.",
+    "toCheck": "Planned shifts to check: {n}",
+    "empty": "Nothing planned for this day",
+    "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it.",
+    "openTrips": "Trips nobody is planned for ({n})",
+    "tripsLater": "Timetable trips can be chosen from the day before. You can plan people and vehicles earlier.",
+    "allPlanned": "Every trip has someone planned.",
+    "warn": {
+      "person": "This person has another planned shift at the same time: {vehicle}, {from}–{to}",
+      "vehicle": "This vehicle is in another planned shift at the same time: {person}, {from}–{to}",
+      "vehicleBooked": "This vehicle is booked: {span}, {purpose}",
+      "vehicleAway": "This vehicle is not available: {span}, {purpose}",
+      "personBooked": "This person has booked another vehicle: {vehicle}, {span}",
+      "mayNotDrive": "This person cannot start a shift on this vehicle yet. Choose the vehicle for them under \"Drivers\".",
+      "tripOutside": "\"{trip}\" is not within the start and end time.",
+      "tripOtherVehicle": "\"{trip}\" is assigned to {vehicle}.",
+      "tripCancelled": "\"{trip}\" was cancelled.",
+      "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time."
+    }
   }
 }

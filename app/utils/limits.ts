@@ -23,6 +23,7 @@ export const LIST_MAX = {
   audiencesPerLiveTrip: 50,
   itemsPerChecklist: 100,
   choicesPerItem: 50,
+  tripsPerPlannedShift: 200,
 } as const
 
 /** Things limited per operator (key `<thing>_per_operator`). */

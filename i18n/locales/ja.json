@@ -36,7 +36,8 @@
     "status": "運行状況",
     "bookings": "車両予約",
     "plan": "ご利用プラン",
-    "support": "サポート"
+    "support": "サポート",
+    "dispatch": "配車"
   },
   "roles": {
     "owner": "オーナー",
@@ -1471,5 +1472,52 @@
     "banner": "{when} まで、Buspilot の担当者が設定を編集できます。",
     "bannerLink": "サポートの画面へ",
     "bannerSelf": "Buspilot の担当者として編集しています（{when} まで）。変更はすべて記録され、オーナーが確認できます。"
+  },
+  "dayPlan": {
+    "title": "配車",
+    "subtitle": "だれが、いつ、どの車両で、どの便を担当するか",
+    "new": "乗務の予定を追加",
+    "edit": "乗務の予定を編集",
+    "date": "運行日",
+    "today": "今日",
+    "previousDay": "前の日",
+    "nextDay": "次の日",
+    "person": "担当者",
+    "vehicle": "車両",
+    "trips": "担当する便（任意）",
+    "start": "開始",
+    "end": "終了",
+    "endHint": "夜 0 時を過ぎるときは 25:10 のように入れます",
+    "note": "メモ（任意）",
+    "noteHint": "担当者の Buspilot Crew にも表示されます",
+    "noPerson": "担当者は未定",
+    "noVehicle": "車両は未定",
+    "tripsHint": "選んだ便に合わせて、開始と終了の時刻が入ります。あとから変えられます。",
+    "noTripsLeft": "選べる便はありません",
+    "endBeforeStart": "終了は開始より後にしてください",
+    "changedMeanwhile": "ほかの人がこの予定を変更しました。最新の内容を確かめて、もう一度入力してください。",
+    "tripTaken": "予定は保存しましたが、選んだ便はもう別の予定に入っています。一覧を更新したので、便を選び直してください。",
+    "deleted": "予定を削除しました",
+    "deleteTitle": "この予定を削除しますか？",
+    "deleteText": "便は残り、まだ担当の決まっていない便に戻ります。",
+    "past": "過ぎた日の予定です。実際の乗務は「乗務記録」で見られます。",
+    "toCheck": "確かめたい予定が {n} 件あります。",
+    "empty": "この日の予定はありません",
+    "emptyText": "予定を追加すると、担当者は Buspilot Crew で自分の予定を見て乗務を始められます。",
+    "openTrips": "担当の決まっていない便（{n}）",
+    "tripsLater": "時刻表の便は、運行日の前日から選べます。担当者と車両は先に決めておけます。",
+    "allPlanned": "すべての便の担当が決まっています。",
+    "warn": {
+      "person": "担当者は同じ時間に別の予定があります：{vehicle}、{from}–{to}",
+      "vehicle": "車両は同じ時間に別の予定で使います：{person}、{from}–{to}",
+      "vehicleBooked": "車両は予約が入っています：{span}「{purpose}」",
+      "vehicleAway": "車両は使えません：{span}「{purpose}」",
+      "personBooked": "担当者は別の車両を予約しています：{vehicle}、{span}",
+      "mayNotDrive": "担当者は、まだこの車両の乗務を始められません。「運転手・添乗員」で車両を選んでください。",
+      "tripOutside": "「{trip}」は、開始から終了までの時間に入っていません。",
+      "tripOtherVehicle": "「{trip}」には {vehicle} が割り当てられています。",
+      "tripCancelled": "「{trip}」は中止になりました。",
+      "tripsOverlap": "「{trip}」と「{other}」の時間が重なっています。"
+    }
   }
 }
