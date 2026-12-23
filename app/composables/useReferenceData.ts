@@ -1,10 +1,12 @@
 // Vehicles, routes and audiences of an operator, shared between pages (office#117,
-// utils/referenceCache). Each is read with all its columns, so one read
-// serves every page; pages pick what they show. Do not change the arrays.
+// utils/referenceCache). Each is read with every column the apps may read, so
+// one read serves every page; pages pick what they show. Do not change the
+// arrays. Vehicles come without the device ID: a bus phone's ID is a credential, and the
+// apps may not read it (server#52). See vehicle_trackers() on the Vehicles page.
 import type { Database } from '~/types/database.types'
+import { VEHICLE_COLUMNS, type VehicleData } from '~/utils/tracker'
 
 type T = Database['public']['Tables']
-type VehicleRow = T['vehicle']['Row']
 type RouteRow = T['route']['Row']
 type AudienceRow = T['audience']['Row']
 
@@ -12,9 +14,9 @@ export function useReferenceData() {
   const supabase = useSupabaseClient<Database>()
 
   /** The operator's vehicles, active and not, by name. */
-  function vehicles(operatorId: string): Promise<readonly VehicleRow[]> {
+  function vehicles(operatorId: string): Promise<readonly VehicleData[]> {
     return cachedReference(operatorId, 'vehicles', async () => {
-      const { data, error } = await supabase.from('vehicle').select('*').eq('operator_id', operatorId).order('name')
+      const { data, error } = await supabase.from('vehicle').select(VEHICLE_COLUMNS).eq('operator_id', operatorId).order('name')
       if (error) throw error
       return data ?? []
     })
@@ -48,7 +50,7 @@ export function useReferenceData() {
    * ones (Status: a bus on a shift that was added or turned back on in another
    * tab). A bus still missing after that read never causes another one.
    */
-  async function vehiclesIncluding(operatorId: string, ids: readonly string[], isStale: () => boolean = () => false): Promise<readonly VehicleRow[]> {
+  async function vehiclesIncluding(operatorId: string, ids: readonly string[], isStale: () => boolean = () => false): Promise<readonly VehicleData[]> {
     if (triedFor !== operatorId) {
       vehiclesTried.clear()
       triedFor = operatorId

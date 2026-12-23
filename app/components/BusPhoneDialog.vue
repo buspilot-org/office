@@ -4,10 +4,10 @@
 // public.issue_vehicle_phone_id, which creates one on first use. "Replace
 // code" makes a new ID: the phone that has the old code stops.
 import type { Database } from '~/types/database.types'
+import type { VehicleData } from '~/utils/tracker'
 
-type VehicleRow = Database['public']['Tables']['vehicle']['Row']
-
-const props = defineProps<{ vehicle: VehicleRow | null }>()
+// connected: the list already shows a bus phone for the vehicle.
+const props = defineProps<{ vehicle: VehicleData | null, connected: boolean }>()
 const open = defineModel<boolean>({ required: true })
 // The vehicle's phone ID changed (created or replaced): reload the list.
 const emit = defineEmits<{ changed: [] }>()
@@ -40,6 +40,7 @@ async function load(replace: boolean) {
     return
   }
   const mine = ++request
+  const connected = props.connected
   if (!replace) state.value = 'loading'
   busy.value = true
   const { data, error } = await supabase.rpc('issue_vehicle_phone_id', { p_vehicle_id: v.id, p_replace: replace })
@@ -62,7 +63,7 @@ async function load(replace: boolean) {
   // Saved on the server even if the dialog was closed meanwhile: say so and
   // reload the list, so nobody wonders whether the old phone was cut off.
   if (replace) notify.success(t('busPhone.replaced'))
-  if (data !== v.traccar_device_id) emit('changed')
+  if (replace || !connected) emit('changed')
   if (!current) return
   deviceId.value = data
   state.value = 'ready'
