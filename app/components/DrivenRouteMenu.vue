@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A finished trip that offers its driven route as a file (office#34). The
-// route is read only when asked for; owners and editors may (RLS).
+// route is read only when asked for; owners and editors may (RLS). Keyboard
+// and screen reader users get a button.
 import type { Database } from '~/types/database.types'
 import type { RouteFormat } from '~/utils/drivenRoute'
 
@@ -13,15 +14,19 @@ const notify = useNotify()
 const busy = ref(false)
 
 async function save(format: RouteFormat) {
-  if (busy.value) return
+  // The operator of the list, also if the person switches while it loads.
+  const operator = op.operator.value
+  if (busy.value || !operator) return
   busy.value = true
   const { data, error } = await supabase
     .from('trip_track')
     // As text (EWKB): as JSON the API leaves out the time of each point.
     .select('service_date, started_at, ended_at, vehicle_name, track::text')
+    .eq('operator_id', operator.id)
     .eq('trip_instance_id', props.tripId)
     .maybeSingle()
   busy.value = false
+  if (op.currentId.value !== operator.id) return
   if (error) return notify.error(error)
   const points = tryParseTrack(data?.track)
   if (!data || !points) return notify.info(t('drivenRoute.none'))
@@ -33,8 +38,8 @@ async function save(format: RouteFormat) {
     endedAt: data.ended_at,
     points,
   }, format)
-  const start = formatClock(data.started_at, op.timezone.value).replace(':', '')
-  const name = [op.operator.value?.slug ?? 'buspilot', data.service_date, start, fileNamePart(data.vehicle_name)].filter(Boolean).join('-')
+  const start = formatClock(data.started_at, operator.timezone).replace(':', '')
+  const name = [operator.slug, data.service_date, start, fileNamePart(data.vehicle_name)].filter(Boolean).join('-')
   downloadText(`${name}.${format}`, file.text, file.type)
 }
 </script>
@@ -42,8 +47,8 @@ async function save(format: RouteFormat) {
 <template>
   <v-menu>
     <template #activator="{ props: menu }">
-      <v-chip v-bind="menu" size="small" variant="tonal" append-icon="mdi-download" :disabled="busy" :title="t('drivenRoute.menu')" data-testid="driven-route">
-        {{ label }}<span class="d-sr-only">{{ t('drivenRoute.menu') }}</span>
+      <v-chip v-bind="menu" size="small" variant="tonal" append-icon="mdi-download" tag="button" type="button" :aria-busy="busy" :aria-label="`${label}: ${t('drivenRoute.menu')}`" data-testid="driven-route">
+        {{ label }}
       </v-chip>
     </template>
     <v-list density="compact">

@@ -1,7 +1,7 @@
 // The route a trip drove, as files for map software (office#34). The engine
 // keeps it per finished trip (public.trip_track, server#43): a simplified
-// line whose M value is each point's time (Unix seconds). It names the
-// vehicle, never the driver.
+// line whose M value is each point's time (Unix seconds). The files name the
+// trip and the vehicle; there is no field for the driver.
 import type { TrackPoint } from './wkb'
 
 export interface DrivenRoute {

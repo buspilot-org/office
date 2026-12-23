@@ -834,7 +834,7 @@
     "menu": "Save the route driven",
     "gpx": "Opens in map apps and GPS software",
     "geojson": "Opens in map-making software",
-    "none": "No driven route is kept for this trip. Either no positions arrived, or the time records are kept is over."
+    "none": "There is no saved route for this trip. Either too few positions arrived, or it was deleted after your operator's time for keeping trip tracks."
   },
   "shifts": {
     "title": "Shift log",
