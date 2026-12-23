@@ -307,12 +307,15 @@ describe('phone setup QR code', async () => {
 })
 
 describe('tracker', async () => {
-  const { hasTracker } = await import('../../app/utils/tracker')
-  it('is a vehicle without sign-in, or one with a tracker ID', () => {
-    expect(hasTracker({ sign_in_required: false, traccar_device_id: null })).toBe(true)
-    expect(hasTracker({ sign_in_required: true, traccar_device_id: 'bpv-0123' })).toBe(true)
-    expect(hasTracker({ sign_in_required: true, traccar_device_id: null })).toBe(false)
-    expect(hasTracker({ sign_in_required: true, traccar_device_id: '' })).toBe(false)
+  const { hasTracker, VEHICLE_COLUMNS } = await import('../../app/utils/tracker')
+  it('never asks for the device ID: the server refuses the whole read (server#52)', () => {
+    expect(VEHICLE_COLUMNS).not.toMatch(/traccar_device_id|\*/)
+  })
+  it('is a vehicle without sign-in, or one with a bus phone or tracker', () => {
+    expect(hasTracker({ sign_in_required: false }, null)).toBe(true)
+    expect(hasTracker({ sign_in_required: true }, { vehicle_id: 'v1', is_bus_phone: true, tracker_id: null })).toBe(true)
+    expect(hasTracker({ sign_in_required: true }, { vehicle_id: 'v1', is_bus_phone: false, tracker_id: '23273424' })).toBe(true)
+    expect(hasTracker({ sign_in_required: true }, null)).toBe(false)
   })
 })
 

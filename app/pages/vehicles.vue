@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Vehicles with their current state and drivers. The tracker ID
-// (vehicle.traccar_device_id) decides whose bus a tracker's positions belong
+// (vehicle_trackers(), server#52) decides whose bus a tracker's positions belong
 // to, so only the Buspilot team sets it (column privilege in the schema);
 // editors see it read-only, and only for vehicles with an installed tracker
 // (no sign-in, or an ID already set). The screen never says "Traccar".
 // A phone that stays in a bus gets its ID from Office instead (BusPhoneDialog,
-// server#50): the table shows "bus phone" for such IDs, never the ID, since
-// it is the credential for the bus's location.
+// server#50): the table shows "bus phone" for such vehicles. The ID is the
+// credential for the bus's location: only the QR code carries it.
 // "Sign-in required" (server#29): positions only from the phone of an open
 // shift. Only owners switch it (trigger in the schema); editors see it.
 // Bus count and pauses (office#88, server#168): the number of buses the
@@ -18,12 +18,12 @@
 import type { Database } from '~/types/database.types'
 import type { BusScreen } from '~/utils/busScreen'
 import type { PlanUsage } from '~/utils/plan'
+import type { VehicleData, VehicleTracker } from '~/utils/tracker'
 import type { MonthUsage, VehiclePause } from '~/utils/vehiclePause'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
 type T = Database['public']['Tables']
-type VehicleRow = T['vehicle']['Row']
 type StateRow = T['vehicle_state']['Row']
 
 const { t, locale } = useI18n()
@@ -32,12 +32,14 @@ const config = useRuntimeConfig()
 const op = useOperator()
 const notify = useNotify()
 
-const vehicles = shallowRef<VehicleRow[]>([])
+const vehicles = shallowRef<VehicleData[]>([])
+const trackers = shallowRef<VehicleTracker[]>([])
+const trackerOf = (v: VehicleData | null) => trackers.value.find(x => x.vehicle_id === v?.id) ?? null
 const states = shallowRef<StateRow[]>([])
 const activeTrips = shallowRef<{ id: string, status: string }[]>([])
 const drivers = shallowRef<string[]>([])
 // The tracker column only when at least one vehicle has a tracker.
-const showTrackers = computed(() => vehicles.value.some(hasTracker))
+const showTrackers = computed(() => vehicles.value.some(v => hasTracker(v, trackerOf(v))))
 const assignments = shallowRef<{ user_id: string, vehicle_id: string }[]>([])
 const screens = shallowRef<BusScreen[]>([])
 const now = ref(new Date())
@@ -62,8 +64,9 @@ const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   now.value = new Date()
   const todayThere = dateInTimeZone(now.value, op.timezone.value)
-  const [v, s, d, dv, bs, pa, bc, pu, mu] = await Promise.all([
+  const [v, tr, s, d, dv, bs, pa, bc, pu, mu] = await Promise.all([
     reference.vehicles(operatorId),
+    supabase.rpc('vehicle_trackers', { p_operator_id: operatorId }),
     supabase.from('vehicle_state').select('*').eq('operator_id', operatorId),
     supabase.from('staff_role').select('user_id').eq('operator_id', operatorId).eq('role', 'driver').order('created_at'),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
@@ -80,8 +83,9 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     staffNames.load(operatorId, isStale, { pastStaff: false }),
   ])
   if (isStale()) return
-  for (const res of [s, d, dv, bs, pa, bc]) if (res.error) throw res.error
+  for (const res of [tr, s, d, dv, bs, pa, bc]) if (res.error) throw res.error
   vehicles.value = [...v]
+  trackers.value = tr.data ?? []
   states.value = s.data ?? []
   screens.value = bs.data ?? []
   const screenUsers = busScreenUsers(screens.value)
@@ -106,7 +110,7 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   }
 })
 
-function stateOf(v: VehicleRow) {
+function stateOf(v: VehicleData) {
   const s = states.value.find(x => x.vehicle_id === v.id)
   if (!s) return { label: t('vehicles.state.noData'), tone: 'unknown' as const, detail: '' }
   const age = (now.value.getTime() - new Date(s.recorded_at).getTime()) / 1000
@@ -122,7 +126,7 @@ function stateOf(v: VehicleRow) {
 }
 
 // Drivers
-const driversOf = (v: VehicleRow) => assignments.value.filter(a => a.vehicle_id === v.id).map(a => a.user_id)
+const driversOf = (v: VehicleData) => assignments.value.filter(a => a.vehicle_id === v.id).map(a => a.user_id)
 // Names from list_staff; drivers without a name are "Driver 1a2b3c4d".
 const driverLabel = (userId: string) => personLabel(userId, staffNames.names.value, user.value?.sub ?? null, {
   you: t('drivers.you'),
@@ -130,18 +134,18 @@ const driverLabel = (userId: string) => personLabel(userId, staffNames.names.val
   unknown: t('drivers.unknown'),
 })
 const driverDialog = ref(false)
-const driverVehicle = ref<VehicleRow | null>(null)
-function openDrivers(v: VehicleRow) {
+const driverVehicle = ref<VehicleData | null>(null)
+function openDrivers(v: VehicleData) {
   driverVehicle.value = v
   driverDialog.value = true
 }
 
 // Pauses
 const pauseByVehicle = computed(() => new Map(vehicles.value.map(v => [v.id, relevantPause(pauses.value, v.id, today.value)])))
-const pauseOf = (v: VehicleRow) => pauseByVehicle.value.get(v.id) ?? null
+const pauseOf = (v: VehicleData) => pauseByVehicle.value.get(v.id) ?? null
 const pauseDialog = ref(false)
-const pauseVehicle = ref<VehicleRow | null>(null)
-function openPause(v: VehicleRow) {
+const pauseVehicle = ref<VehicleData | null>(null)
+function openPause(v: VehicleData) {
   pauseVehicle.value = v
   pauseDialog.value = true
 }
@@ -154,12 +158,12 @@ const phoneDialog = ref(false)
 
 // "Connect a phone that stays in this bus" (per vehicle without sign-in)
 const busPhoneDialog = ref(false)
-const busPhoneVehicle = ref<VehicleRow | null>(null)
-function openBusPhone(v: VehicleRow) {
+const busPhoneVehicle = ref<VehicleData | null>(null)
+function openBusPhone(v: VehicleData) {
   busPhoneVehicle.value = v
   busPhoneDialog.value = true
 }
-// The dialog's vehicle follows reloads (its ID changes when the code is made or replaced).
+// The dialog's vehicle follows reloads.
 watch(vehicles, (list) => {
   const current = busPhoneVehicle.value
   if (current) busPhoneVehicle.value = list.find(v => v.id === current.id) ?? current
@@ -167,24 +171,24 @@ watch(vehicles, (list) => {
 
 // Bus screen (per active vehicle)
 const screenDialog = ref(false)
-const screenVehicle = ref<VehicleRow | null>(null)
-function openScreen(v: VehicleRow) {
+const screenVehicle = ref<VehicleData | null>(null)
+function openScreen(v: VehicleData) {
   screenVehicle.value = v
   screenDialog.value = true
 }
 
 // Dialog
 const dialog = ref(false)
-const editing = ref<VehicleRow | null>(null)
+const editing = ref<VehicleData | null>(null)
 const name = ref('')
 const capacity = ref<string>('')
 const active = ref(true)
 const signIn = ref(true)
 // The read-only tracker ID in the dialog follows the sign-in switch: turning
 // sign-in off means a device kept in the bus, whose ID the Buspilot team sets.
-const dialogHasTracker = computed(() => hasTracker({ sign_in_required: signIn.value, traccar_device_id: editing.value?.traccar_device_id ?? null }))
+const dialogHasTracker = computed(() => hasTracker({ sign_in_required: signIn.value }, trackerOf(editing.value)))
 const busy = ref(false)
-function openDialog(v: VehicleRow | null) {
+function openDialog(v: VehicleData | null) {
   editing.value = v
   name.value = v?.name ?? ''
   capacity.value = v?.capacity ? String(v.capacity) : ''
@@ -198,7 +202,7 @@ const valid = computed(() => !!name.value.trim() && (capacityValue.value === nul
 async function save() {
   if (!valid.value || !op.currentId.value) return
   busy.value = true
-  // Only the columns editors may write: never traccar_device_id.
+  // Only the columns editors may write: never the device ID.
   // sign_in_required only from owners: the schema refuses a change by others.
   const values = {
     name: name.value.trim(),
@@ -262,9 +266,9 @@ async function save() {
             </td>
             <td class="tabular">{{ v.capacity ?? '—' }}</td>
             <td v-if="showTrackers" class="tabular" data-testid="vehicle-tracker">
-              <span v-if="isBusPhoneId(v.traccar_device_id)" data-testid="vehicle-bus-phone">{{ t('vehicles.busPhone') }}</span>
-              <span v-else-if="v.traccar_device_id">{{ v.traccar_device_id }}</span>
-              <span v-else-if="hasTracker(v)" class="text-medium-emphasis">{{ t('vehicles.trackerNotSet') }}</span>
+              <span v-if="trackerOf(v)?.is_bus_phone" data-testid="vehicle-bus-phone">{{ t('vehicles.busPhone') }}</span>
+              <span v-else-if="trackerOf(v)">{{ trackerOf(v)!.tracker_id }}</span>
+              <span v-else-if="hasTracker(v, null)" class="text-medium-emphasis">{{ t('vehicles.trackerNotSet') }}</span>
               <template v-else>
                 <span class="text-medium-emphasis" aria-hidden="true">—</span>
                 <span class="d-sr-only">{{ t('vehicles.noTracker') }}</span>
@@ -353,7 +357,7 @@ async function save() {
 
     <PhoneSetupDialog v-model="phoneDialog" />
     <BusScreenDialog v-model="screenDialog" :vehicle="screenVehicle" :screen="screenVehicle ? screenOf(screens, screenVehicle.id) : null" @changed="reload" />
-    <BusPhoneDialog v-model="busPhoneDialog" :vehicle="busPhoneVehicle" @changed="reload" />
+    <BusPhoneDialog v-model="busPhoneDialog" :vehicle="busPhoneVehicle" :connected="!!trackerOf(busPhoneVehicle)?.is_bus_phone" @changed="reload" />
     <DriverVehicleDialog v-model="driverDialog" :vehicle="driverVehicle" :drivers="drivers" :assigned="driverVehicle ? driversOf(driverVehicle) : []" :label-of="driverLabel" @saved="reload" />
 
     <v-dialog v-model="dialog" max-width="480">
@@ -363,7 +367,7 @@ async function save() {
           <v-text-field v-model="capacity" type="number" min="1" :label="t('vehicles.capacity')" />
           <v-text-field
             v-if="dialogHasTracker"
-            :model-value="isBusPhoneId(editing?.traccar_device_id) ? t('vehicles.busPhone') : (editing?.traccar_device_id ?? '')"
+            :model-value="trackerOf(editing)?.is_bus_phone ? t('vehicles.busPhone') : (trackerOf(editing)?.tracker_id ?? '')"
             :label="t('vehicles.trackerId')"
             :placeholder="t('vehicles.trackerNotSet')"
             :hint="t('vehicles.trackerHint')"
@@ -386,7 +390,7 @@ async function save() {
             persistent-hint
             data-testid="sign-in-switch"
           />
-          <v-alert v-if="signIn && editing?.traccar_device_id" type="warning" variant="tonal" density="compact" class="mt-2" data-testid="sign-in-tracker-warning">{{ t('vehicles.signInTrackerWarning') }}</v-alert>
+          <v-alert v-if="signIn && trackerOf(editing)" type="warning" variant="tonal" density="compact" class="mt-2" data-testid="sign-in-tracker-warning">{{ t('vehicles.signInTrackerWarning') }}</v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer />

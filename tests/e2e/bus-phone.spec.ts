@@ -102,6 +102,7 @@ test('a vehicle with another tracker asks before switching to a phone', async ({
   const payload = await payloadOf(page)
   expect(payload.deviceId).toMatch(PHONE_ID)
   expect(await deviceIdOf(trackerName)).toBe(payload.deviceId)
+  await expect(row(page, trackerName).getByTestId('vehicle-bus-phone')).toBeVisible()
 })
 
 test('vehicles that need sign-in have no bus phone button', async ({ page }) => {

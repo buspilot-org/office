@@ -2082,7 +2082,7 @@ isOneToOne: false
 { Args: { "p_last_day": string,"p_pause_id": string }; Returns: undefined
                            },
 "follow_stop":
-{ Args: { "p_audience_id"?: string,"p_notify_passed"?: boolean,"p_on_date"?: string,"p_route_ids"?: (string)[],"p_schedule"?: Database["public"]['Enums']["follow_schedule"],"p_scope"?: Database["public"]['Enums']["follow_scope"],"p_stop_id": string,"p_trigger"?: Database["public"]['Enums']["alert_trigger"],"p_trigger_value"?: number,"p_trip_id"?: string,"p_weekdays"?: number }; Returns: {
+{ Args: { "p_audience_id"?: string,"p_id"?: string,"p_notify_passed"?: boolean,"p_on_date"?: string,"p_replaces"?: string,"p_route_ids"?: (string)[],"p_schedule"?: Database["public"]['Enums']["follow_schedule"],"p_scope"?: Database["public"]['Enums']["follow_scope"],"p_stop_id": string,"p_trigger"?: Database["public"]['Enums']["alert_trigger"],"p_trigger_value"?: number,"p_trip_id"?: string,"p_weekdays"?: number }; Returns: {
               "audience_id": string | null,
 "created_at": string,
 "device_id": string,
@@ -2111,7 +2111,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "follow_stop_ref":
-{ Args: { "p_notify_passed"?: boolean,"p_on_date"?: string,"p_route_refs"?: (string)[],"p_schedule"?: Database["public"]['Enums']["follow_schedule"],"p_scope"?: Database["public"]['Enums']["follow_scope"],"p_stop_ref": string,"p_trigger"?: Database["public"]['Enums']["alert_trigger"],"p_trigger_value"?: number,"p_trip_ref"?: string,"p_weekdays"?: number }; Returns: {
+{ Args: { "p_id"?: string,"p_notify_passed"?: boolean,"p_on_date"?: string,"p_replaces"?: string,"p_route_refs"?: (string)[],"p_schedule"?: Database["public"]['Enums']["follow_schedule"],"p_scope"?: Database["public"]['Enums']["follow_scope"],"p_stop_ref": string,"p_trigger"?: Database["public"]['Enums']["alert_trigger"],"p_trigger_value"?: number,"p_trip_ref"?: string,"p_weekdays"?: number }; Returns: {
               "audience_id": string | null,
 "created_at": string,
 "device_id": string,
@@ -2319,6 +2319,11 @@ isOneToOne: false
 "vehicle_month_usage":
 { Args: { "p_month": string,"p_operator_id": string }; Returns: {
               "active": boolean,"counts": boolean,"days_run": number,"days_run_while_paused": number,"paused_days": number,"vehicle_id": string,"vehicle_name": string
+            }[]
+                           },
+"vehicle_trackers":
+{ Args: { "p_operator_id": string }; Returns: {
+              "is_bus_phone": boolean,"tracker_id": string,"vehicle_id": string
             }[]
                            },
 "vehicle_trips_today":

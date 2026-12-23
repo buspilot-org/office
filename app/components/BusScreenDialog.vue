@@ -7,10 +7,9 @@
 // (the server refuses: the screen would outlive the support grant).
 import type { Database } from '~/types/database.types'
 import type { BusScreen, BusScreenCode } from '~/utils/busScreen'
+import type { VehicleData } from '~/utils/tracker'
 
-type VehicleRow = Database['public']['Tables']['vehicle']['Row']
-
-const props = defineProps<{ vehicle: VehicleRow | null, screen: BusScreen | null }>()
+const props = defineProps<{ vehicle: VehicleData | null, screen: BusScreen | null }>()
 const open = defineModel<boolean>({ required: true })
 // A code was made or the screen disconnected: reload the list.
 const emit = defineEmits<{ changed: [] }>()
