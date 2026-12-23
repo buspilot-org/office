@@ -219,7 +219,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     patternStopsRead = patternRead
     plannedStopsRead = plannedRead
     if (errors.length > 0) throw errors[0]
-  })
+  }, { retryOnline: false })
 
   /** Reads everything again, reference data included: when the person asks. */
   function reloadAll() {
@@ -260,6 +260,8 @@ export function useTodayData(options: { paused: () => boolean }) {
   // (server#286), read when it says trips changed, positions at most every
   // 30 s while buses move, and poll only every FALLBACK_MS as a safety net.
   const visible = () => document.visibilityState === 'visible'
+  // Offline, the page keeps what it shows and reads when back (office#11).
+  const canRead = () => visible() && isOnline()
   // When the running load started (see STUCK_MS).
   let loadingSince = Date.now()
   let lastPollAt = 0
@@ -271,7 +273,7 @@ export function useTodayData(options: { paused: () => boolean }) {
   let timer: ReturnType<typeof setInterval> | undefined
   let soon: ReturnType<typeof setTimeout> | undefined
   let soonAt = 0
-  const mayPoll = () => shouldPoll({ visible: visible(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })
+  const mayPoll = () => shouldPoll({ visible: canRead(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })
   function poll() {
     if (!mayPoll()) return
     // A poll keeps the cached reference data (office#117). A load still
@@ -292,7 +294,7 @@ export function useTodayData(options: { paused: () => boolean }) {
       soon = undefined
       // A change waits for a running load or an open dialog, not for the
       // next poll; a hidden tab reads when it comes back.
-      if (visible() && !mayPoll()) return pollIn(SOON_MS)
+      if (canRead() && !mayPoll()) return pollIn(SOON_MS)
       poll()
     }, ms)
   }
@@ -302,6 +304,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
     if (ms !== null) pollIn(ms)
   })
+  onBackOnline(() => pollIn(0))
   function startTimer() {
     clearInterval(timer)
     timer = setInterval(poll, stream.live.value ? FALLBACK_MS : POLL_MS)

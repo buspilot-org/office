@@ -178,6 +178,9 @@ export function useStaffStream(onChange: (parts: StaffPart[], fresh: boolean) =>
     if (op.currentId.value !== refusedFor) refusedFor = null
     start()
   })
+  // Back online: connect now, not after the back-off (or on a connection
+  // that died with the network and still looks open).
+  onBackOnline(start)
   onMounted(() => {
     document.addEventListener('visibilitychange', onVisibility)
     start()

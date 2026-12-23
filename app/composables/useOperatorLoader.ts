@@ -12,8 +12,11 @@
  * the page and the next ones read it again. `refresh()` is for timers and
  * for saves that change no reference data (office#143): it keeps what is
  * cached.
+ *
+ * A load that failed runs again once the browser is back online (office#11).
+ * Pages that read by themselves then turn that off (`retryOnline: false`).
  */
-export function useOperatorLoader(load: (operatorId: string, isStale: () => boolean) => Promise<void>) {
+export function useOperatorLoader(load: (operatorId: string, isStale: () => boolean) => Promise<void>, options: { retryOnline?: boolean } = {}) {
   const op = useOperator()
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -48,6 +51,12 @@ export function useOperatorLoader(load: (operatorId: string, isStale: () => bool
   function reloadKinds(kinds: readonly ReferenceKind[]) {
     forgetReferences(op.currentId.value, kinds)
     return runLoad()
+  }
+
+  if (options.retryOnline !== false) {
+    onBackOnline(() => {
+      if (error.value && !loading.value) void runLoad()
+    })
   }
 
   watch(op.currentId, runLoad, { immediate: true })
