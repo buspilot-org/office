@@ -199,7 +199,7 @@
     "plannedBySchedule": "Planned by the schedule (not started)",
     "holiday": "Today is a national holiday: {name}",
     "offDuty": "Off duty",
-    "offDutySince": "Off duty · last trip ended {time}"
+    "offDutySince": "Off duty · previous trip ended {time}"
   },
   "routes": {
     "title": "Routes",
@@ -667,18 +667,24 @@
     "patternFixed": "The route of a saved trip cannot change. For another route, make a new trip.",
     "noPatterns": "No route to choose from",
     "start": "Departure time",
-    "startHint": "Before this time, the bus moving does not start this trip. If it may leave early, enter a time a few minutes earlier.",
-    "startNeeded": "Enter the departure time, so riders know when this trip leaves.",
+    "startHint": "Before this time, the bus moving does not start this trip. If it may leave early, enter a time a few minutes earlier. For a trip that leaves after midnight, choose the next day as the service date.",
+    "startNeeded": "Enter the departure time. It keeps an earlier run from starting this trip.",
     "ends": "Start and destination",
     "endsHint": "Pick from your stops. A rough arrival time is fine.",
     "to": "Destination",
     "arrivalAbout": "Arrival (about)",
-    "timesNeeded": "Riders see this trip, so enter when it leaves the first stop and when it reaches the last one. Rough times are fine.",
+    "timesNeeded": "A trip that riders see needs the time it leaves the first stop and the time it reaches the last one. Rough times are fine.",
     "staffOnly": "A trip without a route or an audience is shown to staff only.",
-    "visibleUntilHintRoute": "Riders no longer see the trip after this time. Empty: until the end of the service day.",
+    "visibleUntilHintRoute": "Riders no longer see the trip after this time. Empty: until the end of the service day (a late trip: 6 hours after it leaves).",
     "visibleUntilAutoRoute": "Automatic (end of the service day)",
     "from": "Start",
-    "patternHint": "Only routes whose line is drawn on the map can be chosen."
+    "patternHint": "Only routes whose line is drawn on the map can be chosen.",
+    "leavesFrom": "Leaves {time} or later",
+    "routeRiders": "The riders of this route see this trip.",
+    "twoStopsNeeded": "A trip that riders see needs at least two stops: where it leaves and where it arrives.",
+    "planFailed": "The stops of this trip could not be loaded, so it cannot be saved. Close it and open it again.",
+    "kindFixed": "A saved trip cannot be changed to the kinds that are greyed out.",
+    "endsDisabled": "\"Start and destination only\" is for up to two stops with one time each."
   },
   "staff": {
     "title": "Drivers and assistants",

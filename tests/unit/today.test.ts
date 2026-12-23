@@ -110,15 +110,26 @@ describe('chipStatus (brand status chips)', () => {
 
 describe('offDuty (office#18)', () => {
   const tz = 'Asia/Tokyo'
-  const off = { phase: 'off_duty', last_trip_ended_at: '2026-11-26T08:05:00Z' }
-  it('says off duty, with the end of the last trip when it was today', () => {
-    expect(offDuty(off, [{ status: 'completed' }], '2026-11-26', tz)).toEqual({ endedAt: '2026-11-26T08:05:00Z' })
-    expect(offDuty(off, [], '2026-11-27', tz)).toEqual({ endedAt: null })
-    expect(offDuty({ ...off, last_trip_ended_at: null }, [], '2026-11-26', tz)).toEqual({ endedAt: null })
+  const at1705 = new Date('2026-11-26T08:05:00Z')
+  const off = { phase: 'off_duty', last_trip_ended_at: '2026-11-26T08:00:00Z' }
+  const trip = (status: InstanceLike['status'], hhmm: string | null, not_before: string | null = null) => {
+    const [h, m] = (hhmm ?? '0:0').split(':').map(Number) as [number, number]
+    return { status, service_date: '2026-11-26', start_time: hhmm ? h * 3600 + m * 60 : null, not_before }
+  }
+  it('says off duty, with the end of the trip before when it was today', () => {
+    expect(offDuty(off, [trip('completed', '16:00'), trip('planned', '18:00')], at1705, tz)).toEqual({ endedAt: off.last_trip_ended_at })
+    expect(offDuty(off, [], new Date('2026-11-26T22:00:00Z'), tz)).toEqual({ endedAt: null })
+    expect(offDuty({ ...off, last_trip_ended_at: null }, [], at1705, tz)).toEqual({ endedAt: null })
   })
   it('says nothing while a trip runs, is due or just ended, or for a bus never seen', () => {
-    for (const phase of ['on_trip', 'after_trip', 'before_start', 'at_start_stop']) expect(offDuty({ ...off, phase }, [], '2026-11-26', tz)).toBeNull()
-    expect(offDuty(off, [{ status: 'active' }], '2026-11-26', tz)).toBeNull()
-    expect(offDuty(undefined, [], '2026-11-26', tz)).toBeNull()
+    for (const phase of ['on_trip', 'after_trip', 'before_start', 'at_start_stop']) expect(offDuty({ ...off, phase }, [], at1705, tz)).toBeNull()
+    expect(offDuty(off, [trip('active', '17:00')], at1705, tz)).toBeNull()
+    expect(offDuty(undefined, [], at1705, tz)).toBeNull()
+  })
+  it('says nothing when a planned trip should have started, starts soon or at an unknown time', () => {
+    expect(offDuty(off, [trip('planned', '16:30')], at1705, tz)).toBeNull()
+    expect(offDuty(off, [trip('planned', '17:15')], at1705, tz)).toBeNull()
+    expect(offDuty(off, [trip('planned', null)], at1705, tz)).toBeNull()
+    expect(offDuty(off, [trip('planned', null, '2026-11-26T10:00:00Z')], at1705, tz)).toEqual({ endedAt: off.last_trip_ended_at })
   })
 })

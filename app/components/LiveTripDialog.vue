@@ -64,6 +64,7 @@ const loadingPlan = ref(false)
 // Whether the saved plan of an existing trip was read. A save sends the full
 // lists of stops and audiences, so without the saved ones it would delete them.
 const planLoaded = ref(false)
+const planFailed = ref(false)
 // The route as saved (set on open).
 const savedRouteId = ref<string | null>(null)
 // Shown before a save that removes or re-creates planned stops.
@@ -103,6 +104,7 @@ watch(open, async (isOpen) => {
   savedStops.value = []
   savedAudiences.value = []
   planLoaded.value = false
+  planFailed.value = false
   if (tr) await loadPlan(tr.id)
   else stopRows.value = [newRow(), newRow()]
 }, { immediate: true })
@@ -125,9 +127,14 @@ async function loadPlan(id: string) {
     supabase.from('stop_event').select('stop_sequence, state').eq('trip_instance_id', id),
     props.audiences ? supabase.from('trip_instance_audience').select('audience_id, can_see_map').eq('trip_instance_id', id) : null,
   ])
+  // Another trip was opened meanwhile.
+  if (props.trip?.id !== id || !open.value) return
   loadingPlan.value = false
   const failed = [st, ev, au].find(r => r?.error)
-  if (failed?.error) return notify.error(failed.error)
+  if (failed?.error) {
+    planFailed.value = true
+    return notify.error(failed.error)
+  }
   savedStops.value = st.data ?? []
   savedAudiences.value = au?.data ?? []
   planLoaded.value = true
@@ -179,8 +186,7 @@ const mapCapped = computed(() => routeVisibility.value === 'invited_eta')
 const KINDS: LiveTripKind[] = ['route', 'stops', 'ends']
 function kindDisabled(k: LiveTripKind) {
   if (tripId.value && (k === 'route') !== (kind.value === 'route')) return true
-  // More stops than two would be lost.
-  return k === 'ends' && kind.value === 'stops' && stopRows.value.filter(r => r.stopId).length > 2
+  return k === 'ends' && kind.value === 'stops' && !fitsEnds(stopRows.value)
 }
 function setKind(k: LiveTripKind | null) {
   if (!k || k === kind.value || kindDisabled(k)) return
@@ -229,7 +235,11 @@ const visibleUntilIso = computed(() => {
   if (visibleUntil.value) return fromLocalInput(visibleUntil.value, tz.value)
   const last = plannedTimes.value.at(-1)
   if (last) return new Date(new Date(last).getTime() + VISIBLE_AFTER_LAST_STOP_MS).toISOString()
-  return serviceDate.value ? zonedInstant(addDays(serviceDate.value, 1), 0, tz.value).toISOString() : null
+  if (!serviceDate.value) return null
+  const dayEnd = zonedInstant(addDays(serviceDate.value, 1), 0, tz.value).getTime()
+  // A late trip along a route runs past midnight.
+  const start = kind.value === 'route' && notBeforeIso.value ? new Date(notBeforeIso.value).getTime() + ROUTE_TRIP_VISIBLE_MS : 0
+  return new Date(Math.max(dayEnd, start)).toISOString()
 })
 // Riders must see the trip until its last stop.
 const visibleUntilError = computed(() => {
@@ -245,9 +255,12 @@ const notBeforeErr = computed<NotBeforeError | null>(() =>
 
 // Riders see the trip through its route or an audience chosen here.
 const shared = computed(() => kind.value === 'route' || !!routeId.value || Object.values(audienceForm.value).some(a => a.on))
-// Not asked for once the bus is on its way.
-const timesMissing = computed(() => (!props.trip || props.trip.status === 'planned')
-  && riderTimesMissing(kind.value, shared.value, notBeforeIso.value, plannedRows.value))
+// Drivers cannot see the audiences, so a saved trip that has its times keeps them.
+const timedBefore = computed(() => isDriver.value && savedStops.value.length > 1 && !riderTimesMissing('stops', true, null, savedStops.value))
+// Not asked for once the bus is on its way, or while the saved plan is not here.
+const timesMissing = computed(() => !!serviceDate.value
+  && (tripId.value ? planLoaded.value && props.trip?.status === 'planned' : true)
+  && riderTimesMissing(kind.value, shared.value || timedBefore.value, notBeforeIso.value, plannedRows.value))
 
 // The server takes at most 200 stops and 50 audiences per live trip.
 const chosenAudiences = computed(() => Object.values(audienceForm.value).filter(a => a.on).length)
@@ -315,7 +328,11 @@ async function save(confirmed = false) {
     ...(kind.value === 'route'
       ? (tripId.value ? {} : { p_pattern_id: patternId.value! })
       : { p_stops: stopPlan.value.stops as unknown as Json }),
-    p_audiences: props.audiences
+    // Along a route, the route's riders see it. The rider app does not list
+    // such a trip for other audiences, so none are chosen; saved ones stay.
+    p_audiences: kind.value === 'route'
+      ? (tripId.value || !props.audiences ? undefined : [])
+      : props.audiences
       ? Object.entries(audienceForm.value)
           .filter(([, a]) => a.on)
           .map(([audienceId, a]) => ({ audience_id: audienceId, can_see_map: effectiveMapPermission(a.map, routeVisibility.value) }))
@@ -369,6 +386,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
             </template>
           </v-radio>
         </v-radio-group>
+        <p v-if="KINDS.some(kindDisabled)" class="text-caption text-medium-emphasis mb-4">{{ t(tripId ? 'live.kindFixed' : 'live.endsDisabled') }}</p>
 
         <v-row v-if="kind === 'route'" dense>
           <v-col cols="12" sm="8">
@@ -439,11 +457,11 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
         <p v-if="stopRows.length >= LIST_MAX.stopsPerLiveTrip" class="text-caption mt-2" :class="tooManyStops ? 'text-error' : 'text-medium-emphasis'" data-testid="live-stops-cap">{{ capText('stops_per_live_trip', LIST_MAX.stopsPerLiveTrip, tooManyStops) }}</p>
         <p class="text-caption text-medium-emphasis mt-2">{{ t('live.newStopsLater') }}</p>
         </template>
-        <v-alert v-if="timesMissing && (kind !== 'route' || patternId)" type="info" variant="tonal" density="compact" class="mt-2" data-testid="live-times-needed">{{ t(kind === 'route' ? 'live.startNeeded' : 'live.timesNeeded') }}</v-alert>
 
         <h3 class="text-subtitle-1 mt-4 mb-1">{{ t('live.audiences') }}</h3>
-        <template v-if="audiences">
-          <p class="text-caption text-medium-emphasis mb-2">{{ kind === 'route' || routeId ? t('live.audiencesWithRoute') : t('live.audiencesHint') }}<template v-if="!shared"> {{ t('live.staffOnly') }}</template></p>
+        <p v-if="kind === 'route'" class="text-body-2 text-medium-emphasis">{{ t('live.routeRiders') }}</p>
+        <template v-else-if="audiences">
+          <p class="text-caption text-medium-emphasis mb-2">{{ routeId ? t('live.audiencesWithRoute') : t('live.audiencesHint') }}<template v-if="!shared"> {{ t('live.staffOnly') }}</template></p>
           <v-alert v-if="mapCapped" type="info" variant="tonal" density="compact" class="mb-2">{{ t('live.mapCapped') }}</v-alert>
           <div v-for="a in audiences.filter(x => audienceForm[x.id])" :key="a.id" class="d-flex flex-wrap align-center ga-4" data-testid="live-audience">
             <v-checkbox v-model="audienceForm[a.id]!.on" :label="text(a.name)" :disabled="!audienceForm[a.id]!.on && chosenAudiences >= LIST_MAX.audiencesPerLiveTrip" density="compact" hide-details style="min-width: 220px" />
@@ -493,6 +511,11 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
           </v-col>
         </v-row>
       </v-card-text>
+      <!-- Next to the save button, so its reason is in view. -->
+      <v-alert v-if="planFailed" type="error" variant="tonal" density="compact" class="mx-4" data-testid="live-plan-failed">{{ t('live.planFailed') }}</v-alert>
+      <v-alert v-else-if="timesMissing && (kind !== 'route' || patternId)" type="info" variant="tonal" density="compact" class="mx-4" data-testid="live-times-needed">
+        {{ t(kind === 'route' ? 'live.startNeeded' : stopRows.length < 2 ? 'live.twoStopsNeeded' : 'live.timesNeeded') }}
+      </v-alert>
       <v-alert v-if="confirmLoss" type="warning" variant="tonal" density="compact" class="mx-4" data-testid="live-confirm-loss">
         <template v-if="lostStops > 0">{{ t('live.lossWarning', { n: lostStops }) }}</template>
         <template v-if="accessLoss"> {{ t('live.accessLossWarning') }}</template>

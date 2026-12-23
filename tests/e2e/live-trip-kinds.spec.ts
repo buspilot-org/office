@@ -50,6 +50,7 @@ test('an extra run along a route', async ({ page }) => {
   // Edited: the route is fixed, the time can change.
   const row = page.getByTestId('live-trips').locator('tbody tr').filter({ hasText: title })
   await expect(row.getByTestId('live-trip-stops')).toContainText('路線どおり')
+  await expect(row.getByTestId('live-trip-times')).toContainText('15:00 以降に出発')
   await row.getByTestId('edit-live-trip').click()
   await expect(dialog.getByTestId('live-pattern').locator('input[role="combobox"]')).toBeDisabled()
   await dialog.getByTestId('live-start').locator('input').fill('15:20')
@@ -103,8 +104,11 @@ test('a bus outside its trips is off duty', async ({ page }) => {
       body: JSON.stringify({ p_operator_id: OPERATOR_ID, p_title: { ja: `${E2E_LABEL_PREFIX}運行外 ${id}` }, p_vehicle_id: VEHICLE_ID, p_service_date: today, p_stops: [{ stop_id: stop!.id, stop_sequence: 10 }] }),
     })
     expect(res.status).toBe(200)
+    // Cancelled, so no trip of the bus is due.
+    const cancel = await asUser(await tokenOf(OWNER_STATE), `/rest/v1/trip_instance?id=eq.${(await res.json()).id}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled' }) })
+    expect(cancel.ok).toBe(true)
     await page.goto('/')
-    await expect(page.getByTestId('off-duty').first()).toContainText('運行外（最後の便は')
+    await expect(page.getByTestId('off-duty').first()).toContainText('運行外（前の便は')
   }
   finally {
     await api(`/rest/v1/vehicle_state?vehicle_id=eq.${VEHICLE_ID}`, { method: 'DELETE' })

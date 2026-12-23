@@ -346,6 +346,62 @@ describe('LiveTripDialog kinds (office#18)', () => {
     ])
   })
 
+  it('creates a trip along a route that can be followed, without stops or audiences', async () => {
+    await open(null)
+    await kind('route')
+    expect(byTestId('live-audience')).toHaveLength(0)
+    const title = byTestId('i18n-ja')[0]!.querySelector('input') as HTMLInputElement
+    await type(title, '増便')
+    await type(byTestId('live-date')[0]!.querySelector('input') as HTMLInputElement, '2099-05-10')
+    ;(byTestId('live-pattern')[0]!.querySelector('.v-field') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await flushPromises()
+    const options = [...body().querySelectorAll('[role="option"]')] as HTMLElement[]
+    // Not the archived one or the one without a line.
+    expect(options.map(o => o.textContent?.trim())).toEqual(['遠足 · 往路'])
+    options[0]!.click()
+    await flushPromises()
+    // A late one runs past midnight.
+    await type(input('live-start'), '23:30')
+    saveButton().click()
+    await flushPromises()
+    const args = fake.client.rpc.mock.calls[0]!.at(1) as Record<string, unknown>
+    expect(args).toMatchObject({ p_pattern_id: 'p1', p_route_id: 'r-map', p_audiences: [], p_not_before: '2099-05-10T14:30:00.000Z', p_visible_until: '2099-05-10T20:30:00.000Z' })
+    expect(args).not.toHaveProperty('p_stops')
+  })
+
+  it('says why a trip whose stops could not be read cannot be saved', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase([], { trip_instance_stop: { message: 'network' } })
+    await mountSuspended(LiveTripDialog, { props: { modelValue: true, trip: { ...saved, pattern_id: null }, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null } })
+    await flushPromises()
+    expect(byTestId('live-plan-failed')).toHaveLength(1)
+    expect(byTestId('live-times-needed')).toHaveLength(0)
+    expect(saveButton().disabled).toBe(true)
+  })
+
+  it('asks for a second stop once riders see the trip', async () => {
+    await open({ ...saved, route_id: null, pattern_id: null }, {
+      trip_instance_stop: [{ stop_sequence: 10, stop_id: 's1', planned_arrival: '2026-11-26T01:00:00+00:00', planned_departure: null }],
+      trip_instance_audience: [{ audience_id: 'a1', can_see_map: false }],
+    })
+    expect(byTestId('live-times-needed')[0]!.textContent).toContain('at least two stops')
+  })
+
+  it('keeps the times when a driver edits a trip whose audiences they cannot see', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => (table === 'trip_instance_stop'
+      ? [
+          { stop_sequence: 10, stop_id: 's1', planned_arrival: null, planned_departure: '2026-11-26T01:00:00+00:00' },
+          { stop_sequence: 20, stop_id: 's2', planned_arrival: '2026-11-26T02:00:00+00:00', planned_departure: null },
+        ]
+      : []))
+    await mountSuspended(LiveTripDialog, { props: { modelValue: true, trip: { ...saved, route_id: null, pattern_id: null, not_before: null }, vehicles, routes, patterns, stops, audiences: null, ownVehicleIds: ['v1'] } })
+    await flushPromises()
+    expect(saveButton().disabled).toBe(false)
+    await type(input('live-arrival'), '')
+    expect(saveButton().disabled).toBe(true)
+  })
+
   it('does not ask for times once the bus is on its way', async () => {
     await open({ ...saved, not_before: null as unknown as string, status: 'active' as unknown as 'planned' })
     expect(byTestId('live-times-needed')).toHaveLength(0)

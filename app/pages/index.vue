@@ -43,7 +43,7 @@ const groups = computed(() => [...groupByVehicle(viewInstances.value).entries()]
 const offDutyText = computed(() => {
   const map = new Map<string, string>()
   for (const [id, list] of groups.value) {
-    const off = id ? offDuty(states.value.find(s => s.vehicle_id === id), list, today.value, op.timezone.value) : null
+    const off = id ? offDuty(states.value.find(s => s.vehicle_id === id), list, now.value, op.timezone.value) : null
     if (off) map.set(id!, off.endedAt ? t('today.offDutySince', { time: formatClock(off.endedAt, op.timezone.value) }) : t('today.offDuty'))
   }
   return map
@@ -86,7 +86,8 @@ const liveRows = computed(() => new Map(liveTrips.value.map((inst) => {
   if (row.followsRoute) {
     if (row.started && row.ended) times = t('live.ranFromTo', { from: row.started, to: row.ended })
     else if (row.started) times = t('live.leftAt', { time: row.started })
-    else times = inst.status === 'planned' ? null : '—'
+    else if (inst.status !== 'planned') times = '—'
+    else times = row.earliest ? t('live.leavesFrom', { time: row.earliest }) : null
     next = row.next ? t('live.nextStopAt', { time: row.next }) : null
   }
   else {

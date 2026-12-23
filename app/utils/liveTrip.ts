@@ -160,6 +160,18 @@ export function riderTimesMissing(
   return rows.length < 2 || !timed(rows[0]) || !timed(rows.at(-1))
 }
 
+/**
+ * Whether these rows fit "start and destination only" without losing
+ * anything: at most two stops, none reached yet, and no second time at either.
+ */
+export function fitsEnds(rows: readonly { stopId: string | null, arrival: string, departure: string, locked: boolean }[]): boolean {
+  const used = rows.length > 2 ? rows.filter(r => r.stopId) : rows
+  return used.length <= 2 && !used.some(r => r.locked || (r.arrival && r.departure))
+}
+
+/** A trip along a route is shown to the end of its day, and at least this long after its start. */
+export const ROUTE_TRIP_VISIBLE_MS = 6 * 60 * 60 * 1000
+
 export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' | 'invalid_time'
 
 /**
@@ -216,7 +228,8 @@ export function liveDelayMinutes(
 export function plannedInstant(input: string, serviceDate: string, timeZone: string): string | null | undefined {
   // Full-width digits and colon (Japanese input) read as ASCII.
   const text = input.normalize('NFKC').trim()
-  if (!text) return null
+  // No date chosen yet: no instant either.
+  if (!text || !serviceDate) return null
   const m = /^(\d{1,2}:\d{2})(?::(\d{2}))?$/.exec(text)
   const seconds = m ? parseTimeOfDay(m[1]!) : null
   if (seconds === null || (m![2] !== undefined && Number(m![2]) > 59)) return undefined
@@ -244,13 +257,14 @@ export function plannedInput(iso: string | null, serviceDate: string, timeZone: 
 /**
  * What the Today page's live trip row shows (office#16). A live trip with a
  * pattern follows its route: its stops are the pattern's stops and it has no
- * planned times, so the row shows when it actually started (and ended) and
+ * planned times, so the row shows from when it may start, then when it
+ * actually started (and ended) and
  * the ETA of the next stop. A trip with planned stops shows its first and
  * last planned time. Times are "HH:MM" from the service date ("25:10" after
  * midnight); null where there is nothing to show yet.
  */
 export type LiveRowSummary =
-  | { followsRoute: true, stops: number, started: string | null, ended: string | null, next: string | null }
+  | { followsRoute: true, stops: number, earliest: string | null, started: string | null, ended: string | null, next: string | null }
   | { followsRoute: false, stops: number, from: string | null, to: string | null }
 
 export function liveRowSummary(
@@ -258,6 +272,7 @@ export function liveRowSummary(
     pattern_id: string | null
     service_date: string
     status: string
+    not_before: string | null
     started_at: string | null
     ended_at: string | null
     stop_events: readonly { stop_sequence: number, state: string, eta: string | null }[]
@@ -280,6 +295,7 @@ export function liveRowSummary(
     return {
       followsRoute: true,
       stops: patternStopCount,
+      earliest: clock(inst.not_before),
       started: clock(inst.started_at),
       ended: clock(inst.ended_at),
       next: clock(next?.eta),
