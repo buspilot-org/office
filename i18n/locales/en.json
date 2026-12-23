@@ -709,7 +709,11 @@
     "pastSearch": "Search by name, date or vehicle",
     "pastFailed": "The past trips could not be loaded. Close this and open it again.",
     "pastEmpty": "No trips found.",
-    "pastMax": "The {n} most recent trips are shown."
+    "pastMax": "The {n} most recent trips are shown.",
+    "gone": {
+      "vehicle": "The vehicle of the original trip is no longer in use, or none was chosen. Please choose one.",
+      "route": "The route of the original trip is no longer in use. Choose another one if you need it."
+    }
   },
   "staff": {
     "title": "Drivers and assistants",

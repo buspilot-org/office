@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import LiveTripDialog from '~/components/LiveTripDialog.vue'
+import PastTripPicker from '~/components/PastTripPicker.vue'
 import DriverVehicleDialog from '~/components/DriverVehicleDialog.vue'
 import BrandingImageUpload from '~/components/BrandingImageUpload.vue'
 import PostDialog from '~/components/PostDialog.vue'
@@ -542,6 +543,70 @@ describe('LiveTripDialog copy and way back (office#66)', () => {
     await flushPromises()
     expect(byTestId('live-with-return')).toHaveLength(1)
     expect((byTestId('live-departure')[0]!.querySelector('input') as HTMLInputElement).value).toBe('')
+  })
+
+  it('asks to choose again when the bus or route is out of use', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => tables[table] ?? [])
+    await mountSuspended(LiveTripDialog, { props: {
+      modelValue: true, copy: true, trip: { ...trip, route_id: routes[0]!.id },
+      vehicles: vehicles.map(v => ({ ...v, active: false })), routes: routes.map(r => ({ ...r, active: false })), patterns, stops, audiences, ownVehicleIds: null,
+    } })
+    await flushPromises()
+    expect(byTestId('live-gone')).toHaveLength(2)
+    await type('live-date', '2099-05-10')
+    button('live-save').click()
+    await flushPromises()
+    expect(sent(0)).toMatchObject({ p_vehicle_id: undefined, p_route_id: undefined })
+  })
+
+  it('ignores the stops of a trip that was closed before they arrived', async () => {
+    operatorState(['ja'])
+    fake = fakeSupabase(table => tables[table] ?? [])
+    const wrapper = await mountSuspended(LiveTripDialog, { props: { modelValue: true, copy: true, trip, vehicles, routes, patterns, stops, audiences, ownVehicleIds: null } })
+    // No waiting: the answers are still on their way.
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, copy: false, trip: null })
+    await flushPromises()
+    const departures = byTestId('live-departure').map(el => (el.querySelector('input') as HTMLInputElement).value)
+    expect(departures).toEqual(['', ''])
+  })
+})
+
+describe('PastTripPicker (office#66)', () => {
+  const past = [
+    { id: 'p1', title: { ja: '練習試合' }, service_date: '2026-11-20', vehicle_id: 'v1' },
+    { id: 'p2', title: { ja: '遠足' }, service_date: '2026-10-02', vehicle_id: null },
+  ]
+  async function open(rows: unknown, errors = {}) {
+    operatorState(['ja'])
+    fake = fakeSupabase(rows, errors)
+    const wrapper = await mountSuspended(PastTripPicker, { props: { modelValue: true, vehicles } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('finds a trip by name or date and hands it over to copy', async () => {
+    const wrapper = await open(past)
+    expect(byTestId('past-trip')).toHaveLength(2)
+    const search = byTestId('past-search')[0]!.querySelector('input') as HTMLInputElement
+    search.value = '2026-10'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(byTestId('past-trip')).toHaveLength(1)
+    byTestId('past-trip')[0]!.click()
+    await flushPromises()
+    expect(wrapper.emitted('copy')).toEqual([[past[1]]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('says when there are none, and when they could not be read', async () => {
+    const wrapper = await open([])
+    expect(body().textContent).toContain('No trips found')
+    wrapper.unmount()
+    await open([], { staff_trip_instance: { message: 'network' } })
+    expect(body().textContent).toContain('could not be loaded')
+    expect(body().textContent).not.toContain('No trips found')
   })
 })
 

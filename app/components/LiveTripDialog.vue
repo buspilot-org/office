@@ -26,7 +26,7 @@ const props = defineProps<{
   trip: LiveTripRow | null
   /** `trip` is copied to a new one, not edited. */
   copy?: boolean
-  vehicles: readonly { id: string, name: string }[]
+  vehicles: readonly { id: string, name: string, active?: boolean }[]
   routes: readonly { id: string, name: unknown, visibility: string | null, active?: boolean }[]
   /** For trips along a route, in the order to list them. */
   patterns: readonly { id: string, name: string, route_id: string, shape_id: string | null, archived_at: string | null }[]
@@ -86,6 +86,10 @@ const returnDeparture = ref('')
 const returnArrival = ref('')
 // The way there was saved but the way back was not: saving again saves only that.
 const outboundSaved = ref(false)
+// What a copied trip had that is not in use any more.
+const gone = ref<('vehicle' | 'route')[]>([])
+const activeVehicle = (id: string | null) => !!id && props.vehicles.some(v => v.id === id && v.active !== false)
+const activeRoute = (id: string) => props.routes.some(r => r.id === id && r.active !== false)
 let nextKey = 0
 // Counts openings, so an answer that comes late does not reach another trip's form.
 let opening = 0
@@ -119,6 +123,16 @@ watch(open, async (isOpen) => {
   vehicleId.value = tr && !(copy && own && !own.includes(tr.vehicle_id ?? '')) ? tr.vehicle_id : (own?.length === 1 ? own[0]! : null)
   kind.value = tr?.pattern_id ? 'route' : 'stops'
   chosenRouteId.value = tr?.route_id ?? null
+  // An old trip's bus or route may be out of use: choose again, not by surprise.
+  gone.value = []
+  if (copy && !own && !activeVehicle(tr.vehicle_id)) {
+    vehicleId.value = null
+    gone.value.push('vehicle')
+  }
+  if (copy && !tr.pattern_id && tr.route_id && !activeRoute(tr.route_id)) {
+    chosenRouteId.value = null
+    gone.value.push('route')
+  }
   patternId.value = tr?.pattern_id && (!copy || props.patterns.some(p => p.id === tr.pattern_id && usable(p))) ? tr.pattern_id : null
   savedRouteId.value = tr?.route_id ?? null
   // New trips: empty = until a while after the last stop (see save).
@@ -196,12 +210,12 @@ const vehicleItems = computed(() => {
   const list = isDriver.value ? props.vehicles.filter(v => props.ownVehicleIds!.includes(v.id)) : props.vehicles
   return [
     ...(!isDriver.value || driverKeepsAnyVehicle.value ? [{ value: null, title: t('live.noVehicle') }] : []),
-    ...list.map(v => ({ value: v.id, title: v.name })),
+    ...list.filter(v => v.active !== false || v.id === vehicleId.value).map(v => ({ value: v.id, title: v.name })),
   ]
 })
 const routeItems = computed(() => [
   { value: null, title: t('live.noRoute') },
-  ...props.routes.map(r => ({ value: r.id, title: text(r.name) })),
+  ...props.routes.filter(r => r.active !== false || r.id === chosenRouteId.value).map(r => ({ value: r.id, title: text(r.name) })),
 ])
 // The route's name, then the pattern's (a route can have several: there and
 // back, or by way of another stop). Only those the engine can follow: it needs
@@ -266,8 +280,8 @@ function usePlace(id: string) {
   addedStops.value = [...addedStops.value.filter(a => a.id !== id), { id, name: stop.name }]
   const empty = stopRows.value.find(r => !r.stopId)
   if (empty) empty.stopId = id
-  else if (kind.value === 'ends') stopRows.value.at(-1)!.stopId = id
-  else if (stopRows.value.length < LIST_MAX.stopsPerLiveTrip) stopRows.value.push({ ...newRow(), stopId: id })
+  else if (kind.value === 'ends' && !stopRows.value.at(-1)!.locked) stopRows.value.at(-1)!.stopId = id
+  else if (kind.value === 'stops' && stopRows.value.length < LIST_MAX.stopsPerLiveTrip) stopRows.value.push({ ...newRow(), stopId: id })
   else notify.info(t('live.placeSaved'))
 }
 
@@ -364,9 +378,10 @@ const returnNeeds = computed(() => {
   const { departure, arrival } = returnTimes.value
   if (stopRows.value.length < 2) return 'live.returnStopsNeeded'
   if (!departure) return 'live.returnDepartureNeeded'
-  // Without a last time, the server follows a trip only until its day is over.
-  const nextDay = zonedInstant(addDays(serviceDate.value, 1), 0, tz.value).toISOString()
-  return !arrival && (shared.value || departure >= nextDay) ? 'live.returnArrivalNeeded' : null
+  // Without a last time, the server follows a trip only until its day is
+  // over: from 20:00 on, that could be while the bus is still driving.
+  const evening = zonedInstant(serviceDate.value, 20 * 3600, tz.value).toISOString()
+  return !arrival && (shared.value || departure >= evening) ? 'live.returnArrivalNeeded' : null
 })
 const returnOk = computed(() => !hasReturn.value || (!returnNeeds.value && !returnErrors.value.departure && !returnErrors.value.arrival))
 
@@ -501,6 +516,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
       </v-card-text>
       <v-card-text v-else>
         <v-alert v-if="copy" type="info" variant="tonal" density="compact" class="mb-4" data-testid="live-copy-hint">{{ t(isDriver ? 'live.copyHintDriver' : 'live.copyHint') }}</v-alert>
+        <v-alert v-for="g in gone" :key="g" type="warning" variant="tonal" density="compact" class="mb-4" data-testid="live-gone">{{ t(`live.gone.${g}`) }}</v-alert>
         <I18nTextField v-model="title" :languages="op.languages.value" :label="t('live.tripTitle')" :hint="t('live.tripTitleHint')" :maxlength="TEXT_MAX.name" required />
         <v-row dense>
           <v-col cols="12" sm="4">

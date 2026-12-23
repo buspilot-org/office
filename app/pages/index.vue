@@ -23,6 +23,8 @@ const liveDialog = ref(false)
 const liveSelected = ref<LiveTripRow | null>(null)
 const liveCopy = ref(false)
 const pastOpen = ref(false)
+// The dialog needs the vehicles, routes and audiences: without them a copy would lose some.
+const liveReady = computed(() => (isDriver.value ? ownVehicleIds.value : audiences.value) !== null)
 const cancelling = ref<InstanceRow | null>(null)
 const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
 
@@ -139,8 +141,8 @@ async function cancelLive() {
   <div>
     <PageHeader :title="t('today.title')" :subtitle="today ? t('today.date', { date: today }) : ''">
       <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" @click="reloadAll">{{ t('common.refresh') }}</v-btn>
-      <v-btn v-if="canCreateLive" variant="tonal" prepend-icon="mdi-content-copy" data-testid="copy-past-trip" @click="pastOpen = true">{{ t('live.copyPast') }}</v-btn>
-      <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
+      <v-btn v-if="canCreateLive" variant="tonal" prepend-icon="mdi-content-copy" :disabled="!liveReady" data-testid="copy-past-trip" @click="pastOpen = true">{{ t('live.copyPast') }}</v-btn>
+      <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" :disabled="!liveReady" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
     </PageHeader>
 
     <FirstSteps />
