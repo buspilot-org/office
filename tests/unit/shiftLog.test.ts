@@ -283,6 +283,13 @@ describe('phone setup QR code', async () => {
     expect(JSON.parse((r as { payload: string }).payload)).toEqual({ t: 'buspilot-setup', v: 1, ...rest, traccarUrl: positionsUrl })
   })
 
+  it('holds the one-time code only for a shared phone that gets one', () => {
+    const payload = (input: Parameters<typeof phoneSetupPayload>[0]) => JSON.parse((phoneSetupPayload(input) as { payload: string }).payload)
+    expect(payload({ ...base, phone: 'shelf', phoneCode: 'ABCD-EFGH-JK23' })).toMatchObject({ v: 1, phone: 'shelf', phoneCode: 'ABCD-EFGH-JK23' })
+    expect(payload({ ...base, phone: 'shelf' })).not.toHaveProperty('phoneCode')
+    expect(payload(base)).not.toHaveProperty('phoneCode')
+  })
+
   it('takes the position URL, else the old Traccar setting', () => {
     expect(positionsUrlFrom({ positionsUrl: ' https://engine.buspilot.org/v1/positions ', traccarUrl: 'https://old.example.org:5055' })).toBe('https://engine.buspilot.org/v1/positions')
     expect(positionsUrlFrom({ positionsUrl: '', traccarUrl: 'https://old.example.org:5055' })).toBe('https://old.example.org:5055')

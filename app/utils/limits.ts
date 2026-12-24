@@ -31,6 +31,7 @@ export const PER_OPERATOR = [
   'routes', 'stops', 'patterns', 'trips', 'calendars', 'calendar_exceptions', 'shapes', 'audiences',
   'audience_routes', 'checklists', 'checklist_vehicles', 'vehicles', 'vehicle_credentials',
   'driver_vehicles', 'tags', 'links', 'print_sheets', 'vehicle_pauses',
+  'shared_phones', 'shared_phone_codes',
 ] as const
 /** Things limited per operator and local day (key `<thing>_per_day`). */
 export const PER_DAY = ['posts', 'invite_codes', 'live_trips', 'route_recordings', 'planned_shifts', 'vehicle_bookings'] as const

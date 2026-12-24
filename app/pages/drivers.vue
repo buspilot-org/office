@@ -7,9 +7,11 @@
 // only. Owners invite staff by email (InviteStaffDialog) and remove staff
 // (staff_role, RLS: owners only). Each person sets their own name
 // (server#202); rows show a short ID that never changes, to tell people
-// apart whatever their name.
+// apart whatever their name. At the end, the phones registered for several
+// drivers (SharedPhonesCard, server#390).
 import type { Database } from '~/types/database.types'
 import type { StaffMember } from '~/utils/drivers'
+import type { SharedPhone, SharedPhonesState } from '~/utils/sharedPhone'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -27,8 +29,38 @@ const assignments = shallowRef<{ user_id: string, vehicle_id: string }[]>([])
 const canBook = shallowRef<Map<string, boolean>>(new Map())
 const openCrew = shallowRef<{ user_id: string, role: string, shift: { vehicle_name: string, started_at: string } | null }[]>([])
 
+// Shared phones (server#390). Read apart from the staff: a server without
+// them, or a failure here, must not keep the staff list from showing.
+const sharedPhones = shallowRef<SharedPhone[]>([])
+const sharedPhonesState = ref<SharedPhonesState>('loading')
+let sharedPhonesRun = 0
+let sharedPhonesFor: string | null = null
+async function loadSharedPhones(operatorId: string) {
+  const mine = ++sharedPhonesRun
+  // Another operator: its phones are not the ones shown so far.
+  if (sharedPhonesFor !== operatorId) {
+    sharedPhonesFor = operatorId
+    sharedPhones.value = []
+    sharedPhonesState.value = 'loading'
+  }
+  const { data, error: err } = await supabase.from('shared_phone').select(SHARED_PHONE_COLUMNS).eq('operator_id', operatorId)
+  if (mine !== sharedPhonesRun || op.currentId.value !== operatorId) return
+  sharedPhones.value = data ?? []
+  sharedPhonesState.value = !err ? 'ready' : sharedPhonesMissing(err) ? 'missing' : 'failed'
+}
+const reloadSharedPhones = () => op.currentId.value ? loadSharedPhones(op.currentId.value) : undefined
+// The operator whose staff list is loaded. Without it nobody can be said to have left.
+const staffFor = ref<string | null>(null)
+// Null for people who have left: list_staff no longer names them.
+function staffName(userId: string) {
+  if (staffFor.value !== op.currentId.value) return undefined
+  return memberOf(userId) ? staffNames.label(userId) : null
+}
+
 const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+  if (staffFor.value !== operatorId) staffFor.value = null
+  void loadSharedPhones(operatorId)
   const [, v, dv, crew, roles] = await Promise.all([
     staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),
     reference.vehicles(operatorId),
@@ -37,6 +69,7 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     supabase.from('staff_role').select('user_id, can_book').eq('operator_id', operatorId),
   ])
   if (isStale()) return
+  staffFor.value = operatorId
   for (const res of [dv, crew, roles]) if (res.error) throw res.error
   canBook.value = new Map((roles.data ?? []).map(r => [r.user_id, r.can_book]))
   vehicles.value = [...v]
@@ -223,7 +256,9 @@ async function remove() {
       </v-list>
     </v-card>
 
-    <PhoneSetupDialog v-model="phoneDialog" />
+    <SharedPhonesCard :phones="sharedPhones" :state="sharedPhonesState" :person-name="staffName" @changed="reloadSharedPhones" />
+
+    <PhoneSetupDialog v-model="phoneDialog" @changed="reloadSharedPhones" />
     <InviteStaffDialog v-model="inviteDialog" @invited="reload" />
     <StaffNameDialog v-model="nameDialog" :person="naming" @saved="reload" @refused="reload" />
     <StaffVehicleDialog v-model="vehicleDialog" :person="person" :vehicles="vehicles" :assigned="person ? vehiclesOf(person.userId) : []" @saved="reload" />

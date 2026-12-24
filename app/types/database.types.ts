@@ -465,14 +465,14 @@ isOneToOne: true
                   ]
                 },"gtfs_source": {
                   Row: {
-                    "created_at": string,"excluded_reason": string | null,"failed_since": string | null,"feed_id": string,"feed_key": string | null,"feed_name": string | null,"feed_page_url": string | null,"id": string,"last_checked_at": string | null,"last_error": string | null,"licence_id": string | null,"licence_url": string | null,"operator_id": string | null,"organization_id": string,"organization_name": string | null,"organization_url": string | null,"pref_id": number | null,"provider": string,"realtime": NonNullable<Json>,"status": Database["public"]['Enums']["gtfs_source_status"],"updated_at": string
+                    "access": string,"created_at": string,"excluded_reason": string | null,"failed_since": string | null,"feed_id": string,"feed_key": string | null,"feed_name": string | null,"feed_page_url": string | null,"id": string,"last_checked_at": string | null,"last_error": string | null,"licence_id": string | null,"licence_url": string | null,"operator_id": string | null,"organization_id": string,"organization_name": string | null,"organization_url": string | null,"pref_id": number | null,"provider": string,"realtime": NonNullable<Json>,"status": Database["public"]['Enums']["gtfs_source_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"excluded_reason"?: string | null,"failed_since"?: string | null,"feed_id": string,"feed_key"?: string | null,"feed_name"?: string | null,"feed_page_url"?: string | null,"id"?: string,"last_checked_at"?: string | null,"last_error"?: string | null,"licence_id"?: string | null,"licence_url"?: string | null,"operator_id"?: string | null,"organization_id": string,"organization_name"?: string | null,"organization_url"?: string | null,"pref_id"?: number | null,"provider"?: string,"realtime"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["gtfs_source_status"],"updated_at"?: string
+                    "access"?: string,"created_at"?: string,"excluded_reason"?: string | null,"failed_since"?: string | null,"feed_id": string,"feed_key"?: string | null,"feed_name"?: string | null,"feed_page_url"?: string | null,"id"?: string,"last_checked_at"?: string | null,"last_error"?: string | null,"licence_id"?: string | null,"licence_url"?: string | null,"operator_id"?: string | null,"organization_id": string,"organization_name"?: string | null,"organization_url"?: string | null,"pref_id"?: number | null,"provider"?: string,"realtime"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["gtfs_source_status"],"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"excluded_reason"?: string | null,"failed_since"?: string | null,"feed_id"?: string,"feed_key"?: string | null,"feed_name"?: string | null,"feed_page_url"?: string | null,"id"?: string,"last_checked_at"?: string | null,"last_error"?: string | null,"licence_id"?: string | null,"licence_url"?: string | null,"operator_id"?: string | null,"organization_id"?: string,"organization_name"?: string | null,"organization_url"?: string | null,"pref_id"?: number | null,"provider"?: string,"realtime"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["gtfs_source_status"],"updated_at"?: string
+                    "access"?: string,"created_at"?: string,"excluded_reason"?: string | null,"failed_since"?: string | null,"feed_id"?: string,"feed_key"?: string | null,"feed_name"?: string | null,"feed_page_url"?: string | null,"id"?: string,"last_checked_at"?: string | null,"last_error"?: string | null,"licence_id"?: string | null,"licence_url"?: string | null,"operator_id"?: string | null,"organization_id"?: string,"organization_name"?: string | null,"organization_url"?: string | null,"pref_id"?: number | null,"provider"?: string,"realtime"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["gtfs_source_status"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1135,16 +1135,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"shift": {
+                },"shared_phone": {
                   Row: {
-                    "bus_screen": boolean,"created_at": string,"ended_at": string | null,"ended_by": string | null,"ended_how": Database["public"]['Enums']["shift_ended_how"] | null,"id": string,"operator_id": string,"planned_shift_id": string | null,"started_at": string,"started_by": string | null,"takeover_of": string | null,"tracking_device_id": string | null,"updated_at": string,"vehicle_id": string | null,"vehicle_name": string
+                    "created_at": string,"created_by": string | null,"id": string,"last_used_at": string | null,"name": string,"operator_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "bus_screen"?: boolean,"created_at"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_how"?: Database["public"]['Enums']["shift_ended_how"] | null,"id"?: string,"operator_id": string,"planned_shift_id"?: string | null,"started_at"?: string,"started_by"?: string | null,"takeover_of"?: string | null,"tracking_device_id"?: string | null,"updated_at"?: string,"vehicle_id"?: string | null,"vehicle_name": string
+                    "created_at"?: string,"created_by"?: string | null,"id": string,"last_used_at"?: string | null,"name": string,"operator_id": string
                   }
                   Update: {
-                    "bus_screen"?: boolean,"created_at"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_how"?: Database["public"]['Enums']["shift_ended_how"] | null,"id"?: string,"operator_id"?: string,"planned_shift_id"?: string | null,"started_at"?: string,"started_by"?: string | null,"takeover_of"?: string | null,"tracking_device_id"?: string | null,"updated_at"?: string,"vehicle_id"?: string | null,"vehicle_name"?: string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"last_used_at"?: string | null,"name"?: string,"operator_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shared_phone_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: false
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shift": {
+                  Row: {
+                    "bus_screen": boolean,"created_at": string,"ended_at": string | null,"ended_by": string | null,"ended_how": Database["public"]['Enums']["shift_ended_how"] | null,"id": string,"operator_id": string,"planned_shift_id": string | null,"started_at": string,"started_by": string | null,"started_offline": boolean,"takeover_of": string | null,"tracking_device_id": string | null,"updated_at": string,"vehicle_id": string | null,"vehicle_name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bus_screen"?: boolean,"created_at"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_how"?: Database["public"]['Enums']["shift_ended_how"] | null,"id"?: string,"operator_id": string,"planned_shift_id"?: string | null,"started_at"?: string,"started_by"?: string | null,"started_offline"?: boolean,"takeover_of"?: string | null,"tracking_device_id"?: string | null,"updated_at"?: string,"vehicle_id"?: string | null,"vehicle_name": string
+                  }
+                  Update: {
+                    "bus_screen"?: boolean,"created_at"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_how"?: Database["public"]['Enums']["shift_ended_how"] | null,"id"?: string,"operator_id"?: string,"planned_shift_id"?: string | null,"started_at"?: string,"started_by"?: string | null,"started_offline"?: boolean,"takeover_of"?: string | null,"tracking_device_id"?: string | null,"updated_at"?: string,"vehicle_id"?: string | null,"vehicle_name"?: string
                   }
                   Relationships: [
                     {
@@ -1207,6 +1227,32 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "shift_crew_operator_id_shift_id_fkey"
+      columns: ["operator_id","shift_id"]
+isOneToOne: false
+      referencedRelation: "shift"
+      referencedColumns: ["operator_id","id"]
+    }
+                  ]
+                },"shift_overlap": {
+                  Row: {
+                    "created_at": string,"id": string,"operator_id": string,"other_shift_id": string,"resolved_at": string | null,"resolved_by": string | null,"shift_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"operator_id": string,"other_shift_id": string,"resolved_at"?: string | null,"resolved_by"?: string | null,"shift_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"operator_id"?: string,"other_shift_id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"shift_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shift_overlap_operator_id_other_shift_id_fkey"
+      columns: ["operator_id","other_shift_id"]
+isOneToOne: false
+      referencedRelation: "shift"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "shift_overlap_operator_id_shift_id_fkey"
       columns: ["operator_id","shift_id"]
 isOneToOne: false
       referencedRelation: "shift"
@@ -1930,7 +1976,15 @@ isOneToOne: false
                 }
           }
           Views: {
-            "staff_trip": {
+            "shift_overlap_note": {
+                  Row: {
+                    "created_at": string,"driver_user_id": string | null,"ended_at": string | null,"id": string,"operator_id": string,"other_driver_user_id": string | null,"other_ended_at": string | null,"other_shift_id": string,"other_started_at": string,"overlap_from": string | null,"overlap_to": string | null,"shift_id": string,"started_at": string,"vehicle_id": string | null,"vehicle_name": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"staff_trip": {
                   Row: {
                     "created_at": string,"gtfs_id": string | null,"headsign": Json | null,"id": string,"operator_id": string,"pattern_id": string,"service_calendar_id": string,"start_time": number,"updated_at": string,"vehicle_id": string | null
                   }
@@ -2066,7 +2120,7 @@ isOneToOne: false
 { Args: { "p_shift_id": string }; Returns: Json
                            },
 "bus_start_shift":
-{ Args: { "p_planned_shift_id"?: string,"p_takeover"?: boolean,"p_user_id": string }; Returns: Json
+{ Args: { "p_client_id"?: string,"p_planned_shift_id"?: string,"p_started_at"?: string,"p_takeover"?: boolean,"p_user_id": string }; Returns: Json
                            },
 "bus_submit_checklist":
 { Args: { "p_answers": Json,"p_checked_at"?: string,"p_checklist_id": string,"p_client_id"?: string,"p_shift_id"?: string,"p_trip_instance_id"?: string,"p_user_id": string }; Returns: Json
@@ -2207,6 +2261,9 @@ isOneToOne: false
 "issue_bus_screen_code":
 { Args: { "p_vehicle_id": string }; Returns: Json
                            },
+"issue_shared_phone_code":
+{ Args: { "p_name": string,"p_operator_id": string }; Returns: Json
+                           },
 "issue_vehicle_phone_id":
 { Args: { "p_replace"?: boolean,"p_vehicle_id": string }; Returns: string
                            },
@@ -2303,10 +2360,16 @@ isOneToOne: false
               "audience_id": string,"operator_id": string,"status": string
             }[]
                            },
+"register_shared_phone":
+{ Args: { "p_code": string }; Returns: Json
+                           },
 "reissue_invite_code":
 { Args: { "p_invite_code_id": string }; Returns: {
               "code": string,"invite_code_id": string
             }[]
+                           },
+"remove_shared_phone":
+{ Args: { "p_id": string }; Returns: Json
                            },
 "resolve_public_code":
 { Args: { "p_code": string }; Returns: {
@@ -2322,6 +2385,9 @@ isOneToOne: false
 { Args: { "p_kind": string,"p_operator_slug": string,"p_slug": string }; Returns: {
               "id": string,"kind": string,"moved": boolean,"operator_id": string,"operator_slug": string,"route_ids": (string)[],"slug": string
             }[]
+                           },
+"resolve_shift_overlap":
+{ Args: { "p_id": string }; Returns: Json
                            },
 "revoke_bus_screen":
 { Args: { "p_vehicle_id": string }; Returns: Json
@@ -2356,7 +2422,7 @@ isOneToOne: false
 { Args: { "p_email": string }; Returns: string
                            },
 "start_shift":
-{ Args: { "p_device_id"?: string,"p_planned_shift_id"?: string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json
+{ Args: { "p_client_id"?: string,"p_device_id"?: string,"p_planned_shift_id"?: string,"p_started_at"?: string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json
                            },
 "submit_checklist":
 { Args: { "p_answers": Json,"p_checked_at"?: string,"p_checklist_id": string,"p_client_id"?: string,"p_device_id"?: string,"p_shift_id"?: string,"p_trip_instance_id"?: string,"p_vehicle_id": string }; Returns: Json

@@ -26,11 +26,12 @@ must do (§1.13).
   as markup, and CSV exports defuse spreadsheet formulas; every page is
   served with a Content Security Policy that allows only the site's own
   scripts (its inline scripts by hash); after sign-in Office sends you only to a page of this site; the
-  phone setup QR code holds no secret, and public QR sheets hold only the
+  setup QR code for people's own phones holds no secret, and public QR sheets hold only the
   short-code link.
 - A report about a property listed in §1.12 (for example, that the
   navigation hides pages a role cannot use but does not enforce it, or that a
-  bus phone's QR code is that bus's credential) is a known limit, and we
+  bus phone's QR code is that bus's credential, or that a shared phone's QR
+  code holds a one-time code) is a known limit, and we
   close it citing the model. One you may meet first: staff sign in with one
   factor, an email code (`D-SINGLE-FACTOR-SIGN-IN`).
 - What a staff member may read or change is decided by the server's
