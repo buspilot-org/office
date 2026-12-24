@@ -2,6 +2,7 @@
 // dialog (office#66), against the real database. Everything is labelled
 // "e2e …" and removed afterwards.
 import { expect, test } from '@playwright/test'
+import { clickMap } from './click-map'
 import { OWNER_STATE } from './global-setup'
 import { api, asUser, deleteTestLiveTrips, E2E_LABEL_PREFIX, OPERATOR_ID, select, tokenOf, VEHICLE_ID } from './local-supabase'
 
@@ -44,9 +45,7 @@ test('copy a trip to another day with a new place and the way back', async ({ pa
   await dialog.getByTestId('live-new-place').click()
   const stopDialog = page.getByTestId('stop-dialog')
   await stopDialog.getByTestId('i18n-ja').first().locator('input').fill(place)
-  await expect(stopDialog.locator('.stop-map [data-idle="true"]')).toBeVisible()
-  const box = (await stopDialog.locator('.stop-map canvas').boundingBox())!
-  await page.mouse.click(box.x + box.width / 4, box.y + box.height / 4)
+  await clickMap(page, 'stop-dialog', 0.25, 0.25)
   await stopDialog.getByTestId('stop-save').click()
   await expect(stopDialog).toBeHidden()
   const rows = dialog.getByTestId('live-stop-row')
@@ -101,9 +100,7 @@ test('copy last month\'s trip to a new destination', async ({ page }) => {
   await dialog.getByTestId('live-new-place').click()
   const stopDialog = page.getByTestId('stop-dialog')
   await stopDialog.getByTestId('i18n-ja').first().locator('input').fill(second)
-  await expect(stopDialog.locator('.stop-map [data-idle="true"]')).toBeVisible()
-  const box = (await stopDialog.locator('.stop-map canvas').boundingBox())!
-  await page.mouse.click(box.x + box.width / 4, box.y + box.height / 4)
+  await clickMap(page, 'stop-dialog', 0.25, 0.25)
   await stopDialog.getByTestId('stop-save').click()
   await expect(stopDialog).toBeHidden()
   await expect(dialog.getByTestId('live-stop-row').nth(1)).toContainText(second)

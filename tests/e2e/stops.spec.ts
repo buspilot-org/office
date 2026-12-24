@@ -5,7 +5,8 @@
 // Delete a pattern (office#53): refused while a timetable trip uses it,
 // done once the trip is gone; its stops stay.
 // Routes and stops are labelled "e2e …" and deleted afterwards.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { clickMap } from './click-map'
 import { api, asUser, E2E_LABEL_PREFIX, OPERATOR_ID, select, tokenOf } from './local-supabase'
 import { OWNER_STATE } from './global-setup'
 
@@ -48,16 +49,6 @@ async function patternStops(): Promise<string[]> {
 async function stopIdByName(name: string): Promise<string | undefined> {
   const rows = await select<{ id: string }>('stop', `operator_id=eq.${OPERATOR_ID}&name->>ja=eq.${encodeURIComponent(name)}&select=id`)
   return rows[0]?.id
-}
-
-/** Clicks a point of the dialog's map, relative to its size (0.5, 0.5 is the centre). */
-async function clickMap(page: Page, dialogId: string, x: number, y: number) {
-  const canvas = page.getByTestId(dialogId).locator('.stop-map canvas')
-  await expect(canvas).toBeVisible()
-  // Drawn and done moving (the map opens at the right place first).
-  await expect(page.getByTestId(dialogId).locator('.stop-map [data-idle="true"]')).toBeVisible()
-  const box = (await canvas.boundingBox())!
-  await canvas.click({ position: { x: box.width * x, y: box.height * y } })
 }
 
 test.beforeAll(async () => {
