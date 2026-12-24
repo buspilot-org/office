@@ -49,6 +49,13 @@ onBeforeUnmount(() => {
 
 const hasCard = (d: CardDriver) => d.card.state !== 'none'
 const withoutCard = computed(() => props.drivers.filter(d => d.card.can_make && !hasCard(d)).map(d => d.userId))
+// Two drivers of the same name are told apart by their short ID, as in the list.
+const labelOf = (d: CardDriver) => props.drivers.some(o => o.userId !== d.userId && o.name === d.name)
+  ? `${d.name} (${t('staff.id', { id: shortId(d.userId) })})`
+  : d.name
+const notes = (d: CardDriver) => !d.card.can_make
+  ? [t('staffCards.notYetShort')]
+  : [hasCard(d) ? t('staffCards.replaces') : '', d.named ? '' : t('staffCards.noName', { name: d.name })].filter(Boolean)
 const someInShift = computed(() => props.drivers.some(d => chosen.value.includes(d.userId) && d.inShift && hasCard(d)))
 
 async function make() {
@@ -72,7 +79,7 @@ async function make() {
     }
     progress.value = { n: i + 1, total: people.length }
     const result = await makeStaffCard('make_card', operatorId, person.userId)
-    if (!active || !open.value) break
+    if (!active || !open.value || op.currentId.value !== operatorId) break
     if ('made' in result) cards.push({ ...person, card: result.made })
     else {
       problems.push({ ...person, problem: result.problem })
@@ -95,8 +102,10 @@ const places = computed(() => Array.from({ length: CARDS_PER_SHEET }, (_, i) => 
   title: t('staffCards.place', { n: i + 1, row: Math.floor(i / 2) + 1, side: t(i % 2 === 0 ? 'staffCards.left' : 'staffCards.right') }),
 })))
 
-function print() {
-  stopPrinting?.()
+// Also for the browser's own print command: the sheets, never this dialog
+// with the start codes in it.
+function preparePrint() {
+  if (stopPrinting || !done.value) return
   const page = document.createElement('style')
   page.textContent = '@page { size: 210mm 297mm; margin: 0; }'
   document.head.appendChild(page)
@@ -108,8 +117,16 @@ function print() {
     stopPrinting = null
   }
   window.addEventListener('afterprint', stopPrinting)
+}
+function print() {
+  // Left over when a browser did not say that it was done.
+  stopPrinting?.()
+  preparePrint()
   window.print()
 }
+onMounted(() => window.addEventListener('beforeprint', preparePrint))
+onBeforeUnmount(() => window.removeEventListener('beforeprint', preparePrint))
+useLeaveGuard(() => busy.value || done.value)
 
 function requestClose() {
   // While cards are being made, closing would lose them.
@@ -133,10 +150,10 @@ function requestClose() {
           :key="d.userId"
           v-model="chosen"
           :value="d.userId"
-          :label="d.name"
+          :label="labelOf(d)"
           :disabled="busy || !d.card.can_make"
-          :messages="!d.card.can_make ? t('staffCards.notYetShort') : hasCard(d) ? t('staffCards.replaces') : ''"
-          :hide-details="d.card.can_make && !hasCard(d)"
+          :messages="notes(d).join(' ')"
+          :hide-details="notes(d).length === 0"
           indent-details
           density="compact"
           color="primary"

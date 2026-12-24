@@ -138,6 +138,47 @@ test('an owner makes and prints a card', async ({ page }) => {
   await expect(page.locator(`[data-testid="staff-row"][data-user-id="${driverId}"]`).getByTestId('staff-card-chip')).toHaveAttribute('data-state', 'not_used_yet')
 })
 
+test.describe('dark screen colours', () => {
+  test.use({ colorScheme: 'dark' })
+  // The answers are made up here: eleven drivers would need eleven sign-ins.
+  test('eleven cards go on two sheets, also from a scrolled page', async ({ page }) => {
+    const ids = Array.from({ length: 11 }, (_, i) => `e2e00000-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`)
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    await page.addInitScript(() => { window.print = () => {} })
+    await page.route('**/rest/v1/rpc/list_staff', async (route) => {
+      const response = await route.fetch()
+      const own = (await response.json() as { is_me: boolean }[]).filter(s => s.is_me)
+      const drivers = ids.map((user_id, i) => ({ user_id, role: 'driver', display_name: `運転手 ${i + 1}`, email: null, is_me: false, signed_in: true, added_at: '2026-12-01T00:00:00Z' }))
+      await route.fulfill({ response, json: [...own, ...drivers] })
+    })
+    await page.route('**/rest/v1/rpc/list_staff_cards', route => route.fulfill({ headers, json: ids.map(user_id => ({ user_id, can_make: true, state: 'none', card_number: null, made_at: null, start_code_expires_at: null, wait_until: null, last_used_at: null, wrong_pins_30_days: 0 })) }))
+    let n = 0
+    await page.route('**/functions/v1/staff-card', route => route.request().method() === 'OPTIONS'
+      ? route.fulfill({ headers })
+      : route.fulfill({ headers, json: { card: { id: 'x', card_number: `AB${10 + n++}`, card_secret: 'ABCDEFGHJKLMNPQRSTUVWXYZ23', start_code: '123456', start_code_expires_at: '2027-01-01T00:00:00Z' } } }))
+    await page.goto('/drivers')
+    // The last driver's button: the page is scrolled when the dialog opens.
+    await page.getByTestId('edit-staff-card').last().click()
+    expect(await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).top))).toBeLessThan(-100)
+    await page.getByTestId('staff-card-make').click()
+    await page.getByTestId('staff-card-choose-all').click()
+    await page.getByTestId('staff-card-make-chosen').click()
+    await expect(page.getByTestId('staff-card-sheets')).toHaveText('用紙 2 枚')
+    // A scrollbar that takes room, as on Windows: the dialog leaves space for it.
+    await page.evaluate(() => document.documentElement.style.setProperty('--v-scrollbar-offset', '15px'))
+    await page.getByTestId('staff-card-print').click()
+    await page.emulateMedia({ media: 'print' })
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).paddingRight)).toBe('0px')
+    // The start codes stay off the paper even if the dialog itself is printed.
+    expect(await page.getByTestId('start-code').first().evaluate(e => getComputedStyle(e).display)).toBe('none')
+    const sheets = page.getByTestId('staff-card-print-sheet').getByTestId('staff-card-sheet')
+    expect((await sheets.first().boundingBox())!.y).toBe(0)
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)')
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, ...(process.env.E2E_SCREENSHOT_DIR ? { path: `${process.env.E2E_SCREENSHOT_DIR}/staff-cards-two-sheets.pdf` } : {}) })
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(2)
+  })
+})
+
 test('the driver signs in with it on a shared phone; passkeys cannot be changed meanwhile', async ({ page, browser, baseURL }) => {
   const issued = await asUser(await tokenOf(OWNER_STATE), '/rest/v1/rpc/issue_shared_phone_code', { method: 'POST', body: JSON.stringify({ p_operator_id: OPERATOR_ID, p_name: phoneName }) })
   phoneSecret = (await call('register-shared-phone', { code: (await issued.json()).code })).body.phone_secret
@@ -196,9 +237,9 @@ test.describe('an editor', () => {
 
     await openCard(page)
     await dialog.getByTestId('staff-card-cancel').click()
-    await page.getByRole('button', { name: '止める', exact: true }).click()
+    await page.getByRole('button', { name: '無効にする', exact: true }).click()
     await expect(dialog.getByTestId('staff-card-chip')).toHaveAttribute('data-state', 'none')
-    await expect(dialog.locator('[data-kind="card_cancelled"]')).toContainText('カードを止めました')
+    await expect(dialog.locator('[data-kind="card_cancelled"]')).toContainText('カードを無効にしました')
     expect((await call('card-sign-in', { phone_secret: phoneSecret, card_secret: card.card_secret })).body).toEqual({ error: 'card_not_valid' })
   })
 })

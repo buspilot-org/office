@@ -24,7 +24,7 @@ const until = computed(() => {
           <div class="font-weight-bold">{{ c.name }}</div>
           <div class="text-caption text-medium-emphasis">{{ t('staffCards.card', { number: c.card.cardNumber }) }}</div>
         </div>
-        <div class="codes__code" :aria-label="`${t('staffCards.startCode')} ${c.card.startCode}`" data-testid="start-code">{{ spacedCode(c.card.startCode) }}</div>
+        <div class="codes__code" data-testid="start-code">{{ spacedCode(c.card.startCode) }}</div>
       </li>
     </ul>
   </section>
@@ -53,5 +53,12 @@ const until = computed(() => {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 24px;
   font-weight: 700;
+}
+/* Never on paper, also with the browser's own print command: a card and its
+   start code together are all it takes to sign in. */
+@media print {
+  .codes__code {
+    display: none;
+  }
 }
 </style>

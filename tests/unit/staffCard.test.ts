@@ -26,8 +26,9 @@ describe('parseMadeCard', () => {
 })
 
 it('maps the function\'s errors, anything else is "failed"', () => {
-  expect(['not_allowed', 'not_possible', 'rate_limited', 'not_signed_in'].map(error => staffCardProblem({ error }))).toEqual(['notAllowed', 'notPossible', 'rateLimited', 'notSignedIn'])
-  for (const other of [null, 'x', {}, { error: 'failed' }, { error: 'toString' }]) expect(staffCardProblem(other)).toBe('failed')
+  expect(['not_allowed', 'not_possible', 'rate_limited', 'not_signed_in'].map(error => staffCardProblem({ error }, 'make_card'))).toEqual(['notAllowed', 'notPossible', 'rateLimited', 'notSignedIn'])
+  for (const other of [null, 'x', {}, { error: 'failed' }, { error: 'toString' }]) expect(staffCardProblem(other, 'make_card')).toBe('failed')
+  expect(staffCardProblem({ error: 'not_possible' }, 'make_start_code')).toBe('noCard')
 })
 
 describe('the QR code', () => {

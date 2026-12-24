@@ -36,7 +36,7 @@ const made = (n = 1, secret = true) => ({ data: { card: { id: `c${n}`, card_numb
 const staffCard = (over: Partial<StaffCard> = {}): StaffCard => ({
   user_id: 'u', can_make: true, state: 'none', card_number: null, made_at: null, start_code_expires_at: null, wait_until: null, last_used_at: null, wrong_pins_30_days: 0, ...over,
 })
-const driver = (userId: string, name: string, card: Partial<StaffCard> = {}, inShift = false): CardDriver => ({ userId, name, card: staffCard({ user_id: userId, ...card }), inShift })
+const driver = (userId: string, name: string, card: Partial<StaffCard> = {}, inShift = false): CardDriver => ({ userId, name, named: true, card: staffCard({ user_id: userId, ...card }), inShift })
 const active = { state: 'active', card_number: 'NUM9', made_at: '2026-12-20T00:00:00Z', last_used_at: '2026-12-23T22:10:00Z', wrong_pins_30_days: 3 } as const
 
 beforeEach(async () => {
@@ -104,6 +104,15 @@ describe('making cards', () => {
     w.unmount()
   })
 
+  it('tells drivers of the same name apart, and says what a card without a name will show', async () => {
+    const w = await mountMake([driver('aaaaaaaa1', '佐藤'), driver('bbbbbbbb1', '佐藤'), { ...driver('c', 'スタッフ c'), named: false }])
+    const texts = all('staff-card-driver').map(e => e.textContent)
+    expect(texts[0]).toContain('aaaaaaaa')
+    expect(texts[1]).toContain('bbbbbbbb')
+    expect(texts[2]).toContain('「スタッフ c」と印刷されます')
+    w.unmount()
+  })
+
   it('stops asking once the person is signed out', async () => {
     invoke.mockResolvedValue(refused('not_signed_in'))
     const w = await mountMake([driver('a', '青木'), driver('b', '馬場')], ['a', 'b'])
@@ -130,11 +139,20 @@ describe('making cards', () => {
       expect(document.body.classList.contains('printing-sheet')).toBe(false)
       expect(pages()).toHaveLength(0)
     }
+    // The browser's own print command prints the sheets too.
+    window.dispatchEvent(new Event('beforeprint'))
+    expect(document.body.classList.contains('printing-sheet')).toBe(true)
+    window.dispatchEvent(new Event('afterprint'))
+    // Reloading would lose the cards: the browser asks.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
     // A browser that never says it is done: closing cleans up.
     await click(el('staff-card-print'))
     w.unmount()
     expect(document.body.classList.contains('printing-sheet')).toBe(false)
     expect(pages()).toHaveLength(0)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    window.dispatchEvent(new Event('beforeprint'))
+    expect(document.body.classList.contains('printing-sheet')).toBe(false)
     vi.unstubAllGlobals()
   })
 
@@ -220,6 +238,24 @@ describe('one driver\'s card', () => {
     w.unmount()
   })
 
+  it('does not call a used card unused while its new start code waits', async () => {
+    const w = await mountCard(driver('a', '青木', { ...active, state: 'not_used_yet', start_code_expires_at: '2026-12-31T06:00:00Z' }))
+    expect(el('staff-card-dialog')!.textContent).not.toContain('まだ使っていません')
+    expect(el('staff-card-about')!.textContent).toContain('開始コードがまだ使われていません')
+    w.unmount()
+  })
+
+  it('keeps the message when someone else has removed the driver, and says that the card is gone', async () => {
+    invoke.mockResolvedValue(refused('not_possible'))
+    const w = await mountCard(driver('a', '青木', active))
+    await click(el('staff-card-new-code'))
+    await click(button('新しい開始コード'))
+    await w.setProps({ driver: null as unknown as CardDriver })
+    await flushPromises()
+    expect(el('staff-card-problem')!.textContent).toContain('このカードはもう使えません')
+    w.unmount()
+  })
+
   it('says when a new start code is not certain', async () => {
     invoke.mockRejectedValue(new TypeError('Failed to fetch'))
     const w = await mountCard(driver('a', '青木', active))
@@ -233,7 +269,7 @@ describe('one driver\'s card', () => {
     const w = await mountCard(driver('a', '青木', active))
     rpc.mockImplementation(async (name: string) => name === 'cancel_staff_card' ? { data: error ? null : { status: 'cancelled' }, error } : { data: [], error: null })
     await click(el('staff-card-cancel'))
-    await click(button('止める'))
+    await click(button('無効にする'))
     expect(rpc).toHaveBeenCalledWith('cancel_staff_card', { p_operator_id: OP, p_user_id: 'a' })
     expect(!!el('staff-card-problem')).toBe(says)
     expect(w.emitted('changed')).toHaveLength(1)

@@ -59,6 +59,8 @@ function staffName(userId: string) {
   return memberOf(userId) ? staffNames.label(userId) : null
 }
 
+const readCrew = (operatorId: string) => supabase.from('shift_crew').select('user_id, role, shift!inner(vehicle_name, started_at, ended_at)').eq('operator_id', operatorId).is('left_at', null).is('shift.ended_at', null)
+
 const { cards, state: cardsState, load: loadCards, reload: reloadCards } = useStaffCards()
 
 const reference = useReferenceData()
@@ -70,7 +72,7 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),
     reference.vehicles(operatorId),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
-    supabase.from('shift_crew').select('user_id, role, shift!inner(vehicle_name, started_at, ended_at)').eq('operator_id', operatorId).is('left_at', null).is('shift.ended_at', null),
+    readCrew(operatorId),
     supabase.from('staff_role').select('user_id, can_book').eq('operator_id', operatorId),
   ])
   if (isStale()) return
@@ -101,16 +103,24 @@ function openVehicles(userId: string) {
 // Staff cards: for the drivers the server lists.
 const cardDrivers = computed<CardDriver[]>(() => drivers.value.flatMap((d) => {
   const card = cards.value.get(d.user_id)
-  return card ? [{ userId: d.user_id, name: staffNames.label(d.user_id), card, inShift: !!inShift(d.user_id) }] : []
+  return card ? [{ userId: d.user_id, name: staffNames.label(d.user_id), named: !!d.display_name?.trim(), card, inShift: !!inShift(d.user_id) }] : []
 }))
+// Since the page was opened, a driver may have used the card or started a
+// shift, which the dialogs warn about. A failure keeps what is shown.
+async function refreshCards() {
+  const operatorId = op.currentId.value
+  if (!operatorId) return
+  void loadCards(operatorId)
+  const { data, error: err } = await readCrew(operatorId)
+  if (!err && op.currentId.value === operatorId) openCrew.value = (data ?? []) as unknown as typeof openCrew.value
+}
 const cardDialog = ref(false)
 const cardOf = ref<string | null>(null)
 const cardDriver = computed(() => cardDrivers.value.find(d => d.userId === cardOf.value) ?? null)
 function openCard(userId: string) {
   cardOf.value = userId
   cardDialog.value = true
-  // The driver may have used the card since the page was opened.
-  void reloadCards()
+  void refreshCards()
 }
 const makeCardsDialog = ref(false)
 const makeCardsFor = ref<string[]>([])
@@ -118,6 +128,7 @@ function openMakeCards(userIds: string[]) {
   cardDialog.value = false
   makeCardsFor.value = userIds
   makeCardsDialog.value = true
+  void refreshCards()
 }
 const cardLogDialog = ref(false)
 watch(op.currentId, () => { cardLogDialog.value = false })

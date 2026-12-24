@@ -1108,8 +1108,8 @@
     "allLog": "Card log",
     "chip": {
       "none": "No card",
-      "not_used_yet": "Card: not used yet",
-      "start_code_ended": "Card: start code ended",
+      "not_used_yet": "Card: waiting for start code",
+      "start_code_ended": "Card: needs a new start code",
       "active": "Card: in use",
       "waiting": "Card: short wait",
       "locked": "Card: stopped",
@@ -1117,8 +1117,8 @@
     },
     "about": {
       "none": "There is no card yet.",
-      "not_used_yet": "The card has not been used yet. The start code works until {date}.",
-      "start_code_ended": "The card has not been used yet, and its start code no longer works. Make a new start code and tell the driver.",
+      "not_used_yet": "The start code has not been used yet. It works until {date}.",
+      "start_code_ended": "The start code no longer works. Make a new start code and tell the driver.",
       "active": "The card works.",
       "waiting": "Wrong PINs were entered several times, so the card can't be used until {time}. After that it works again.",
       "locked": "Wrong PINs were entered many times, so the card is stopped. Make a new start code to use it again.",
@@ -1146,8 +1146,9 @@
     "cancelled": "The card is cancelled.",
     "cancelFailed": "The card could not be cancelled. Please wait a moment and try again.",
     "problems": {
-      "notAllowed": "Only owners and editors can make cards.",
+      "notAllowed": "Only owners and editors can make cards and start codes.",
       "notPossible": "This is not possible right now. Please check that the person is registered as a driver and has signed in with email once.",
+      "noCard": "This card no longer works. Make a new card if the driver needs one.",
       "rateLimited": "Cards and start codes can be made 10 times a day per person. Please try again tomorrow.",
       "notSignedIn": "Your sign-in has expired. Please sign in again.",
       "failed": "It is not certain that this worked. The card or PIN used so far may have stopped working. Please make it again."
@@ -1155,6 +1156,7 @@
     "choose": "Choose the drivers who get a card.",
     "chooseAll": "Choose everyone without a card",
     "replaces": "Their current card stops working",
+    "noName": "No name yet: the card will say “{name}”.",
     "noDrivers": "There are no drivers yet.",
     "makeCount": "Make {n} card | Make {n} cards",
     "making": "Making card {n} of {total}. Please keep this window open.",
@@ -1181,7 +1183,6 @@
     "closeConfirm": "Close",
     "codeMade": "The new start code is ready. The driver keeps using the same card.",
     "log": "Log",
-    "logText": "What happened with the card of {person}.",
     "allLogText": "What happened with staff cards and shared phones, also for people who have left.",
     "logEmpty": "Nothing recorded yet.",
     "logFailed": "The log could not be loaded.",

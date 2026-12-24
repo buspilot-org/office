@@ -15,7 +15,14 @@ const op = useOperator()
 const notify = useNotify()
 const makeStaffCard = useMakeStaffCard()
 
-const card = computed(() => props.driver?.card ?? null)
+// Kept while the dialog is open: when someone else removes the driver, what
+// is shown (a start code, a message) stays until it is closed.
+const shown = shallowRef<CardDriver | null>(null)
+watch([open, () => props.driver], ([isOpen, driver]) => {
+  if (!isOpen) shown.value = null
+  else if (driver) shown.value = driver
+}, { immediate: true })
+const card = computed(() => shown.value?.card ?? null)
 const state = computed(() => (card.value ? knownCardState(card.value.state) : null))
 const hasCard = computed(() => !!card.value && card.value.state !== 'none')
 const when = (iso: string | null) => formatDateTime(iso, op.timezone.value)
@@ -34,6 +41,8 @@ const code = ref<MadeCard | null>(null)
 const codeDialog = ref(false)
 const cancelDialog = ref(false)
 const closeDialog = ref(false)
+const step = useTemplateRef<HTMLElement>('step')
+useLeaveGuard(() => !!code.value || busy.value)
 // Read again after each change.
 const logRun = ref(0)
 
@@ -56,30 +65,33 @@ watch(op.currentId, () => {
 
 async function newCode() {
   const operatorId = op.currentId.value
-  const userId = props.driver?.userId
+  const userId = shown.value?.userId
   if (!operatorId || !userId || busy.value) return
   busy.value = true
   problem.value = null
   const result = await makeStaffCard('make_start_code', operatorId, userId)
   busy.value = false
   codeDialog.value = false
-  if (op.currentId.value !== operatorId) return
+  if (op.currentId.value !== operatorId || shown.value?.userId !== userId) return
   if ('made' in result) code.value = result.made
   else problem.value = t(`staffCards.problems.${result.problem}`)
   logRun.value++
   emit('changed')
+  // The button that was pressed is gone: go on from the code.
+  await nextTick()
+  if (code.value) step.value?.focus()
 }
 
 async function cancel() {
   const operatorId = op.currentId.value
-  const userId = props.driver?.userId
+  const userId = shown.value?.userId
   if (!operatorId || !userId || busy.value) return
   busy.value = true
   problem.value = null
   const { error } = await supabase.rpc('cancel_staff_card', { p_operator_id: operatorId, p_user_id: userId })
   busy.value = false
   cancelDialog.value = false
-  if (op.currentId.value !== operatorId) return
+  if (op.currentId.value !== operatorId || shown.value?.userId !== userId) return
   if (error) problem.value = t('staffCards.cancelFailed')
   else {
     // A start code shown for the card that has just ended is of no use.
@@ -99,14 +111,14 @@ function requestClose() {
 
 <template>
   <v-dialog :model-value="open" max-width="560" scrollable :persistent="busy || !!code" @update:model-value="requestClose">
-    <v-card v-if="driver && card && op.currentId.value" data-testid="staff-card-dialog">
-      <v-card-title class="text-wrap">{{ t('staffCards.buttonFor', { person: driver.name }) }}</v-card-title>
+    <v-card v-if="shown && card && op.currentId.value" data-testid="staff-card-dialog">
+      <v-card-title class="text-wrap">{{ t('staffCards.buttonFor', { person: shown.name }) }}</v-card-title>
       <v-card-text>
         <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-4" data-testid="staff-card-problem">{{ problem }}</v-alert>
-        <template v-if="code">
+        <div v-if="code" ref="step" tabindex="-1" class="step">
           <p class="text-body-2 mb-3">{{ t('staffCards.codeMade') }}</p>
-          <StaffCardCodes :codes="[{ userId: driver.userId, name: driver.name, card: code }]" class="mb-4" />
-        </template>
+          <StaffCardCodes :codes="[{ userId: shown.userId, name: shown.name, card: code }]" class="mb-4" />
+        </div>
 
         <template v-else>
           <StaffCardChip :card="card" />
@@ -119,14 +131,14 @@ function requestClose() {
           </dl>
           <v-alert v-if="!card.can_make" type="info" variant="tonal" density="compact" class="mb-3" data-testid="staff-card-not-yet">{{ t('staffCards.notYet') }}</v-alert>
           <div class="d-flex flex-wrap ga-2">
-            <v-btn color="primary" :variant="state === 'none' ? 'flat' : 'tonal'" prepend-icon="mdi-card-plus-outline" :disabled="!card.can_make || busy" data-testid="staff-card-make" @click="emit('make', driver.userId)">{{ hasCard ? t('staffCards.makeNew') : t('staffCards.make') }}</v-btn>
+            <v-btn color="primary" :variant="state === 'none' ? 'flat' : 'tonal'" prepend-icon="mdi-card-plus-outline" :disabled="!card.can_make || busy" data-testid="staff-card-make" @click="emit('make', shown.userId)">{{ hasCard ? t('staffCards.makeNew') : t('staffCards.make') }}</v-btn>
             <v-btn v-if="hasCard" variant="tonal" prepend-icon="mdi-numeric" :disabled="busy" data-testid="staff-card-new-code" @click="codeDialog = true">{{ t('staffCards.newCode') }}</v-btn>
             <v-btn v-if="hasCard" variant="text" color="error" prepend-icon="mdi-card-remove-outline" :disabled="busy" data-testid="staff-card-cancel" @click="cancelDialog = true">{{ t('staffCards.cancel') }}</v-btn>
           </div>
         </template>
 
         <h3 class="text-subtitle-1 font-weight-bold mt-6 mb-1">{{ t('staffCards.log') }}</h3>
-        <StaffCardLog :key="`${driver.userId}-${logRun}`" :operator-id="op.currentId.value" :user-id="driver.userId" :name-of="nameOf" />
+        <StaffCardLog :key="`${shown.userId}-${logRun}`" :operator-id="op.currentId.value" :user-id="shown.userId" :name-of="nameOf" />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -134,17 +146,20 @@ function requestClose() {
       </v-card-actions>
     </v-card>
 
-    <ConfirmDialog v-model="codeDialog" :title="t('staffCards.newCodeTitle', { person: driver?.name ?? '' })" :text="t('staffCards.newCodeText')" :confirm-label="t('staffCards.newCode')" confirm-color="primary" :busy="busy" @confirm="newCode">
-      <v-card-text v-if="driver?.inShift" class="pt-0"><v-alert type="warning" variant="tonal" density="compact" data-testid="staff-card-in-shift">{{ t('staffCards.inShift') }}</v-alert></v-card-text>
+    <ConfirmDialog v-model="codeDialog" :title="t('staffCards.newCodeTitle', { person: shown?.name ?? '' })" :text="t('staffCards.newCodeText')" :confirm-label="t('staffCards.newCode')" confirm-color="primary" :busy="busy" @confirm="newCode">
+      <v-card-text v-if="shown?.inShift" class="pt-0"><v-alert type="warning" variant="tonal" density="compact" data-testid="staff-card-in-shift">{{ t('staffCards.inShift') }}</v-alert></v-card-text>
     </ConfirmDialog>
-    <ConfirmDialog v-model="cancelDialog" :title="t('staffCards.cancelTitle', { person: driver?.name ?? '' })" :text="t('staffCards.cancelText')" :confirm-label="t('staffCards.cancelConfirm')" :cancel-label="t('staffCards.keep')" :busy="busy" @confirm="cancel">
-      <v-card-text v-if="driver?.inShift" class="pt-0"><v-alert type="warning" variant="tonal" density="compact" data-testid="staff-card-in-shift">{{ t('staffCards.inShift') }}</v-alert></v-card-text>
+    <ConfirmDialog v-model="cancelDialog" :title="t('staffCards.cancelTitle', { person: shown?.name ?? '' })" :text="t('staffCards.cancelText')" :confirm-label="t('staffCards.cancelConfirm')" :cancel-label="t('staffCards.keep')" :busy="busy" @confirm="cancel">
+      <v-card-text v-if="shown?.inShift" class="pt-0"><v-alert type="warning" variant="tonal" density="compact" data-testid="staff-card-in-shift">{{ t('staffCards.inShift') }}</v-alert></v-card-text>
     </ConfirmDialog>
     <ConfirmDialog v-model="closeDialog" :title="t('staffCards.closeTitle')" :text="t('staffCards.closeCodeText')" :confirm-label="t('staffCards.closeConfirm')" :cancel-label="t('staffCards.keep')" confirm-color="primary" @confirm="open = false" />
   </v-dialog>
 </template>
 
 <style scoped>
+.step:focus {
+  outline: none;
+}
 .facts {
   display: grid;
   grid-template-columns: auto 1fr;

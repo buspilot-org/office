@@ -46,6 +46,8 @@ export interface CardDriver {
   userId: string
   /** As in the staff list; printed on the card. */
   name: string
+  /** False: no name yet, `name` is only a label with their short ID. */
+  named: boolean
   card: StaffCard
   inShift: boolean
 }
@@ -66,14 +68,15 @@ export function parseMadeCard(data: unknown, action: StaffCardAction): MadeCard 
 }
 
 export type StaffCardAction = 'make_card' | 'make_start_code'
-export type StaffCardProblem = 'notAllowed' | 'notPossible' | 'rateLimited' | 'notSignedIn' | 'failed'
+export type StaffCardProblem = 'notAllowed' | 'notPossible' | 'noCard' | 'rateLimited' | 'notSignedIn' | 'failed'
 
 /** Which message to show for the function's error answer (`{ error: … }`). */
-export function staffCardProblem(answer: unknown): StaffCardProblem {
+export function staffCardProblem(answer: unknown, action: StaffCardAction): StaffCardProblem {
   const code = answer && typeof answer === 'object' ? (answer as { error?: unknown }).error : null
   switch (code) {
     case 'not_allowed': return 'notAllowed'
-    case 'not_possible': return 'notPossible'
+    // For a start code: there is no card (any more).
+    case 'not_possible': return action === 'make_card' ? 'notPossible' : 'noCard'
     case 'rate_limited': return 'rateLimited'
     case 'not_signed_in': return 'notSignedIn'
     default: return 'failed'

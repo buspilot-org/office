@@ -39,7 +39,7 @@ export function useMakeStaffCard() {
       const { data, error } = await supabase.functions.invoke('staff-card', {
         body: { action, operator_id: operatorId, user_id: userId },
       })
-      if (error) return { problem: staffCardProblem(await functionAnswer(error)) }
+      if (error) return { problem: staffCardProblem(await functionAnswer(error), action) }
       const made = parseMadeCard(data, action)
       return made ? { made } : { problem: 'failed' }
     }
