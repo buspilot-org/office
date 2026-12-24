@@ -955,7 +955,7 @@
     "menu": "Save the route driven",
     "gpx": "Opens in map apps and GPS software",
     "geojson": "Opens in map-making software",
-    "none": "There is no saved route for this trip. Either too few positions arrived, or it was deleted after your operator's time for keeping trip tracks."
+    "none": "There is no route to save for this trip. Either too few positions arrived, or the trip is older than the time you keep trip tracks or than the days your plan covers."
   },
   "shifts": {
     "title": "Shift log",
@@ -995,6 +995,7 @@
     "checks": "Checks",
     "empty": "No shifts in this period",
     "emptyText": "Shifts appear here when staff check in on a vehicle in Buspilot Crew.",
+    "routesPlan": "With your plan, the route driven can be saved for trips from {date} on.",
     "rangeChanged": "You changed the dates. Press \"Show\" to see that period; the export also uses the period shown.",
     "truncated": "This period has too many entries to show them all. Please choose a shorter period, for example one month, and export it month by month."
   },
@@ -1515,9 +1516,12 @@
     "daysOf": "{used} of {max}",
     "daysUnlimited": "{used} (no limit)",
     "daysHint": "A day counts when a trip started on it.",
+    "history": "Trip history",
+    "historyDays": "{n} days, today included",
+    "historyUnlimited": "Everything that is kept (no limit)",
     "features": {
       "scheduled_routes": "Trips with a timetable",
-      "fleet_features": "Extra fleet features (mileage, track history, planning)",
+      "fleet_features": "Extra fleet features (mileage, reports, planning tools)",
       "gtfs_publishing": "Publishing timetable data (GTFS-JP)",
       "compliance": "Exports of records required by law",
       "public_api": "Connecting other systems (API)"
@@ -1643,6 +1647,8 @@
       "notReached": "Not reached",
       "noRecord": "No record"
     },
+    "planDays": "With your plan you can look up trips from {date} on. Older trips are still kept for the time set in the operator settings. To see them, contact the Buspilot team about changing your plan.",
+    "tooEarly": "\"Show\" lists trips from {date} on.",
     "rangeInvalid": "Please check the start and end date."
   },
   "passkey": {

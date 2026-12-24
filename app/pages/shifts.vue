@@ -17,6 +17,7 @@ const staffNames = useStaffNames()
 
 interface TripRow {
   id: string
+  service_date: string
   vehicle_id: string | null
   started_at: string | null
   ended_at: string | null
@@ -36,6 +37,9 @@ const trips = shallowRef<TripRow[]>([])
 const changes = shallowRef<VehicleChangeRow[]>([])
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
+// The first day whose driven routes the plan covers (server#365); null without a limit.
+const routePlan = shallowRef<{ operatorId: string, firstDay: string | null } | null>(null)
+const firstRouteDay = computed(() => (routePlan.value?.operatorId === op.currentId.value ? routePlan.value.firstDay : null))
 
 const rangeValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(from.value) && /^\d{4}-\d{2}-\d{2}$/.test(to.value) && from.value <= to.value)
 
@@ -57,7 +61,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   const range = asked.value
   const { start, end } = dateRange(range.from, range.to, op.timezone.value)
   // Complete lists, read page by page (the API returns at most 1000 rows).
-  const [s, r, items] = await Promise.all([
+  const [s, r, items, usage] = await Promise.all([
     fetchAllPages((a, b) => supabase
       .from('shift')
       .select(SHIFT_SELECT)
@@ -77,6 +81,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
       .order('id')
       .range(a, b)),
     supabase.from('checklist_item').select('id, options').eq('operator_id', operatorId).eq('kind', 'choice'),
+    supabase.rpc('operator_plan_usage', { p_operator_id: operatorId }),
   ])
   if (isStale()) return
   if (items.error) throw items.error
@@ -119,7 +124,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
     // (buspilot-org/server#87).
     const tr = await fetchAllPages((a, b) => supabase
       .from('staff_trip_instance')
-      .select('id, vehicle_id, started_at, ended_at, kind, title, route(name, short_name)')
+      .select('id, service_date, vehicle_id, started_at, ended_at, kind, title, route(name, short_name)')
       .eq('operator_id', operatorId)
       .in('vehicle_id', vehicleIds)
       .gte('started_at', earliest)
@@ -134,6 +139,8 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   shifts.value = shiftRows
   records.value = uniqueById(r.rows as unknown as RecordRow[])
   trips.value = tripRows
+  // When only the plan could not be read, what is known of it stays; the server applies the limit anyway.
+  if (!usage.error) routePlan.value = { operatorId, firstDay: historyFirstDay(parsePlanUsage(usage.data)) }
   changes.value = uniqueById(changeRows)
   options.value = new Map((items.data ?? []).map(i => [i.id, Array.isArray(i.options) ? i.options as { value: string, label: unknown }[] : []]))
   truncated.value = s.truncated || r.truncated || tripsTruncated || changesTruncated
@@ -165,6 +172,12 @@ function tripLabel(trip: TripRow): string {
     : (trip.route ? (trip.route.short_name || text(trip.route.name)) : t('shifts.trip'))
   return `${trip.started_at ? formatClock(trip.started_at, op.timezone.value) : ''} ${what}`.trim()
 }
+/** A finished trip whose driven route the plan covers. */
+const offersRoute = (trip: TripRow) => !!trip.ended_at && (!firstRouteDay.value || trip.service_date >= firstRouteDay.value)
+const routesNotCovered = computed(() => shifts.value.some(s => shiftTrips(s).some(trip => trip.ended_at && !offersRoute(trip))))
+const firstRouteDayText = computed(() => (firstRouteDay.value
+  ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${firstRouteDay.value}T00:00:00Z`))
+  : ''))
 const shiftRecords = (s: ShiftRow) => records.value.filter(r => r.shift_id === s.id).sort((a, b) => a.checked_at.localeCompare(b.checked_at))
 // Per shift, worked out once per load rather than on every render (office#39).
 const changesByShift = computed(() => {
@@ -297,6 +310,10 @@ function exportChecks(onlyAlcohol: boolean) {
 
     <v-window v-model="tab">
       <v-window-item value="shifts">
+        <v-alert v-if="routesNotCovered" type="info" variant="tonal" density="compact" class="mb-4" data-testid="routes-plan">
+          {{ t('shifts.routesPlan', { date: firstRouteDayText }) }}
+          <NuxtLink to="/plan" class="ms-1">{{ t('plan.seePlan') }}</NuxtLink>
+        </v-alert>
         <v-card v-for="s in shifts" :key="s.id" border flat class="mb-3" data-testid="shift-card" :data-shift-id="s.id">
           <v-card-item>
             <div class="d-flex flex-wrap align-center ga-2">
@@ -348,8 +365,8 @@ function exportChecks(onlyAlcohol: boolean) {
             <div class="text-caption text-medium-emphasis mt-2">{{ t('shifts.trips') }}</div>
             <div class="d-flex flex-wrap ga-1" data-testid="shift-trips">
               <template v-for="trip in shiftTrips(s)" :key="trip.id">
-                <!-- A finished trip offers the route it drove (office#34). -->
-                <DrivenRouteMenu v-if="trip.ended_at" :trip-id="trip.id" :label="tripLabel(trip)" />
+                <!-- A finished trip offers the route it drove (office#34), as far back as the plan goes (server#365). -->
+                <DrivenRouteMenu v-if="offersRoute(trip)" :trip-id="trip.id" :label="tripLabel(trip)" />
                 <v-chip v-else size="small" variant="tonal">{{ tripLabel(trip) }}</v-chip>
               </template>
               <span v-if="shiftTrips(s).length === 0" class="text-body-2 text-medium-emphasis">{{ t('shifts.noTrips') }}</span>

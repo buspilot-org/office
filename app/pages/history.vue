@@ -16,7 +16,14 @@ const text = useText()
 const todayLocal = computed(() => dateInTimeZone(new Date(), op.timezone.value))
 const from = ref(daysBefore(todayLocal.value, 6))
 const to = ref(todayLocal.value)
+// The first day the plan can look up (server#365), for the operator it was
+// read for. The database applies the limit; here it only explains it. Null
+// without a limit, on an older server, or when the plan could not be read.
+const plan = shallowRef<{ operatorId: string, firstDay: string | null } | null>(null)
+const firstDay = computed(() => (plan.value?.operatorId === op.currentId.value ? plan.value.firstDay : null))
 const rangeValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(from.value) && /^\d{4}-\d{2}-\d{2}$/.test(to.value) && from.value <= to.value)
+// "Show" then starts at the plan's first day (and learns of a new plan).
+const tooEarly = computed(() => rangeValid.value && !!firstDay.value && from.value < firstDay.value)
 
 const loaded = shallowRef<{ operatorId: string, from: string, to: string, rows: HistoryRow[], truncated: boolean } | null>(null)
 // Never another operator's trips, also when reading this one's failed.
@@ -30,21 +37,42 @@ const MAX_ROWS = 3 * PAGE_SIZE
 
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   if (!rangeValid.value) return
-  const range = { from: from.value, to: to.value }
-  const [found, list] = await Promise.all([
-    fetchAllPages((a, b) => supabase
-      .from('trip_track')
-      .select(SELECT)
-      .eq('operator_id', operatorId)
-      .gte('service_date', range.from)
-      .lte('service_date', range.to)
-      .order('service_date', { ascending: false })
-      .order('started_at', { ascending: false })
-      .order('id')
-      .range(a, b), MAX_ROWS),
+  const asked = { from: from.value, to: to.value }
+  const readTrips = (range: { from: string, to: string }) => fetchAllPages((a, b) => supabase
+    .from('trip_track')
+    .select(SELECT)
+    .eq('operator_id', operatorId)
+    .gte('service_date', range.from)
+    .lte('service_date', range.to)
+    .order('service_date', { ascending: false })
+    .order('started_at', { ascending: false })
+    .order('id')
+    .range(a, b), MAX_ROWS)
+  const [askedTrips, list, usage] = await Promise.all([
+    readTrips(asked),
     cachedStops(supabase, operatorId, { routes: false }),
+    supabase.rpc('operator_plan_usage', { p_operator_id: operatorId }),
   ])
   if (isStale()) return
+  // When only the plan could not be read, what is known of it stays.
+  if (!usage.error) plan.value = { operatorId, firstDay: historyFirstDay(parsePlanUsage(usage.data)) }
+  const first = firstDay.value
+  let range = asked
+  let found = askedTrips
+  if (first && asked.from < first) {
+    // The days before the plan's first one came back empty: show the period
+    // that was really looked up. A period all before it: the plan's days.
+    range = { from: first, to: asked.to < first ? todayLocal.value : asked.to }
+    if (asked.to < first) {
+      found = await readTrips(range)
+      if (isStale()) return
+    }
+    // Unless the person is choosing another period meanwhile.
+    if (from.value === asked.from && to.value === asked.to) {
+      from.value = range.from
+      to.value = range.to
+    }
+  }
   stopNames.value = new Map(list.stops.map(s => [s.id, s.name]))
   loaded.value = {
     operatorId,
@@ -107,7 +135,8 @@ function stopTimes(s: HistoryStop, r: HistoryRow): string {
   return parts.join(' ')
 }
 const atStop = (r: HistoryRow) => r.stops.filter(s => s.stopId === stopId.value).map(s => stopTimes(s, r)).join(' / ')
-const dayTitle = (date: string) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+const formatDay = (date: string, dateStyle: 'full' | 'long') => new Intl.DateTimeFormat(locale.value, { dateStyle, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+const dayTitle = (date: string) => formatDay(date, 'full')
 
 function exportCsv() {
   if (!current.value) return
@@ -124,8 +153,8 @@ function exportCsv() {
     </PageHeader>
 
     <div class="d-flex flex-wrap align-center ga-3 mb-3">
-      <v-text-field v-model="from" type="date" :label="t('shifts.from')" density="compact" hide-details style="max-width: 180px" data-testid="range-from" />
-      <v-text-field v-model="to" type="date" :label="t('shifts.to')" density="compact" hide-details style="max-width: 180px" data-testid="range-to" />
+      <v-text-field v-model="from" type="date" :min="firstDay ?? undefined" :label="t('shifts.from')" density="compact" hide-details style="max-width: 180px" data-testid="range-from" />
+      <v-text-field v-model="to" type="date" :min="firstDay ?? undefined" :label="t('shifts.to')" density="compact" hide-details style="max-width: 180px" data-testid="range-to" />
       <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" :disabled="!rangeValid" data-testid="range-apply" @click="refresh">{{ t('shifts.show') }}</v-btn>
     </div>
     <div class="d-flex flex-wrap ga-3 mb-2">
@@ -134,8 +163,13 @@ function exportCsv() {
       <v-autocomplete v-model="stopId" :items="stopItems" :label="t('history.allStops')" clearable density="compact" hide-details style="min-width: 200px; max-width: 320px" data-testid="history-stop" />
     </div>
     <p class="text-caption text-medium-emphasis mb-4">{{ t('history.note') }}</p>
+    <v-alert v-if="firstDay" type="info" variant="tonal" density="compact" class="mb-4" data-testid="history-plan">
+      {{ t('history.planDays', { date: formatDay(firstDay, 'long') }) }}
+      <NuxtLink to="/plan" class="ms-1">{{ t('plan.seePlan') }}</NuxtLink>
+    </v-alert>
+    <v-alert v-if="tooEarly" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-too-early">{{ t('history.tooEarly', { date: formatDay(firstDay!, 'long') }) }}</v-alert>
     <v-alert v-if="!rangeValid" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-invalid">{{ t('history.rangeInvalid') }}</v-alert>
-    <v-alert v-if="rangeChanged" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-changed">{{ t('shifts.rangeChanged') }}</v-alert>
+    <v-alert v-if="rangeChanged && !tooEarly" type="info" variant="tonal" density="compact" class="mb-4" data-testid="range-changed">{{ t('shifts.rangeChanged') }}</v-alert>
     <v-alert v-if="current?.truncated" type="warning" variant="tonal" density="compact" class="mb-4" data-testid="truncated">{{ t('shifts.truncated') }}</v-alert>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
 
