@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Operator settings (owners): display name per language, branding, languages,
-// time zone, default route visibility, whether the crew may tell riders about
-// a delay and how long records are kept (CrewMessageSettings and
+// time zone, default route visibility, whether public routes are found in the
+// app's search, whether the crew may tell riders about a delay and how long
+// records are kept (SearchListingSettings, CrewMessageSettings and
 // RetentionSettings, each saved on its own). Staff are managed on the drivers
 // page (invitations, names, removal).
 import type { Database } from '~/types/database.types'
@@ -163,6 +164,7 @@ async function save() {
           <v-spacer />
           <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
         </div>
+        <SearchListingSettings @reloaded="fill" />
         <CrewMessageSettings @reloaded="fill" />
         <RetentionSettings @reloaded="fill" />
       </v-col>

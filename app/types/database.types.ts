@@ -655,14 +655,14 @@ isOneToOne: false
                   ]
                 },"operator": {
                   Row: {
-                    "alcohol_check_hours": number,"alcohol_check_kind": string,"boarding_check_enabled": boolean,"branding": NonNullable<Json>,"created_at": string,"crew_rider_messages": boolean,"default_visibility": Database["public"]['Enums']["route_visibility"],"id": string,"languages": (string)[],"name": NonNullable<Json>,"plan": string,"shift_end_margin_minutes": number,"shift_idle_end_minutes": number,"shift_log_retention_days": number,"slug": string,"source": string,"timezone": string,"trip_track_retention_days": number,"updated_at": string
+                    "alcohol_check_hours": number,"alcohol_check_kind": string,"boarding_check_enabled": boolean,"branding": NonNullable<Json>,"created_at": string,"crew_rider_messages": boolean,"default_visibility": Database["public"]['Enums']["route_visibility"],"id": string,"languages": (string)[],"listed_in_search": boolean,"name": NonNullable<Json>,"plan": string,"shift_end_margin_minutes": number,"shift_idle_end_minutes": number,"shift_log_retention_days": number,"slug": string,"source": string,"timezone": string,"trip_track_retention_days": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"name": NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug": string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
+                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"listed_in_search"?: boolean,"name": NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug": string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"name"?: NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug"?: string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
+                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"listed_in_search"?: boolean,"name"?: NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug"?: string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1159,14 +1159,14 @@ isOneToOne: false
                   ]
                 },"route": {
                   Row: {
-                    "active": boolean,"color": string | null,"created_at": string,"fare_kind": string | null,"fare_yen": number | null,"gtfs_id": string | null,"id": string,"name": NonNullable<Json>,"operator_id": string,"route_type": number,"short_name": string | null,"slug": string,"sort_order": number,"text_color": string | null,"updated_at": string,"visibility": Database["public"]['Enums']["route_visibility"] | null
+                    "active": boolean,"color": string | null,"created_at": string,"fare_kind": string | null,"fare_yen": number | null,"gtfs_id": string | null,"hide_from_search": boolean,"id": string,"name": NonNullable<Json>,"operator_id": string,"route_type": number,"short_name": string | null,"slug": string,"sort_order": number,"text_color": string | null,"updated_at": string,"visibility": Database["public"]['Enums']["route_visibility"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"fare_kind"?: string | null,"fare_yen"?: number | null,"gtfs_id"?: string | null,"id"?: string,"name": NonNullable<Json>,"operator_id": string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
+                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"fare_kind"?: string | null,"fare_yen"?: number | null,"gtfs_id"?: string | null,"hide_from_search"?: boolean,"id"?: string,"name": NonNullable<Json>,"operator_id": string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
                   }
                   Update: {
-                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"fare_kind"?: string | null,"fare_yen"?: number | null,"gtfs_id"?: string | null,"id"?: string,"name"?: NonNullable<Json>,"operator_id"?: string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
+                    "active"?: boolean,"color"?: string | null,"created_at"?: string,"fare_kind"?: string | null,"fare_yen"?: number | null,"gtfs_id"?: string | null,"hide_from_search"?: boolean,"id"?: string,"name"?: NonNullable<Json>,"operator_id"?: string,"route_type"?: number,"short_name"?: string | null,"slug"?: string,"sort_order"?: number,"text_color"?: string | null,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["route_visibility"] | null
                   }
                   Relationships: [
                     {
@@ -2549,6 +2549,7 @@ isOneToOne: false
 "fare_kind": string | null,
 "fare_yen": number | null,
 "gtfs_id": string | null,
+"hide_from_search": boolean,
 "id": string,
 "name": NonNullable<Json>,
 "operator_id": string,
