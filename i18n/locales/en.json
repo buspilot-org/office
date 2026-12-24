@@ -190,6 +190,8 @@
     "offRoute": "{vehicle} is off route (since {since}).",
     "stale": "No new position from {vehicle} since {time}.",
     "noPosition": "No position from {vehicle} during its trip.",
+    "twoShifts": "Two shifts overlap on {vehicle}, so its position is not shown.",
+    "seeStatus": "See bus status",
     "trips": "Trips per vehicle",
     "noVehicle": "No vehicle assigned",
     "liveTrip": "Live trip",
@@ -1017,6 +1019,7 @@
     "whatToDo": "If one of them drove another bus, please check the shift log below. When it is clear, press \"Sorted out\".",
     "sortedOut": "Sorted out",
     "sortedOutNotice": "Marked as sorted out",
+    "showDay": "Show this day",
     "withOther": "Overlaps with {person}'s shift ({from} to {to})",
     "withOtherOpen": "Overlaps with {person}'s shift (since {from})"
   },
@@ -1332,6 +1335,7 @@
     },
     "riders": {
       "yes": "Riders can see it",
+      "timetableOnly": "Riders see the timetable only",
       "no": "Riders can't see it",
       "noTrip": "No trip right now",
       "unknown": "Can't check"
@@ -1353,6 +1357,7 @@
       "no_position": "The bus's position isn't arriving. Call the crew and ask them to check that the app is open.",
       "no_shift": "It's time for a trip, but no one has started a shift on this bus. Call the crew and ask them to start the shift in the app.",
       "two_shifts": "Two drivers' shifts overlap on this bus. Until one of them ends, riders see the timetable only, not where the bus is. Please ask the driver who is not on this bus to end their shift in Buspilot Crew.",
+      "one_driver_two_shifts": "The same person has two open shifts on this bus. Until one of them ends, riders see the timetable only, not where the bus is. Please ask them to end the one they no longer use in Buspilot Crew.",
       "riders_no_audience": "No rider group can see this route. Add the route to a group under \"Audiences and invite codes\".",
       "riders_no_members": "No one has joined this route's rider groups yet. Hand out the invite code to riders.",
       "riders_route_inactive": "This route is not active. Set it to \"Active\" under \"Routes and stops\".",

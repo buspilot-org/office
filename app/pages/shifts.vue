@@ -38,7 +38,11 @@ const records = shallowRef<RecordRow[]>([])
 const trips = shallowRef<TripRow[]>([])
 const changes = shallowRef<VehicleChangeRow[]>([])
 // Notes about two drivers' shifts on one bus (office#189), whatever the period shown.
-const overlaps = shallowRef<OverlapNote[]>([])
+const notes = shallowRef<OverlapNote[]>([])
+// The shifts in those notes that the period leaves out.
+const notedShifts = shallowRef<ShiftRow[]>([])
+const knownShifts = computed(() => [...shifts.value, ...notedShifts.value])
+const overlaps = computed(() => notes.value.map(n => onSharedBus(n, knownShifts.value, changes.value)))
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 // The first day whose driven routes the plan covers (server#365); null without a limit.
@@ -78,7 +82,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   const range = asked.value
   const { start, end } = dateRange(range.from, range.to, op.timezone.value)
   // Complete lists, read page by page (the API returns at most 1000 rows).
-  const [s, r, items, usage, notes] = await Promise.all([
+  const [s, r, items, usage, noteRows] = await Promise.all([
     fetchAllPages((a, b) => supabase
       .from('shift')
       .select(SHIFT_SELECT)
@@ -105,14 +109,22 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   if (items.error) throw items.error
   // New rows arriving between page requests can repeat a row: keep the first.
   const shiftRows = uniqueById(s.rows as unknown as ShiftRow[])
+  const missing = missingIds(noteRows.flatMap(n => [n.shift_id, n.other_shift_id]), new Set(shiftRows.map(x => x.id)))
+  const notedRows: ShiftRow[] = []
+  for (const ids of chunked(missing, CHANGE_ID_CHUNK)) {
+    const more = await supabase.from('shift').select(SHIFT_SELECT).eq('operator_id', operatorId).in('id', ids)
+    if (isStale()) return
+    if (more.error) throw more.error
+    notedRows.push(...(more.data as unknown as ShiftRow[]))
+  }
   let tripRows: TripRow[] = []
   let tripsTruncated = false
 
   // "Change bus" during a shift (office#39): only the changes of the shifts
-  // shown, by shift ID (indexed), in a few requests for a long period.
+  // shown or noted, by shift ID (indexed), in a few requests for a long period.
   const changeRows: VehicleChangeRow[] = []
   let changesTruncated = false
-  for (const ids of chunked(shiftRows.map(x => x.id), CHANGE_ID_CHUNK)) {
+  for (const ids of chunked([...shiftRows, ...notedRows].map(x => x.id), CHANGE_ID_CHUNK)) {
     const c = await fetchAllPages((a, b) => supabase
       .from('shift_vehicle_change')
       .select(CHANGE_SELECT)
@@ -155,7 +167,8 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
     tripsTruncated = tr.truncated
   }
   shifts.value = shiftRows
-  overlaps.value = notes.filter(n => !putAway.has(n.id))
+  notedShifts.value = notedRows
+  notes.value = noteRows.filter(n => !putAway.has(n.id))
   records.value = uniqueById(r.rows as unknown as RecordRow[])
   trips.value = tripRows
   // When only the plan could not be read, what is known of it stays; the server applies the limit anyway.
@@ -170,7 +183,8 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
 })
 
 // The engine says when shifts change (server#286). Only the notes are read
-// then; the log follows when they are different.
+// then; the log follows when they are different, or while an overlap goes on
+// (a "Change bus" ends it and the server's note stays the same).
 let soon: ReturnType<typeof setTimeout> | undefined
 let lastReadAt = 0
 watch(loading, () => {
@@ -183,9 +197,9 @@ function checkOverlapsSoon() {
     if (!operatorId) return
     if (loading.value) return checkOverlapsSoon()
     // Best effort: a failure keeps what is shown.
-    const notes = await readOverlaps(operatorId).catch(() => null)
-    if (!notes || op.currentId.value !== operatorId || loading.value) return
-    if (JSON.stringify(notes) !== JSON.stringify(overlaps.value)) void refresh()
+    const fresh = await readOverlaps(operatorId).catch(() => null)
+    if (!fresh || op.currentId.value !== operatorId || loading.value) return
+    if (fresh.some(n => !n.overlap_to) || JSON.stringify(fresh) !== JSON.stringify(notes.value)) void refresh()
   }, SOON_MS)
 }
 useStaffStream((parts, fresh) => {
@@ -200,7 +214,7 @@ async function resolveOverlap(id: string) {
   resolvingId.value = null
   if (err) return notify.error(err)
   putAway.add(id)
-  overlaps.value = overlaps.value.filter(n => n.id !== id)
+  notes.value = notes.value.filter(n => n.id !== id)
   notify.success(t('shiftOverlap.sortedOutNotice'))
 }
 function overlapLine(note: OverlapNote, otherUserId: string | null): string {
@@ -213,6 +227,12 @@ function show() {
   if (!rangeValid.value) return
   asked.value = { from: from.value, to: to.value }
   return refresh()
+}
+/** The day a note is about, when the period shown leaves it out. */
+function showDay(iso: string) {
+  from.value = to.value = day(iso)
+  tab.value = 'shifts'
+  return show()
 }
 // The fields changed but "Show" was not pressed: the list (and export) is for the old range.
 const rangeChanged = computed(() => !!applied.value && (applied.value.from !== from.value || applied.value.to !== to.value))
@@ -366,7 +386,7 @@ function exportChecks(onlyAlcohol: boolean) {
       </v-card>
     </section>
 
-    <ShiftOverlapNotes :notes="overlaps" :shifts="shifts" :name="name" :busy-id="resolvingId" @resolve="resolveOverlap" />
+    <ShiftOverlapNotes :notes="overlaps" :shifts="knownShifts" :listed="shifts" :name="name" :busy-id="resolvingId" @resolve="resolveOverlap" @show-day="showDay" />
 
     <v-tabs v-model="tab" class="mb-3">
       <v-tab value="shifts" data-testid="tab-shifts">{{ t('shifts.tabShifts', { n: shifts.length }) }}</v-tab>

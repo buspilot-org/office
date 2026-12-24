@@ -171,8 +171,11 @@ function tripLine(r: VehicleStatusRow): string {
   return t(key, { name: tripName(r), time: at ? clock(at) : '' })
 }
 
+// Two phones send for the bus: riders see its trip, but not where it is (office#189).
+const SHARED: readonly VehicleProblem[] = ['two_shifts', 'one_driver_two_shifts']
+const timetableOnly = (r: VehicleStatusRow) => r.problems.some(p => SHARED.includes(p))
 function ridersLine(r: VehicleStatusRow): string {
-  if (r.riders === 'yes') return t('status.riders.yes')
+  if (r.riders === 'yes') return t(timetableOnly(r) ? 'status.riders.timetableOnly' : 'status.riders.yes')
   if (r.riders === 'no') return t('status.riders.no')
   if (r.riders === 'no_trip') return t('status.riders.noTrip')
   return t('status.riders.unknown')
@@ -186,7 +189,7 @@ function checkLine(s: StatusShift): string {
 }
 
 const problemText = (p: VehicleProblem) => t(`status.problem.${p}`)
-const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' ? 'on-time' : r.riders === 'no' ? 'delayed' : 'unknown')
+const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' && !timetableOnly(r) ? 'on-time' : r.riders === 'no' ? 'delayed' : 'unknown')
 </script>
 
 <template>
@@ -232,7 +235,7 @@ const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' ? 'on-time' : r.
         <v-alert
           v-for="p in r.problems"
           :key="p"
-          :type="p === 'two_shifts' ? 'info' : 'warning'"
+          :type="SHARED.includes(p) ? 'info' : 'warning'"
           variant="tonal"
           density="compact"
           class="mb-2"
@@ -240,7 +243,7 @@ const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' ? 'on-time' : r.
           :data-problem="p"
         >
           {{ problemText(p) }}
-          <NuxtLink v-if="p === 'two_shifts'" to="/shifts" class="ms-1">{{ t('status.seeShifts') }}</NuxtLink>
+          <NuxtLink v-if="SHARED.includes(p)" to="/shifts" class="ms-1">{{ t('status.seeShifts') }}</NuxtLink>
         </v-alert>
         <div class="status-lines">
           <div v-if="r.shifts.length === 0" data-testid="status-crew"><v-icon size="small" icon="mdi-account-tie" class="mr-1" />{{ t('status.noShift') }}</div>

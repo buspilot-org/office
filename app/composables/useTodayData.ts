@@ -44,6 +44,7 @@ export function useTodayData(options: { paused: () => boolean }) {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
   const op = useOperator()
+  const config = useRuntimeConfig()
   const text = useText()
   const { loadSchedule, calendarsRunningOn } = useScheduleData()
   const { loadHolidays } = useNationalHolidays()
@@ -55,6 +56,8 @@ export function useTodayData(options: { paused: () => boolean }) {
   const upcomingLive = shallowRef<TodayInstanceRow[]>([])
   const vehicles = shallowRef<Pick<T['vehicle']['Row'], 'id' | 'name' | 'active'>[]>([])
   const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh' | 'phase' | 'last_trip_ended_at'>[]>([])
+  // Buses two shifts share, among those without a recent position (office#189).
+  const shared = shallowRef<ReadonlySet<string>>(new Set())
   const patternStops = shallowRef<PatternStopRow[]>([])
   const plannedStops = shallowRef<PlannedStopRow[]>([])
   const routes = shallowRef<{ id: string, name: unknown, visibility: string | null, active: boolean }[]>([])
@@ -174,8 +177,12 @@ export function useTodayData(options: { paused: () => boolean }) {
     const listed = [...todayRows, ...upcomingRows]
     const newPatterns = missingIds(listed.map(i => i.pattern_id), patternRead)
     const newLive = missingIds(listed.filter(i => i.kind === 'live').map(i => i.id), plannedRead)
+    // Why a running bus has no recent position: only then the open shifts are
+    // read. Drivers may not read other people's.
+    const silent = driver ? [] : computeWarnings(todayRows.map(i => ({ ...i, start_time: null })), st.data ?? [], now.value, Number(config.public.stalePositionSeconds))
+      .flatMap(w => (w.kind === 'stale_position' ? [w.vehicleId] : []))
     // Paged: PostgREST returns at most 1000 rows (office#116).
-    const [ps, ls] = await Promise.all([
+    const [ps, ls, sh] = await Promise.all([
       newPatterns.length > 0
         ? settle(fetchAllPages<PatternStopRow>((from, to) => supabase
             .from('pattern_stop')
@@ -195,6 +202,9 @@ export function useTodayData(options: { paused: () => boolean }) {
             .order('stop_sequence')
             .range(from, to)))
         : null,
+      silent.length > 0
+        ? supabase.from('shift').select('vehicle_id, tracking_device_id').eq('operator_id', operatorId).is('ended_at', null).in('vehicle_id', [...new Set(silent)])
+        : null,
     ])
     if (isStale()) return
 
@@ -203,6 +213,8 @@ export function useTodayData(options: { paused: () => boolean }) {
     stat?.apply()
     instances.value = todayRows
     states.value = st.data ?? []
+    // Best effort: without them the warning says "no new position", as before.
+    shared.value = sharedBuses(sh?.data ?? [])
     upcomingLive.value = upcomingRows
     // After a failed read, try again at the next poll.
     if (!later?.err) lastTodayLive = liveKey
@@ -336,7 +348,7 @@ export function useTodayData(options: { paused: () => boolean }) {
   })
 
   return {
-    today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
+    today, now, instances, upcomingLive, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
     routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
   }
 }

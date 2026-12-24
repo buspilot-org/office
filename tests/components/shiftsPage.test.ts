@@ -17,7 +17,14 @@ const staff = [['u1', 'Sato'], ['u2', 'Tanaka']].map(([user_id, display_name]) =
 
 let notes: unknown[]
 let resolved: { error: unknown }
-const { client, calls } = fakeSupabase((table: string) => table === 'shift' ? [shift('a', 'u1'), shift('b', 'u2')] : table === 'shift_overlap_note' ? notes : [])
+let shifts: unknown[]
+let changes: unknown[]
+let periodHasShifts: boolean
+const { client, calls } = fakeSupabase((table: string, ops) => {
+  // The period's shifts, or the noted ones by ID.
+  if (table === 'shift') return periodHasShifts || ops.some(o => o.op === 'in') ? shifts : []
+  return table === 'shift_overlap_note' ? notes : table === 'shift_vehicle_change' ? changes : []
+})
 const rpc = vi.fn(async (name: string, _args?: object) => name === 'resolve_shift_overlap' ? { data: null, ...resolved } : { data: name === 'list_staff' ? staff : null, error: null })
 mockNuxtImport('useSupabaseClient', () => () => ({ ...client, rpc }))
 mockNuxtImport('useSupabaseUser', () => () => ref({ sub: 'me' }))
@@ -41,6 +48,9 @@ const reads = (table: string) => calls.filter(c => c.table === table && c.op ===
 beforeEach(() => {
   notes = [note]
   resolved = { error: null }
+  shifts = [shift('a', 'u1'), shift('b', 'u2')]
+  changes = []
+  periodHasShifts = true
   rpc.mockClear()
 })
 afterEach(() => vi.useRealTimers())
@@ -68,6 +78,55 @@ describe('overlapping shifts in the shift log', () => {
     await flushPromises()
     expect(all(w, 'shift-overlap')).toHaveLength(0)
     expect(all(w, 'shift-overlap-mark')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('a load already on its way does not bring a note back', async () => {
+    const w = await mount()
+    // The load asks first, the note is put away, then the old answer arrives.
+    let answer: () => void = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    const from = client.from
+    const spy = vi.spyOn(client, 'from').mockImplementation((table: string) => {
+      const chain = from(table)
+      if (table !== 'shift_overlap_note') return chain
+      chain.then = (ok: (v: unknown) => unknown) => held.then(() => ok({ data: [note], error: null }))
+      return chain
+    })
+    await w.get('[data-testid="range-apply"]').trigger('click')
+    await w.get('[data-testid="shift-overlap-resolve"]').trigger('click')
+    await flushPromises()
+    answer()
+    await flushPromises()
+    spy.mockRestore()
+    expect(all(w, 'shift-overlap')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('a note about days not shown: still says what riders see, and shows that day', async () => {
+    periodHasShifts = false
+    const w = await mount()
+    expect(all(w, 'shift-card')).toHaveLength(0)
+    expect(all(w, 'shift-overlap-riders')).toHaveLength(1)
+    periodHasShifts = true
+    await w.get('[data-testid="shift-overlap-show"]').trigger('click')
+    await flushPromises()
+    expect((w.get('[data-testid="range-from"] input').element as HTMLInputElement).value).toBe('2026-12-24')
+    expect((w.get('[data-testid="range-to"] input').element as HTMLInputElement).value).toBe('2026-12-24')
+    expect(all(w, 'shift-overlap-mark')).toHaveLength(2)
+    expect(all(w, 'shift-overlap-show')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('follows a "Change bus", which the server\'s note does not show', async () => {
+    const w = await mount()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    shifts = [shift('a', 'u1'), { ...shift('b', 'u2'), vehicle_id: 'v2', vehicle_name: 'Bus 2' }]
+    changes = [{ id: 'c', shift_id: 'b', from_vehicle_id: 'v1', from_vehicle_name: 'Bus 1', to_vehicle_id: 'v2', to_vehicle_name: 'Bus 2', changed_at: '2026-12-24T00:30:00Z', changed_by: null, takeover_of: null }]
+    onChange(['shifts'], false)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(all(w, 'shift-overlap-line').map(x => x.text())).toEqual(['Bus 1, Sato and Tanaka, 2026-12-24 09:00 to 09:30'])
+    expect(all(w, 'shift-overlap-riders')).toHaveLength(0)
     w.unmount()
   })
 

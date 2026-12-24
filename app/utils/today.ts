@@ -29,17 +29,22 @@ export interface VehicleStateLike {
 export type Warning =
   | { kind: 'off_route', tripInstanceId: string, vehicleId: string | null, since: string }
   | { kind: 'stale_position', tripInstanceId: string, vehicleId: string, lastSeen: string | null }
+  | { kind: 'two_shifts', tripInstanceId: string, vehicleId: string }
+
+const NONE_SHARED: ReadonlySet<string> = new Set()
 
 /**
  * Off route: an active trip with `off_route_since` set (the engine sets it).
  * Stale position: an active trip whose vehicle has no position, or one older
- * than `staleSeconds`.
+ * than `staleSeconds`. On a bus two shifts share (office#189) that is no
+ * fault of a phone: the engine uses neither position until one shift ends.
  */
 export function computeWarnings(
   instances: readonly InstanceLike[],
   states: readonly VehicleStateLike[],
   now: Date,
   staleSeconds: number,
+  shared: ReadonlySet<string> = NONE_SHARED,
 ): Warning[] {
   const stateByVehicle = new Map(states.map(s => [s.vehicle_id, s]))
   const warnings: Warning[] = []
@@ -51,7 +56,10 @@ export function computeWarnings(
     if (inst.vehicle_id) {
       const state = stateByVehicle.get(inst.vehicle_id)
       const age = state ? (now.getTime() - new Date(state.recorded_at).getTime()) / 1000 : Infinity
-      if (age > staleSeconds) {
+      if (age > staleSeconds && shared.has(inst.vehicle_id)) {
+        warnings.push({ kind: 'two_shifts', tripInstanceId: inst.id, vehicleId: inst.vehicle_id })
+      }
+      else if (age > staleSeconds) {
         warnings.push({
           kind: 'stale_position',
           tripInstanceId: inst.id,

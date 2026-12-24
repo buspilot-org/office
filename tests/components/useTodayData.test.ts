@@ -12,8 +12,10 @@ import type { Call } from './fakeSupabase'
 
 let instanceRows: unknown[] = []
 let upcomingRows: unknown[] = []
+let openShifts: unknown[] = []
 // Today's instances, or live trips on later days (the read with `gt`).
 const dataFor = (table: string, ops: Call[]) => {
+  if (table === 'shift') return openShifts
   if (table !== 'staff_trip_instance') return []
   return ops.some(o => o.op === 'gt') ? upcomingRows : instanceRows
 }
@@ -109,6 +111,19 @@ describe('useTodayData', () => {
     expect(reads()).toEqual(POLL)
     await after(30_000)
     expect(reads()).toEqual(POLL)
+  })
+
+  it('reads the open shifts only for a running bus without a recent position (office#189)', async () => {
+    instanceRows = [{ ...instance('t1', 'p1'), status: 'active', vehicle_id: 'v1' }] as never
+    openShifts = [{ vehicle_id: 'v1', tracking_device_id: 'a' }, { vehicle_id: 'v1', tracking_device_id: 'b' }]
+    const data = await mountToday()
+    expect([...data.shared.value]).toEqual(['v1'])
+    expect(reads().shift).toBe(1)
+    // One shift left: the usual warning again.
+    openShifts = openShifts.slice(1)
+    await after(30_000)
+    expect(data.shared.value.size).toBe(0)
+    openShifts = []
   })
 
   it('lists extra runs among the scheduled trips by their planned start (office#179)', async () => {

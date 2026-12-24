@@ -4,6 +4,8 @@
 // check from the database. Everything here is codes; the page turns them
 // into plain words (i18n keys under status.*).
 
+import { sharedBuses } from './shiftOverlap'
+
 /** Buspilot itself, as the engine reports it. */
 export interface EngineService {
   status: 'ok' | 'degraded'
@@ -106,6 +108,7 @@ export type VehicleProblem =
   | 'no_shift' // the bus's own trip runs or is due, nobody started a shift (and no position)
   | 'no_position_bus_phone' // the same for a bus whose phone stays in it (no shift needed)
   | 'two_shifts' // two drivers' shifts are open and both phones send: riders see the timetable only (office#189)
+  | 'one_driver_two_shifts' // the same, but one person started on two phones
   | 'riders_no_audience'
   | 'riders_no_members'
   | 'riders_route_inactive'
@@ -172,14 +175,12 @@ export function buildStatusRows(
 ): VehicleStatusRow[] {
   const byVehicle = new Map((engine?.vehicles ?? []).map(v => [v.id, v]))
   const oldestFirst = [...shifts].sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id))
+  const shared = sharedBuses(shifts)
   const ridersShown = new Set<string>()
   const byName = [...vehicles].sort((a, b) => a.name.localeCompare(b.name, 'ja'))
   const rows = byName.map((v): VehicleStatusRow => {
     const e = byVehicle.get(v.id)
     const open = oldestFirst.filter(s => s.vehicle_id === v.id)
-    // As the engine (sharedVehicles): it cannot know which phone is in the
-    // bus, so it uses neither one's position.
-    const shared = open.filter(s => s.tracking_device_id).length > 1
     const statusShifts = open.map(statusShift)
     const known = !!e?.followed
     const trip = known ? e?.trip ?? null : null
@@ -191,7 +192,10 @@ export function buildStatusRows(
     const problems: VehicleProblem[] = []
     const own = trip?.forVehicle !== 'any'
     const now = trip?.status === 'running' || trip?.status === 'due'
-    if (shared) problems.push('two_shifts')
+    if (shared.has(v.id)) {
+      const drivers = new Set(open.filter(s => s.tracking_device_id).map(s => statusShift(s).driverId))
+      problems.push(drivers.size === 1 && !drivers.has(null) ? 'one_driver_two_shifts' : 'two_shifts')
+    }
     else if (now && own && position && position.status !== 'received') {
       problems.push(open.length > 0 ? 'no_position' : v.sign_in_required === false ? 'no_position_bus_phone' : 'no_shift')
     }

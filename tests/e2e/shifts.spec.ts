@@ -491,12 +491,33 @@ test('shift log: two drivers on one bus, one started without signal (office#189)
     const csv = await readFile((await download.path())!, 'utf8')
     expect(csv.split('\r\n').filter(l => l.includes(name) && l.includes(',いいえ,はい,'))).toHaveLength(2)
 
-    // Status: both crews on the bus, and what riders see.
+    // Today: not "no new position", which would send staff to the phones.
+    await page.goto('/')
+    const today = page.getByTestId('warning').filter({ hasText: name })
+    await expect(today).toContainText('2つの乗務が重なっている')
+    await expect(today).toHaveCount(1)
+
+    // Status: both crews on the bus, and what riders see. The engine (mocked)
+    // only says who may see the trip.
+    await page.route(/\/v1\/staff\/operators\/[0-9a-f-]+\/status$/, route => route.fulfill({ json: {
+      v: 1,
+      generatedAt: new Date().toISOString(),
+      service: { status: 'ok', positions: 'ok', database: 'ok', riderData: 'fresh', push: 'available' },
+      vehicles: [{
+        id: vehicleId,
+        followed: true,
+        position: { status: 'old', receivedAt: null, fixAt: null, ageS: 600, from: 'this_shift' },
+        trip: { status: 'running', reason: null, forVehicle: 'own', tripInstanceId: trip.id, kind: 'live' },
+        riders: { status: 'visible', reason: null, public: false, audiences: 1, members: 3, followers: 1 },
+      }],
+    } }))
     await open(page, '/status', '運行状況')
     const bus = page.locator(`[data-testid="status-vehicle"][data-vehicle-id="${vehicleId}"]`)
     await expect(bus.getByTestId('status-crew')).toHaveCount(2)
     await expect(bus.getByTestId('status-crew').first()).toContainText('e2e 田中')
     await expect(bus.locator('[data-problem="two_shifts"]')).toContainText('時刻表だけが表示され')
+    await expect(bus.getByTestId('status-problem')).toHaveCount(1)
+    await expect(bus.getByTestId('status-riders')).toHaveText('時刻表だけ見えています')
 
     // One shift ends: the note stays, with the time, and riders see the bus again.
     await rpc(driver, 'end_shift', { p_shift_id: second.shift.id })

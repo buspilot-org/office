@@ -98,6 +98,8 @@ describe('status rows', () => {
       expect(r?.shifts.map(s => [s.id, s.driverId, s.check?.status ?? null])).toEqual([['s2', 'u5', 'warn'], ['s1', 'u1', null]])
       expect(r?.problems).toEqual(['two_shifts', 'check_warn'])
     }
+    // One person on two phones is not two drivers.
+    expect(buildStatusRows([vehicles[0]!], [first, { ...late, started_by: 'u1', shift_check: null }], engine)[0]?.problems).toEqual(['one_driver_two_shifts'])
     // Only one phone sends: the engine follows it, so its silence is a problem as usual.
     expect(buildStatusRows([vehicles[0]!], [first, { ...late, tracking_device_id: null, shift_check: null }], engine)[0]?.problems).toEqual(['no_position'])
   })
