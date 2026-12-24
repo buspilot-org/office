@@ -1528,7 +1528,7 @@
     "historyUnlimited": "Everything that is kept (no limit)",
     "features": {
       "scheduled_routes": "Trips with a timetable",
-      "fleet_features": "Extra fleet features (mileage, reports, planning tools)",
+      "fleet_features": "Extra fleet features (mileage, reports, improving timetables from real travel times)",
       "gtfs_publishing": "Publishing timetable data (GTFS-JP)",
       "compliance": "Exports of records required by law",
       "public_api": "Connecting other systems (API)"
