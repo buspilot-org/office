@@ -31,9 +31,15 @@ describe('overlapping shifts (office#189)', () => {
     const server = { ...note, vehicle_name: 'Bus 2' }
     expect(onSharedBus(server, [moved, b], [change])).toEqual({ ...note, vehicle_name: 'Bus 1', overlap_from: '2026-12-23T23:10:00Z', overlap_to: '2026-12-23T23:40:00Z' })
     expect(onSharedBus(note, [full('a'), b], [])).toEqual(note)
-    // A shift not known here, or never on the same bus: as the server says.
+    // A shift or a bus not known here: as the server says.
     expect(onSharedBus(server, [b], [change])).toEqual(server)
-    expect(onSharedBus(server, [moved, b], [])).toEqual(server)
+    expect(onSharedBus(server, [moved, { ...b, vehicle_id: null }], [change])).toEqual(server)
+    // Never on the same bus, or only for a moment: nothing to say.
+    expect(onSharedBus(server, [moved, b], [])).toBeNull()
+    expect(onSharedBus(server, [moved, b], [{ ...change, changed_at: '2026-12-23T23:12:00Z' }])).toBeNull()
+    // Left the bus and came back: they are together again now.
+    const back = { ...change, id: 'd', from_vehicle_id: 'v2', from_vehicle_name: 'Bus 2', to_vehicle_id: 'v1', to_vehicle_name: 'Bus 1', changed_at: '2026-12-23T23:50:00Z' }
+    expect(onSharedBus(note, [full('a'), b], [change, back])).toEqual({ ...note, overlap_from: '2026-12-23T23:50:00Z', overlap_to: null })
   })
 
   it('a bus is shared only when two phones send for it', () => {

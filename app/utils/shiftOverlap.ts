@@ -1,6 +1,7 @@
 // Two drivers' shifts on the same bus at the same time (office#189): a start
-// or an end made without signal can reach the server late. Both shifts stay; the office gets a quiet note until someone puts it away. Owners and
-// editors only (RLS on the view shift_overlap_note).
+// or an end made without signal can reach the server late. Both shifts stay;
+// the office gets a quiet note until someone puts it away. Owners and editors
+// only (RLS on the view shift_overlap_note).
 import type { Database } from '~/types/database.types'
 import type { ShiftRow, VehicleChangeRow } from './shiftLog'
 import { vehicleSegments } from './shiftLog'
@@ -27,25 +28,32 @@ export function sharedBuses(open: readonly { vehicle_id: string | null, tracking
 
 type OnBus = Pick<ShiftRow, 'id' | 'vehicle_id' | 'vehicle_name' | 'started_at' | 'ended_at'>
 
+/** As the server: a hand-over of a few minutes is no overlap. */
+const MIN_OVERLAP_MS = 5 * 60 * 1000
+
 /**
  * The note with the bus both shifts were on, and for how long. The server
- * names the bus the shift is on now and counts until one of them ends, which
- * is wrong once somebody used "Change bus". Unchanged when a shift is not known here.
+ * names the bus the shift is on now and compares whole shifts, which is wrong
+ * once somebody used "Change bus". Of several stretches together, the one
+ * still going on counts, else the longest. Null when the two were never on
+ * one bus for more than a few minutes; unchanged when a shift or one of its
+ * buses is not known here.
  */
-export function onSharedBus(note: OverlapNote, shifts: readonly OnBus[], changes: readonly VehicleChangeRow[]): OverlapNote {
+export function onSharedBus(note: OverlapNote, shifts: readonly OnBus[], changes: readonly VehicleChangeRow[]): OverlapNote | null {
   const a = shifts.find(s => s.id === note.shift_id)
   const b = shifts.find(s => s.id === note.other_shift_id)
   if (!a || !b) return note
   const ms = (iso: string | null) => (iso ? new Date(iso).getTime() : Infinity)
-  for (const x of vehicleSegments(a, changes)) {
-    for (const y of vehicleSegments(b, changes)) {
-      if (!x.vehicle_id || x.vehicle_id !== y.vehicle_id) continue
-      const from = ms(x.from) >= ms(y.from) ? x.from : y.from
-      const to = ms(x.to) <= ms(y.to) ? x.to : y.to
-      if (ms(to) > ms(from)) return { ...note, vehicle_name: x.vehicle_name, overlap_from: from, overlap_to: to }
-    }
-  }
-  return note
+  const [ofA, ofB] = [vehicleSegments(a, changes), vehicleSegments(b, changes)]
+  const together = ofA.flatMap(x => ofB.filter(y => x.vehicle_id && x.vehicle_id === y.vehicle_id).map(y => ({
+    vehicle_name: x.vehicle_name,
+    overlap_from: ms(x.from) >= ms(y.from) ? x.from : y.from,
+    overlap_to: ms(x.to) <= ms(y.to) ? x.to : y.to,
+  })))
+  const length = (o: { overlap_from: string, overlap_to: string | null }) => ms(o.overlap_to) - ms(o.overlap_from)
+  const longest = together.filter(o => length(o) > MIN_OVERLAP_MS).sort((x, y) => (length(x) < length(y) ? 1 : -1))[0]
+  if (longest) return { ...note, ...longest }
+  return [...ofA, ...ofB].every(seg => seg.vehicle_id) ? null : note
 }
 
 /** The day and the times of the overlap; `to` is null while both shifts are open. */

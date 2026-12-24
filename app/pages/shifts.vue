@@ -42,7 +42,7 @@ const notes = shallowRef<OverlapNote[]>([])
 // The shifts in those notes that the period leaves out.
 const notedShifts = shallowRef<ShiftRow[]>([])
 const knownShifts = computed(() => [...shifts.value, ...notedShifts.value])
-const overlaps = computed(() => notes.value.map(n => onSharedBus(n, knownShifts.value, changes.value)))
+const overlaps = computed(() => notes.value.flatMap(n => onSharedBus(n, knownShifts.value, changes.value) ?? []))
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 // The first day whose driven routes the plan covers (server#365); null without a limit.
