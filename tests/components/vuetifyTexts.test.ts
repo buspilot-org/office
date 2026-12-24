@@ -41,7 +41,7 @@ describe('Vuetify texts', () => {
     expect(all).toContain('$vuetify.noDataText')
     expect(all.filter(key => locale.t!(key, 1, 2, 3).includes('$vuetify'))).toEqual([])
     expect(locale.t!('$vuetify.noDataText')).toBe(code === 'ja' ? '該当する項目がありません' : 'Nothing found')
-    expect(locale.t!('$vuetify.input.clear', 'X')).toContain('X')
+    expect(locale.t!('$vuetify.input.clear', 'X')).toBe(code === 'ja' ? 'Xを消去' : 'Clear X')
   })
 
   it.each(['stops', 'ends'])('says that there are no stops yet (%s)', async (kind) => {

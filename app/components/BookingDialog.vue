@@ -294,7 +294,7 @@ const blockReasons = computed(() => [t('bookings.reasons.inspection'), t('bookin
             <v-radio value="block" :label="t('bookings.kindBlock')" />
           </v-radio-group>
           <p v-if="kind === 'block'" class="text-body-2 text-medium-emphasis mb-3">{{ t('bookings.blockText') }}</p>
-          <v-select v-model="vehicleId" :items="vehicleItems" :label="t('bookings.vehicle')" :disabled="cancelled" data-testid="booking-vehicle-select" />
+          <v-select v-model="vehicleId" :items="vehicleItems" :label="t('bookings.vehicle')" :no-data-text="t('bookings.noVehicles')" :disabled="cancelled" data-testid="booking-vehicle-select" />
           <v-row dense>
             <v-col cols="12" sm="6">
               <v-text-field v-model="startsAt" type="datetime-local" :label="t('bookings.start')" :disabled="cancelled" data-testid="booking-start" />

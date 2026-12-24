@@ -3,5 +3,9 @@
 import { ja } from 'vuetify/locale'
 
 export default {
-  $vuetify: { ...ja, noDataText: '該当する項目がありません' },
+  $vuetify: {
+    ...ja,
+    noDataText: '該当する項目がありません',
+    input: { ...ja.input, clear: '{0}を消去' },
+  },
 }
