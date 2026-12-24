@@ -1528,7 +1528,7 @@
     "historyUnlimited": "保存されている分すべて（上限なし）",
     "features": {
       "scheduled_routes": "時刻表のある運行",
-      "fleet_features": "車両管理の追加機能（走行距離・レポート・計画づくりの機能）",
+      "fleet_features": "車両管理の追加機能（走行距離・レポート・実際の所要時間をもとにした時刻表の見直し）",
       "gtfs_publishing": "時刻表データの公開（GTFS-JP）",
       "compliance": "法令に関わる記録の書き出し",
       "public_api": "他のシステムとの連携（API）"
