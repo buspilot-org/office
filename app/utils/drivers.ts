@@ -64,6 +64,11 @@ export interface StaffMember {
   is_me: boolean
   signed_in: boolean | null
   added_at: string
+  /**
+   * A driver without an email address (server#393): signs in only with a
+   * staff card on a shared phone. The name is there from the start.
+   */
+  card_only: boolean
 }
 
 /**
@@ -96,6 +101,29 @@ export function displayNameProblem(value: string): 'tooLong' | 'invalid' | null 
 export function isEmail(value: string): boolean {
   const v = value.trim()
   return v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)
+}
+
+/** What the add-driver Edge Function answered, as an i18n key under staff.addDriver. */
+export type AddDriverProblem = 'notAllowed' | 'notSignedIn' | 'invalid' | 'rateLimited' | 'failed' | 'unknown'
+
+/**
+ * The new driver's user ID, or why there is none. `unknown`: no clear answer,
+ * so they may have been added. [httpStatus]: of an error answer; the gateway
+ * refuses an ended session (401) and a missing function (404) in words of its
+ * own, before anybody is added.
+ */
+export function addDriverOutcome(answer: { status?: unknown, user_id?: unknown, error?: unknown } | null | undefined, httpStatus?: number): { userId: string } | { problem: AddDriverProblem } {
+  if (answer?.status === 'added' && typeof answer.user_id === 'string') return { userId: answer.user_id }
+  switch (answer?.error) {
+    case 'not_allowed': return { problem: 'notAllowed' }
+    case 'not_signed_in': return { problem: 'notSignedIn' }
+    case 'invalid_request': return { problem: 'invalid' }
+    case 'rate_limited': return { problem: 'rateLimited' }
+    case 'failed': return { problem: 'failed' }
+  }
+  if (httpStatus === 401) return { problem: 'notSignedIn' }
+  if (httpStatus === 404) return { problem: 'failed' }
+  return { problem: 'unknown' }
 }
 
 /** What the invite-staff Edge Function answered, as an i18n key under staff.invite. */
