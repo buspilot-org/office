@@ -255,7 +255,7 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 - **Things not built** *(documented, README "What it does" and the open
   issues)*: machine translation of posts
   (no provider; `app/utils/translate.ts` header: "No provider is chosen
-  yet"), GTFS publishing and import (buspilot-org/office#32), trip history
+  yet"), GTFS import (buspilot-org/office#32), trip history
   across days (buspilot-org/office#17). A report about them is a §1.16
   trigger once they exist.
 - **A staff member's own device and browser**: malware, a malicious browser

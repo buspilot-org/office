@@ -20,12 +20,18 @@ const NOW = Date.parse('2026-12-24T05:00:00Z')
 const row = { status: 'ok', checked_at: '2026-12-24T04:12:49Z', problems: [], findings: [], version: 'v1', published_at: '2026-12-24T04:12:49Z', ends_on: '2027-03-24' }
 const publication = { enabled: true, feed_code: 'abcd234', updated_at: '2026-12-24T04:07:00Z' }
 let feed: Record<string, unknown> | null = null
+let settings: typeof publication | null = publication
+let usage: { data: unknown, error: { message: string } | null } = { data: null, error: null }
+const noPlan = { data: { plan: 'free', limited: true, entitlements: { gtfs_publishing: false }, vehicles_counted_today: 0, days_used_this_month: 0, today: '2026-12-24' }, error: null }
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   live.value = true
   feed = row
-  fake = fakeSupabase(table => (table === 'gtfs_feed' ? feed : table === 'trip_pattern' ? [{ id: 'p1', route_id: 'r1' }] : []))
+  settings = publication
+  usage = { data: null, error: null }
+  fake = fakeSupabase(table => (table === 'gtfs_feed' ? feed : table === 'gtfs_publication' ? settings : table === 'trip_pattern' ? [{ id: 'p1', route_id: 'r1' }] : []))
+  fake.client.rpc = vi.fn(async () => usage) as never
   useState<unknown[]>('notices').value = []
   useState<string | null>('operator-current').value = 'op1'
   useState('operator-memberships').value = [{ role: 'owner', operator: { id: 'op1', slug: 'demo', name: { ja: 'デモ' }, timezone: 'Asia/Tokyo', languages: ['ja', 'en'], branding: {}, default_visibility: 'public', updated_at: 'x' } }]
@@ -36,7 +42,7 @@ afterEach(() => {
 })
 
 async function card(props: Record<string, unknown> = {}) {
-  const w = await mountSuspended(GtfsFeedCard, { props: { base: 'https://feeds.example.org', publication, inPlan: true, ...props } as never })
+  const w = await mountSuspended(GtfsFeedCard, { props: { base: 'https://feeds.example.org', savedAt: null, ...props } as never })
   await flushPromises()
   return w
 }
@@ -60,22 +66,39 @@ describe('the file', () => {
     expect(writeText).toHaveBeenCalledWith('https://feeds.example.org/abcd234/gtfs.zip')
     expect(JSON.stringify(useState('notices').value)).toContain('Address copied')
     // Only the columns staff may read.
-    expect(fake.calls.find(c => c.table === 'gtfs_feed' && c.op === 'select')?.args[0]).not.toMatch(/\*|storage/)
+    expect(fake.calls.find(c => c.table === 'gtfs_feed' && c.op === 'select')?.args[0]).toBe('status, checked_at, problems, findings, version, published_at, ends_on')
   })
 
   it('no address while there is no file', async () => {
     feed = null
     const w = await card()
     expect([state(w).startsWith('The file is being prepared'), has(w, 'address')]).toEqual([true, false])
-    const off = await card({ publication: null })
+    settings = null
+    const off = await card()
     expect([state(off), has(off, 'address')]).toEqual(['Publishing is off. No file is online.', false])
   })
 
   it('switched off, or no longer in the plan: no address, also while the file is still there', async () => {
-    for (const props of [{ publication: { ...publication, enabled: false } }, { inPlan: false }]) {
-      const w = await card(props)
-      expect([state(w).startsWith('The file is being removed'), has(w, 'address')]).toEqual([true, false])
-    }
+    settings = { ...publication, enabled: false, updated_at: '2026-12-24T04:55:00Z' }
+    const off = await card()
+    expect([state(off).startsWith('The file is being removed'), has(off, 'address')]).toEqual([true, false])
+    settings = publication
+    usage = noPlan
+    const ended = await card()
+    expect([state(ended).startsWith('The file is being removed'), has(ended, 'address')]).toEqual([true, false])
+    feed = null
+    expect(state(await card())).toContain('Your plan does not include publishing')
+  })
+
+  it('a removal that takes too long is not called a matter of seconds', async () => {
+    settings = { ...publication, enabled: false }
+    expect(state(await card())).toContain('may still be online')
+  })
+
+  it('the plan could not be read: no state', async () => {
+    usage = { data: null, error: { message: 'no plan' } }
+    const w = await card()
+    expect([w.text().includes('no plan'), has(w, 'state')]).toEqual([true, false])
   })
 
   it('blocked: what to fix, with links, and whether the earlier file is online', async () => {
@@ -98,10 +121,11 @@ describe('the file', () => {
     expect(has(first, 'address')).toBe(false)
   })
 
-  it('an error only the validators found is for support', async () => {
+  it('an error only the validators found is for the Buspilot team', async () => {
     feed = { ...row, status: 'blocked', findings: [{ code: 'x', severity: 'error', count: 1 }] }
     const w = await card()
-    expect(links(w)).toEqual(['/support'])
+    expect(links(w)).toEqual([])
+    expect(w.find('[data-testid="gtfs-feed-errors"]').text()).toContain('let the Buspilot team know')
     expect(has(w, 'details')).toBe(true)
   })
 
@@ -153,17 +177,62 @@ describe('updates by itself', () => {
     expect(reads()).toBe(5)
     w.unmount()
     feed = null
-    const off = await card({ publication: null })
+    settings = null
+    const off = await card()
     const before = reads()
     await pass(10 * 60_000)
     expect(reads()).toBe(before)
     off.unmount()
   })
-  it('reads soon after the settings were saved', async () => {
+  it('a colleague switched it off, or on: the announced change shows it', async () => {
     const w = await card()
     feed = null
-    await w.setProps({ publication: { ...publication, enabled: false, updated_at: 'later' } } as never)
+    settings = { ...publication, enabled: false }
+    announce(['feed'], false)
+    await pass(2_000)
+    expect(state(w)).toBe('Publishing is off. No file is online.')
+    feed = row
+    settings = publication
+    announce(['feed'], false)
+    await pass(2_000)
+    expect([state(w).startsWith('Your file is online'), has(w, 'address')]).toEqual([true, true])
+    w.unmount()
+  })
+  it('while a file is being prepared every minute, also with the stream; not offline or hidden, nor after leaving', async () => {
+    feed = null
+    const w = await card()
+    await pass(60_000)
+    expect(reads()).toBe(2)
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await pass(2 * 60_000)
+    offline.mockRestore()
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await pass(2 * 60_000)
+    expect(reads()).toBe(2)
+    hidden.mockRestore()
+    announce(['feed'], false)
+    w.unmount()
+    await pass(5 * 60_000)
+    expect(reads()).toBe(2)
+  })
+  it('reads at once when the stream is back, unless it just did', async () => {
+    const w = await card()
+    announce([], true)
+    await pass(0)
+    expect(reads()).toBe(1)
+    await pass(10_000)
+    announce([], true)
+    await pass(0)
+    expect(reads()).toBe(2)
+    w.unmount()
+  })
+  it('reads soon after the settings were saved', async () => {
+    const w = await card()
+    settings = { ...publication, enabled: false, updated_at: '2026-12-24T05:00:00Z' }
+    await w.setProps({ savedAt: '2026-12-24T05:00:00Z' } as never)
+    await flushPromises()
     expect(state(w)).toContain('being removed')
+    feed = null
     await pass(2_000)
     expect(state(w)).toBe('Publishing is off. No file is online.')
     w.unmount()

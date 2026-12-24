@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { feedFindings, feedProblems, feedsBase, feedStale, feedState, feedUrl, hasFile, STALE_MS, type FeedRow } from '../../app/utils/gtfsFeed'
+import { feedFindings, feedProblems, feedsBase, feedStale, feedState, feedUrl, hasFile, REMOVAL_MS, STALE_MS, type FeedRow } from '../../app/utils/gtfsFeed'
 
 const row = (extra: Partial<FeedRow> = {}): FeedRow => ({ status: 'ok', checked_at: '2026-12-24T04:00:00Z', problems: [], findings: [], version: '20261224_130000', published_at: '2026-12-24T04:00:00Z', ends_on: '2027-03-24', ...extra })
 
@@ -13,6 +13,7 @@ describe('the address', () => {
 })
 
 describe('feedState', () => {
+  const at = Date.parse('2026-12-24T04:00:00Z')
   const none = { version: null, published_at: null }
   it.each([
     [false, null, 'off'],
@@ -25,7 +26,14 @@ describe('feedState', () => {
     [true, row({ status: 'blocked', ...none }), 'blocked'],
     [true, row({ status: 'error' }), 'error'],
   ] as const)('on %s: %#', (on, feed, state) => {
-    expect(feedState(on, feed)).toBe(state)
+    expect(feedState({ enabled: on, feed_code: 'a', updated_at: '2026-12-24T04:00:00Z' }, true, feed, at)).toBe(state)
+  })
+  it('without settings, without the plan, and a removal that takes too long', () => {
+    const p = { enabled: true, feed_code: 'a', updated_at: '2026-12-24T04:00:00Z' }
+    expect(feedState(null, true, null, at)).toBe('off')
+    expect(feedState(p, false, null, at)).toBe('not-in-plan')
+    expect(feedState(p, false, row(), at + 2 * REMOVAL_MS)).toBe('removing')
+    expect(feedState({ ...p, enabled: false }, true, row(), at + REMOVAL_MS + 1)).toBe('removing-long')
   })
   it('a file is there only with a version', () => {
     expect([hasFile(null), hasFile(row(none)), hasFile(row({ status: 'blocked' }))]).toEqual([false, false, true])
@@ -34,12 +42,11 @@ describe('feedState', () => {
 
 describe('feedStale', () => {
   const at = Date.parse('2026-12-24T04:00:00Z')
-  it('after 26 hours without a check, or without a first one', () => {
-    expect(feedStale(true, row(), null, at + STALE_MS)).toBe(false)
-    expect(feedStale(true, row(), null, at + STALE_MS + 1)).toBe(true)
-    expect(feedStale(true, null, '2026-12-24T04:00:00Z', at + STALE_MS + 1)).toBe(true)
-    expect(feedStale(true, null, null, at)).toBe(false)
-    expect(feedStale(false, row(), null, at + 2 * STALE_MS)).toBe(false)
+  it('after 26 hours without a check; never before the first one', () => {
+    expect(feedStale(true, row(), at + STALE_MS)).toBe(false)
+    expect(feedStale(true, row(), at + STALE_MS + 1)).toBe(true)
+    expect(feedStale(true, null, at + 2 * STALE_MS)).toBe(false)
+    expect(feedStale(false, row(), at + 2 * STALE_MS)).toBe(false)
   })
 })
 

@@ -176,7 +176,7 @@ async function save() {
           </v-card>
         </v-col>
         <v-col cols="12" lg="6">
-          <GtfsFeedCard v-if="base" :base="base" :publication="saved" :in-plan="inPlan" />
+          <GtfsFeedCard v-if="base" :base="base" :saved-at="saved?.updated_at ?? null" />
           <v-card border flat :title="t('gtfs.content')" data-testid="gtfs-content">
             <v-card-text>
               <p class="text-body-2 mb-3">{{ t('gtfs.privacy') }}</p>

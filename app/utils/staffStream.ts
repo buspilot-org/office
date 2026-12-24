@@ -1,8 +1,9 @@
 // The engine's staff topic (buspilot-org/server#286): instead of polling,
-// the Today and Status pages hold one Server-Sent Events stream
+// the Today, Status and "Timetable data" pages hold one Server-Sent Events stream
 // (`GET /v1/live/stream?topics=staff:<operator>`) whose events carry only
 // counters of changes to the operator's trips, its buses' positions, its open
-// shifts and the last build of its published timetable (server#44). A page re-reads what moved, from the database as before. The
+// shifts and the last build of its published timetable (server#44). A page
+// re-reads what moved, from the database as before. The
 // counters start again at 0 when the engine restarts, so a page reads
 // everything when the stream (re)connects. Owners and editors only.
 

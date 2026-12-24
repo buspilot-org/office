@@ -1740,38 +1740,43 @@
     "partial": "Some routes or stops could not be loaded. Please reload the page.",
     "operatorName": "Your organisation has no Japanese name. Enter it here:",
     "feed": {
-      "title": "The published file",
+      "title": "The file for publishing",
       "state": {
         "off": "Publishing is off. No file is online.",
         "removing": "The file is being removed. This usually takes a few seconds.",
-        "preparing": "The file is being prepared. It is usually online after about 5 minutes.",
+        "preparing": "The file is being prepared. It is usually online after about 5 minutes. If it is not online after a day, please let the Buspilot team know.",
         "updating": "Your file is online. A new version is being prepared.",
         "online": "Your file is online. Last updated {since}, with the timetable up to {until}.",
         "blocked": "The new file could not be published yet. Please look at the points below.",
-        "error": "The check of the new file did not work. We try again automatically; you don't need to do anything."
+        "error": "The check of the new file did not work. We try again automatically; you don't need to do anything.",
+        "not-in-plan": "Your plan does not include publishing the timetable. No file is online.",
+        "removing-long": "The file has not been removed yet and may still be online. We keep trying automatically; please also let the Buspilot team know."
       },
       "earlier": "The earlier file of {since} is still online.",
       "nothing": "No file is online at the moment.",
-      "stale": "The file has not been checked for more than a day, so recent changes may be missing. Please let us know:",
+      "stale": "The file has not been checked for more than a day, so recent changes may be missing. Please let the Buspilot team know.",
       "address": "Address of the file",
-      "addressHint": "Route planners and map services fetch the timetable from this address. It stays the same.",
+      "addressHint": "Give this address to route planners and map services that should show your timetable. It stays the same.",
       "copy": "Copy the address",
       "copied": "Address copied",
       "copyFailed": "Copying did not work. Please select the address and copy it.",
       "delay": "Changes to the timetable are online about 5 minutes after the last one.",
       "problems": {
         "missing": "Names, readings or fares are missing. You can see which ones under \"What is published\".",
-        "no-trips": "No trip runs in the next three months.",
-        "no-trips-soon": "No trip runs in the next 7 days.",
-        "holidays-missing": "The coming national holidays are missing. We have to add them; please contact support.",
+        "no-trips": "No trip on a public route runs in the next three months.",
+        "no-trips-soon": "No trip on a public route runs in the next 7 days.",
+        "holidays-missing": "The coming national holidays are missing. We have to add them; please let the Buspilot team know.",
         "pattern-too-short": "\"{name}\" has fewer than two stops, so its trips are left out.",
         "pattern-time-backwards": "\"{name}\": a time at a stop is earlier than at the stop before.",
         "trip-no-japanese-destination": "The destination \"{name}\" has no Japanese name, so it is not shown. Trips: {n}",
-        "other": "There is a problem in the file that we have to solve. Please contact support."
+        "other": "There is a problem in the file that we have to solve. Please let the Buspilot team know.",
+        "no-website": "The address of your website is missing. Please enter it under \"Settings\"."
       },
       "hints": "Worth improving ({n})",
-      "details": "Details for support",
-      "detailsHint": "What the automatic checks noted. You don't need to do anything about it."
+      "details": "Details for the Buspilot team",
+      "detailsHint": "What the automatic checks noted. The Buspilot team uses it when looking into a problem.",
+      "checkedAgain": "After your changes, the file is checked again automatically within about 5 minutes.",
+      "otherHint": "There is one point this page cannot explain. It does not keep the file from being published."
     }
   }
 }

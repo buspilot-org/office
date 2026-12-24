@@ -8,9 +8,13 @@ import type { Database } from '~/types/database.types'
 export const FEED_COLUMNS = 'status, checked_at, problems, findings, version, published_at, ends_on'
 export type FeedRow = Pick<Database['public']['Tables']['gtfs_feed']['Row'],
   'status' | 'checked_at' | 'problems' | 'findings' | 'version' | 'published_at' | 'ends_on'>
+/** The saved switch, with the code in the address. */
+export type FeedSwitch = Pick<Database['public']['Tables']['gtfs_publication']['Row'], 'enabled' | 'feed_code' | 'updated_at'>
 
 /** While the staff stream is down, the page reads this often. */
 export const FEED_POLL_MS = 60_000
+/** A file is gone seconds after switching off; later than this, something is wrong. */
+export const REMOVAL_MS = 10 * 60_000
 /** Every file is checked at least once a day; later than this, something is wrong. */
 export const STALE_MS = 26 * 3600_000
 
@@ -28,17 +32,22 @@ export function feedsBase(value: string): string {
 export const feedUrl = (base: string, feedCode: string): string => `${base}/${encodeURIComponent(feedCode)}/gtfs.zip`
 
 /**
- * - off: not published, and no file is there; removing: a file may still be there;
+ * - off: not published, and no file is there; not-in-plan: the same, because
+ *   the plan does not include it although the switch is on;
+ * - removing: a file may still be there; removing-long: since too long;
  * - preparing: no build yet; updating: the last file is there, a new build follows;
  * - online: the last build is there;
  * - blocked: the timetable has something to fix; error: our check could not
  *   run and is repeated. With both, an earlier file may still be online.
  */
-export type FeedState = 'off' | 'removing' | 'preparing' | 'updating' | 'online' | 'blocked' | 'error'
+export type FeedState = 'off' | 'not-in-plan' | 'removing' | 'removing-long' | 'preparing' | 'updating' | 'online' | 'blocked' | 'error'
 
-/** `on`: publishing is switched on and in the plan. */
-export function feedState(on: boolean, feed: FeedRow | null): FeedState {
-  if (!on) return feed ? 'removing' : 'off'
+export function feedState(publication: FeedSwitch | null, inPlan: boolean, feed: FeedRow | null, nowMs: number): FeedState {
+  if (!publication?.enabled) {
+    if (!feed) return 'off'
+    return publication && nowMs - Date.parse(publication.updated_at) > REMOVAL_MS ? 'removing-long' : 'removing'
+  }
+  if (!inPlan) return feed ? 'removing' : 'not-in-plan'
   if (feed?.status === 'blocked' || feed?.status === 'error') return feed.status
   if (!hasFile(feed)) return 'preparing'
   return feed?.status === 'ok' ? 'online' : 'updating'
@@ -47,13 +56,13 @@ export function feedState(on: boolean, feed: FeedRow | null): FeedState {
 /** Whether a file is at the address. */
 export const hasFile = (feed: FeedRow | null): boolean => !!feed?.version
 
-/** The last check is too long ago (or, without one, the switch was set too long ago). */
-export function feedStale(on: boolean, feed: FeedRow | null, switchedAt: string | null, nowMs: number): boolean {
-  const at = feed?.checked_at ?? switchedAt
+/** `on`: switched on and in the plan. The last check is too long ago. */
+export function feedStale(on: boolean, feed: FeedRow | null, nowMs: number): boolean {
+  const at = feed?.checked_at ?? null
   return on && at !== null && nowMs - Date.parse(at) > STALE_MS
 }
 
-const PROBLEMS = ['no-trips', 'no-trips-soon', 'holidays-missing', 'pattern-too-short', 'pattern-time-backwards', 'trip-no-japanese-destination'] as const
+const PROBLEMS = ['no-trips', 'no-trips-soon', 'holidays-missing', 'pattern-too-short', 'pattern-time-backwards', 'trip-no-japanese-destination', 'no-website'] as const
 /** `missing`: names, readings or fares, which the page lists by itself; `other`: a code this page does not know. */
 export type FeedProblemKind = typeof PROBLEMS[number] | 'missing' | 'other'
 export interface FeedProblem {
@@ -66,7 +75,7 @@ export interface FeedProblem {
 }
 
 /** The server's own checks that "What is published" shows row by row, always up to date. */
-const LISTED = /^(operator-no-japanese-name|no-website|(stop|route)-no-.+)$/
+const LISTED = /^(operator-no-japanese-name|(stop|route)-no-.+)$/
 
 function objects(list: unknown): Record<string, unknown>[] {
   return Array.isArray(list) ? list.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : []
