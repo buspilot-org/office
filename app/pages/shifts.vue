@@ -5,6 +5,8 @@
 // page roles), never riders. CSV export for an inspection (alcohol check).
 import type { Database } from '~/types/database.types'
 import type { CsvContext, RecordRow, ShiftRow, VehicleChangeRow } from '~/utils/shiftLog'
+import type { OverlapNote } from '~/utils/shiftOverlap'
+import { FRESH_ENOUGH_MS, SOON_MS } from '~/utils/staffStream'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -35,6 +37,8 @@ const shifts = shallowRef<ShiftRow[]>([])
 const records = shallowRef<RecordRow[]>([])
 const trips = shallowRef<TripRow[]>([])
 const changes = shallowRef<VehicleChangeRow[]>([])
+// Notes about two drivers' shifts on one bus (office#189), whatever the period shown.
+const overlaps = shallowRef<OverlapNote[]>([])
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 // The first day whose driven routes the plan covers (server#365); null without a limit.
@@ -50,18 +54,31 @@ const asked = shallowRef({ from: from.value, to: to.value })
 const applied = ref<{ from: string, to: string } | null>(null)
 const truncated = ref(false)
 
-const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, bus_screen, ended_at, ended_how, ended_by, takeover_of, tracking_device_id, shift_crew(user_id, role, tracking, joined_at, left_at)'
+const SHIFT_SELECT = 'id, vehicle_id, vehicle_name, started_at, started_by, bus_screen, started_offline, ended_at, ended_how, ended_by, takeover_of, tracking_device_id, shift_crew(user_id, role, tracking, joined_at, left_at)'
 const CHANGE_SELECT = 'id, shift_id, from_vehicle_id, from_vehicle_name, to_vehicle_id, to_vehicle_name, changed_at, changed_by, takeover_of'
 // Shift IDs per request for the bus changes, so the URL stays short.
 const CHANGE_ID_CHUNK = 150
 const RECORD_SELECT = 'id, checklist_id, checklist_name, template, moment, shift_id, vehicle_name, user_id, user_name, answers, passed, blocking_failed, checked_at, confirmed_by, confirmed_at, cleared_by_record_id, template_kind, device_id'
+
+// Put away here: an answer read just before that must not bring one back.
+const putAway = new Set<string>()
+async function readOverlaps(operatorId: string): Promise<OverlapNote[]> {
+  const { data, error: err } = await supabase
+    .from('shift_overlap_note')
+    .select(OVERLAP_COLUMNS)
+    .eq('operator_id', operatorId)
+    .order('overlap_from', { ascending: false })
+    .order('id')
+  if (err) throw err
+  return data.filter(n => !putAway.has(n.id))
+}
 
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   now.value = new Date()
   const range = asked.value
   const { start, end } = dateRange(range.from, range.to, op.timezone.value)
   // Complete lists, read page by page (the API returns at most 1000 rows).
-  const [s, r, items, usage] = await Promise.all([
+  const [s, r, items, usage, notes] = await Promise.all([
     fetchAllPages((a, b) => supabase
       .from('shift')
       .select(SHIFT_SELECT)
@@ -82,6 +99,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
       .range(a, b)),
     supabase.from('checklist_item').select('id, options').eq('operator_id', operatorId).eq('kind', 'choice'),
     supabase.rpc('operator_plan_usage', { p_operator_id: operatorId }),
+    readOverlaps(operatorId),
   ])
   if (isStale()) return
   if (items.error) throw items.error
@@ -137,6 +155,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
     tripsTruncated = tr.truncated
   }
   shifts.value = shiftRows
+  overlaps.value = notes.filter(n => !putAway.has(n.id))
   records.value = uniqueById(r.rows as unknown as RecordRow[])
   trips.value = tripRows
   // When only the plan could not be read, what is known of it stays; the server applies the limit anyway.
@@ -149,6 +168,47 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   if (isStale()) return
   staffNames.addFrom(records.value)
 })
+
+// The engine says when shifts change (server#286). Only the notes are read
+// then; the log follows when they are different.
+let soon: ReturnType<typeof setTimeout> | undefined
+let lastReadAt = 0
+watch(loading, () => {
+  lastReadAt = Date.now()
+}, { immediate: true })
+function checkOverlapsSoon() {
+  clearTimeout(soon)
+  soon = setTimeout(async () => {
+    const operatorId = op.currentId.value
+    if (!operatorId) return
+    if (loading.value) return checkOverlapsSoon()
+    // Best effort: a failure keeps what is shown.
+    const notes = await readOverlaps(operatorId).catch(() => null)
+    if (!notes || op.currentId.value !== operatorId || loading.value) return
+    if (JSON.stringify(notes) !== JSON.stringify(overlaps.value)) void refresh()
+  }, SOON_MS)
+}
+useStaffStream((parts, fresh) => {
+  if (fresh ? Date.now() - lastReadAt >= FRESH_ENOUGH_MS : parts.includes('shifts')) checkOverlapsSoon()
+})
+onBeforeUnmount(() => clearTimeout(soon))
+
+const resolvingId = ref<string | null>(null)
+async function resolveOverlap(id: string) {
+  resolvingId.value = id
+  const { error: err } = await supabase.rpc('resolve_shift_overlap', { p_id: id })
+  resolvingId.value = null
+  if (err) return notify.error(err)
+  putAway.add(id)
+  overlaps.value = overlaps.value.filter(n => n.id !== id)
+  notify.success(t('shiftOverlap.sortedOutNotice'))
+}
+function overlapLine(note: OverlapNote, otherUserId: string | null): string {
+  const { from, to } = overlapTimes(note, op.timezone.value)
+  const values = { person: name(otherUserId), from }
+  return to ? t('shiftOverlap.withOther', { ...values, to }) : t('shiftOverlap.withOtherOpen', values)
+}
+
 function show() {
   if (!rangeValid.value) return
   asked.value = { from: from.value, to: to.value }
@@ -187,7 +247,10 @@ const changesByShift = computed(() => {
   return map
 })
 const shiftChanges = (s: ShiftRow) => changesByShift.value.get(s.id) ?? []
-const shiftTrips = (s: ShiftRow) => tripsInShift(s, trips.value, now.value, shiftChanges(s))
+const tripsByShift = computed(() => new Map(shifts.value.map(s => [s.id, tripsInShift(s, trips.value, now.value, shiftChanges(s))])))
+const shiftTrips = (s: ShiftRow) => tripsByShift.value.get(s.id) ?? []
+// Two shifts on one bus at the same time: its trips are listed with both (office#189).
+const tripsTwice = computed(() => tripsInSeveralShifts([...tripsByShift.value.values()].map(list => list.map(x => x.id))))
 // The alcohol check that let the drive start, still linked to an earlier
 // shift of the driver (reused within the hour, office#39).
 const reusedByShift = computed(() => new Map(shifts.value.map(s => [s.id, reusedAlcoholCheck(s, records.value, shifts.value)])))
@@ -303,6 +366,8 @@ function exportChecks(onlyAlcohol: boolean) {
       </v-card>
     </section>
 
+    <ShiftOverlapNotes :notes="overlaps" :shifts="shifts" :name="name" :busy-id="resolvingId" @resolve="resolveOverlap" />
+
     <v-tabs v-model="tab" class="mb-3">
       <v-tab value="shifts" data-testid="tab-shifts">{{ t('shifts.tabShifts', { n: shifts.length }) }}</v-tab>
       <v-tab value="checks" data-testid="tab-checks">{{ t('shifts.tabChecks', { n: records.length }) }}</v-tab>
@@ -331,6 +396,14 @@ function exportChecks(onlyAlcohol: boolean) {
             <div v-if="s.bus_screen" class="text-body-2 mb-2 text-medium-emphasis" data-testid="shift-bus-screen">
               <v-icon icon="mdi-tablet" size="small" />
               {{ t('shifts.busScreenStarted') }}
+            </div>
+            <div v-if="s.started_offline" class="text-body-2 mb-2 text-medium-emphasis" data-testid="shift-started-offline">
+              <v-icon icon="mdi-signal-off" size="small" />
+              {{ t('shifts.startedOffline') }}
+            </div>
+            <div v-for="o in overlapsOf(s.id, overlaps)" :key="o.note.id" class="text-body-2 mb-2" data-testid="shift-overlap-mark">
+              <v-icon icon="mdi-account-multiple-outline" size="small" />
+              {{ overlapLine(o.note, o.otherUserId) }}
             </div>
             <div v-if="s.takeover_of" class="text-body-2 mb-2" data-testid="shift-handover-from">
               <v-icon icon="mdi-swap-horizontal" size="small" />
@@ -371,6 +444,7 @@ function exportChecks(onlyAlcohol: boolean) {
               </template>
               <span v-if="shiftTrips(s).length === 0" class="text-body-2 text-medium-emphasis">{{ t('shifts.noTrips') }}</span>
             </div>
+            <div v-if="shiftTrips(s).some(trip => tripsTwice.has(trip.id))" class="text-caption text-medium-emphasis" data-testid="shift-trips-twice">{{ t('shifts.tripsTwice') }}</div>
 
             <template v-if="shiftRecords(s).length > 0 || shiftReusedAlcohol(s)">
               <div class="text-caption text-medium-emphasis mt-2">{{ t('shifts.checks') }}</div>

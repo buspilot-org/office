@@ -55,7 +55,7 @@ describe('status rows', () => {
     ]))
     expect(r).toMatchObject({
       vehicleId: 'v1', known: true, riders: 'yes', problems: [],
-      shift: { id: 's1', driverId: 'u1', assistantIds: ['u2'] },
+      shifts: [{ id: 's1', driverId: 'u1', assistantIds: ['u2'] }],
       position: { status: 'received', ageS: 20 },
     })
   })
@@ -81,9 +81,25 @@ describe('status rows', () => {
     const [r] = buildStatusRows([vehicles[0]!], [shift({
       shift_check: [{ checked_at: '2026-12-01T22:05:00Z', status: 'warn', result: { v: 1, status: 'warn', items: { location: 'ok', battery: 'warn' }, first: 'battery' } }],
     })], engineOf([{ id: 'v1', followed: true, trip: { status: 'none', reason: 'no_trip_left_today' }, riders: { ...visible, status: 'no_trip' } }]))
-    expect(r?.check).toEqual({ at: '2026-12-01T22:05:00Z', status: 'warn', first: 'battery', warnings: ['battery'] })
+    expect(r?.shifts[0]?.check).toEqual({ at: '2026-12-01T22:05:00Z', status: 'warn', first: 'battery', warnings: ['battery'] })
     expect(r?.problems).toEqual(['check_warn'])
     expect(r?.riders).toBe('no_trip')
+  })
+
+  it('two open shifts on one bus (office#189): both shown, oldest first, and no call to the crew about the position', () => {
+    const engine = engineOf([
+      { id: 'v1', followed: true, position: { status: 'old', receivedAt: null, fixAt: null, ageS: 900, from: 'this_shift' }, trip: due, riders: visible },
+    ])
+    const warn: OpenShiftRow['shift_check'] = { checked_at: '2026-12-01T22:05:00Z', status: 'warn', result: { v: 1, status: 'warn', items: { battery: 'warn' } } }
+    const late = shift({ id: 's2', started_at: '2026-12-01T21:00:00Z', started_by: 'u5', shift_crew: [], tracking_device_id: 'p2', shift_check: warn })
+    const first = shift({ tracking_device_id: 'p1' })
+    for (const order of [[first, late], [late, first]]) {
+      const [r] = buildStatusRows([vehicles[0]!], order, engine)
+      expect(r?.shifts.map(s => [s.id, s.driverId, s.check?.status ?? null])).toEqual([['s2', 'u5', 'warn'], ['s1', 'u1', null]])
+      expect(r?.problems).toEqual(['two_shifts', 'check_warn'])
+    }
+    // Only one phone sends: the engine follows it, so its silence is a problem as usual.
+    expect(buildStatusRows([vehicles[0]!], [first, { ...late, tracking_device_id: null, shift_check: null }], engine)[0]?.problems).toEqual(['no_position'])
   })
 
   it('a trip any bus may run: no alarm on each idle bus; its riders problem once', () => {

@@ -61,6 +61,8 @@ export interface OpenShiftRow {
   vehicle_id: string | null
   started_at: string
   started_by: string | null
+  /** The phone that sends the bus's position in this shift, if any. */
+  tracking_device_id?: string | null
   shift_crew: { user_id: string, role: 'driver' | 'assistant', left_at: string | null }[]
   /** One row per shift; PostgREST embeds it as a list (composite foreign key). */
   shift_check: ShiftCheckRow[] | ShiftCheckRow | null
@@ -103,36 +105,57 @@ export type VehicleProblem =
   | 'no_position' // the bus's own trip runs or is due, its shift is open, and no recent position
   | 'no_shift' // the bus's own trip runs or is due, nobody started a shift (and no position)
   | 'no_position_bus_phone' // the same for a bus whose phone stays in it (no shift needed)
+  | 'two_shifts' // two drivers' shifts are open and both phones send: riders see the timetable only (office#189)
   | 'riders_no_audience'
   | 'riders_no_members'
   | 'riders_route_inactive'
   | 'riders_trip_hidden'
   | 'check_warn' // the crew's check found something
 
+export interface StatusShift {
+  id: string
+  since: string
+  driverId: string | null
+  assistantIds: string[]
+  /** The crew's check of the phone. */
+  check: { at: string, status: 'ok' | 'warn', first: string | null, warnings: string[] } | null
+}
+
 export interface VehicleStatusRow {
   vehicleId: string
   name: string
   /** Not followed by the engine (inactive, or not loaded yet) or the engine is unreachable. */
   known: boolean
-  shift: { id: string, since: string, driverId: string | null, assistantIds: string[] } | null
+  /** Open shifts, oldest first. More than one when a driver started without signal (office#189). */
+  shifts: StatusShift[]
   /** ageS: the older of arrival and fix (a phone without a new fix resends its last one). */
   position: { status: 'received' | 'old' | 'none', ageS: number | null } | null
   trip: EngineVehicle['trip'] | null
   riders: 'yes' | 'no' | 'no_trip' | 'unknown'
-  check: { at: string, status: 'ok' | 'warn', first: string | null, warnings: string[] } | null
   problems: VehicleProblem[]
 }
 
 /** Check items in the order the crew app shows them. */
 export const CHECK_ITEMS = ['location', 'connection', 'battery', 'received', 'trip', 'riders'] as const
 
-function checkOf(s: OpenShiftRow | undefined): VehicleStatusRow['check'] {
-  const raw = s?.shift_check
+function checkOf(s: OpenShiftRow): StatusShift['check'] {
+  const raw = s.shift_check
   const c = Array.isArray(raw) ? raw[0] : raw
   if (!c) return null
   const items = c.result?.items ?? {}
   const warnings = CHECK_ITEMS.filter(k => items[k] === 'warn')
   return { at: c.checked_at, status: c.status, first: c.result?.first ?? warnings[0] ?? null, warnings }
+}
+
+function statusShift(s: OpenShiftRow): StatusShift {
+  const crew = s.shift_crew.filter(c => c.left_at === null)
+  return {
+    id: s.id,
+    since: s.started_at,
+    driverId: crew.find(c => c.role === 'driver')?.user_id ?? s.started_by,
+    assistantIds: crew.filter(c => c.role === 'assistant').map(c => c.user_id),
+    check: checkOf(s),
+  }
 }
 
 /**
@@ -148,13 +171,16 @@ export function buildStatusRows(
   engine: EngineStatus | null,
 ): VehicleStatusRow[] {
   const byVehicle = new Map((engine?.vehicles ?? []).map(v => [v.id, v]))
-  const shiftByVehicle = new Map(shifts.filter(s => s.vehicle_id).map(s => [s.vehicle_id as string, s]))
+  const oldestFirst = [...shifts].sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id))
   const ridersShown = new Set<string>()
   const byName = [...vehicles].sort((a, b) => a.name.localeCompare(b.name, 'ja'))
   const rows = byName.map((v): VehicleStatusRow => {
     const e = byVehicle.get(v.id)
-    const s = shiftByVehicle.get(v.id)
-    const crew = (s?.shift_crew ?? []).filter(c => c.left_at === null)
+    const open = oldestFirst.filter(s => s.vehicle_id === v.id)
+    // As the engine (sharedVehicles): it cannot know which phone is in the
+    // bus, so it uses neither one's position.
+    const shared = open.filter(s => s.tracking_device_id).length > 1
+    const statusShifts = open.map(statusShift)
     const known = !!e?.followed
     const trip = known ? e?.trip ?? null : null
     const riders = known && e?.riders
@@ -162,12 +188,12 @@ export function buildStatusRows(
       : 'unknown'
     const p = known ? e?.position : undefined
     const position = p ? { status: p.status, ageS: p.ageS === null ? null : Math.max(p.ageS, p.fixAgeS ?? 0) } : null
-    const check = checkOf(s)
     const problems: VehicleProblem[] = []
     const own = trip?.forVehicle !== 'any'
     const now = trip?.status === 'running' || trip?.status === 'due'
-    if (now && own && position && position.status !== 'received') {
-      problems.push(s ? 'no_position' : v.sign_in_required === false ? 'no_position_bus_phone' : 'no_shift')
+    if (shared) problems.push('two_shifts')
+    else if (now && own && position && position.status !== 'received') {
+      problems.push(open.length > 0 ? 'no_position' : v.sign_in_required === false ? 'no_position_bus_phone' : 'no_shift')
     }
     const tripKey = trip?.tripInstanceId
     if (riders === 'no' && e?.riders?.reason && (own || !tripKey || !ridersShown.has(tripKey))) {
@@ -181,23 +207,15 @@ export function buildStatusRows(
       if (problem) problems.push(problem)
     }
     if (riders === 'no' && tripKey) ridersShown.add(tripKey)
-    if (check?.status === 'warn') problems.push('check_warn')
+    if (statusShifts.some(s => s.check?.status === 'warn')) problems.push('check_warn')
     return {
       vehicleId: v.id,
       name: v.name,
       known,
-      shift: s
-        ? {
-            id: s.id,
-            since: s.started_at,
-            driverId: crew.find(c => c.role === 'driver')?.user_id ?? s.started_by,
-            assistantIds: crew.filter(c => c.role === 'assistant').map(c => c.user_id),
-          }
-        : null,
+      shifts: statusShifts,
       position,
       trip,
       riders,
-      check,
       problems,
     }
   })
