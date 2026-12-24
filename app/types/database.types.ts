@@ -1313,14 +1313,14 @@ isOneToOne: false
                   ]
                 },"staff_role": {
                   Row: {
-                    "can_book": boolean,"created_at": string,"display_name": string | null,"operator_id": string,"role": Database["public"]['Enums']["staff_role_kind"],"seen_at": string | null,"user_id": string
+                    "can_book": boolean,"created_at": string,"display_name": string | null,"operator_id": string,"role": Database["public"]['Enums']["staff_role_kind"],"seen_at": string | null,"self_signed_in_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "can_book"?: boolean,"created_at"?: string,"display_name"?: string | null,"operator_id": string,"role": Database["public"]['Enums']["staff_role_kind"],"seen_at"?: string | null,"user_id": string
+                    "can_book"?: boolean,"created_at"?: string,"display_name"?: string | null,"operator_id": string,"role": Database["public"]['Enums']["staff_role_kind"],"seen_at"?: string | null,"self_signed_in_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "can_book"?: boolean,"created_at"?: string,"display_name"?: string | null,"operator_id"?: string,"role"?: Database["public"]['Enums']["staff_role_kind"],"seen_at"?: string | null,"user_id"?: string
+                    "can_book"?: boolean,"created_at"?: string,"display_name"?: string | null,"operator_id"?: string,"role"?: Database["public"]['Enums']["staff_role_kind"],"seen_at"?: string | null,"self_signed_in_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -2128,6 +2128,12 @@ isOneToOne: false
 "bus_trips_today":
 { Args: { "p_user_id": string }; Returns: Json
                            },
+"cancel_staff_card":
+{ Args: { "p_operator_id": string,"p_user_id": string }; Returns: Json
+                           },
+"card_sign_in":
+{ Args: { "p_card_secret": string,"p_keep_session"?: string,"p_new_pin"?: string,"p_phone_secret": string,"p_pin"?: string,"p_start_code"?: string }; Returns: Json
+                           },
 "catalog_changes":
 { Args: { "p_operator": string,"p_part": string,"p_since": number }; Returns: Json
                            },
@@ -2162,6 +2168,9 @@ isOneToOne: false
                            },
 "delete_my_device":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"end_card_session":
+{ Args: { "p_session_id": string }; Returns: undefined
                            },
 "end_shift":
 { Args: { "p_ended_at"?: string,"p_shift_id": string }; Returns: Json
@@ -2285,11 +2294,25 @@ isOneToOne: false
               "added_at": string,"display_name": string | null,"email": string | null,"is_me": boolean,"role": Database["public"]['Enums']["staff_role_kind"],"signed_in": boolean | null,"user_id": string
             }[]
                            },
+"list_staff_cards":
+{ Args: { "p_operator_id": string }; Returns: {
+              "can_make": boolean,"card_number": string,"last_used_at": string,"made_at": string,"start_code_expires_at": string,"state": string,"user_id": string,"wait_until": string,"wrong_pins_30_days": number
+            }[]
+                           },
 "log_vehicle_booking":
 { Args: { "p_booking_id": string,"p_fuel_litres": number,"p_km": number,"p_notes": string }; Returns: undefined
                            },
+"make_staff_card":
+{ Args: { "p_by": string,"p_operator_id": string,"p_user_id": string }; Returns: Json
+                           },
+"make_staff_card_start_code":
+{ Args: { "p_by": string,"p_operator_id": string,"p_user_id": string }; Returns: Json
+                           },
 "mark_operator_seen":
 { Args: { "p_operator_id": string }; Returns: undefined
+                           },
+"mark_own_sign_in":
+{ Args: { "p_operator_id": string }; Returns: boolean
                            },
 "my_routes":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -2352,6 +2375,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"record_card_session":
+{ Args: { "p_card_id": string,"p_phone_id": string,"p_pin_version": string,"p_session_id": string,"p_user_id": string }; Returns: boolean
+                           },
 "record_shift_check":
 { Args: { "p_result": Json,"p_shift_id": string }; Returns: Json
                            },
@@ -2420,6 +2446,11 @@ isOneToOne: false
                            },
 "signup_unconfirmed_account":
 { Args: { "p_email": string }; Returns: string
+                           },
+"staff_card_log":
+{ Args: { "p_before"?: number,"p_limit"?: number,"p_operator_id": string,"p_user_id"?: string }; Returns: {
+              "at": string,"by_name": string,"by_support": boolean,"by_user_id": string,"card_number": string,"id": number,"kind": string,"phone_id": string,"phone_name": string,"reason": string,"user_id": string
+            }[]
                            },
 "start_shift":
 { Args: { "p_client_id"?: string,"p_device_id"?: string,"p_planned_shift_id"?: string,"p_started_at"?: string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json

@@ -29,3 +29,16 @@ export function passkeyProblem(err: unknown): PasskeyProblem {
   if (e.status === 429) return 'rateLimited'
   return 'failed'
 }
+
+/**
+ * True when the database would not store or remove a passkey. That happens
+ * while the person is signed in on a shared phone with their staff card, and
+ * for 10 minutes after (server#391), so that a borrowed card and PIN cannot
+ * add a passkey. Auth answers with a 500 that does not say why, and its
+ * client passes on only the status and "Database error …", so the message
+ * names the staff card as the likely reason.
+ */
+export function passkeyChangeRefused(err: unknown): boolean {
+  const e = (err ?? {}) as { status?: number, message?: unknown }
+  return e.status === 500 && typeof e.message === 'string' && e.message.startsWith('Database error')
+}

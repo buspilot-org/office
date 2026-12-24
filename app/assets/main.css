@@ -50,6 +50,21 @@ html[data-theme="dark"] {
 }
 
 @media print {
+  /* An open dialog fixes the page in place and moves it by how far it was
+     scrolled: a print would be shifted and lose every sheet after the
+     first. Its room for the scrollbar would make the print smaller. */
+  html:has(> body.printing-sheet) {
+    position: static !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* Paper is white, also with dark screen colours and "print backgrounds". */
+  html:has(> body.printing-sheet),
+  body.printing-sheet {
+    background: #fff !important;
+  }
+
   body.printing-sheet > *:not(.print-sheet) {
     display: none !important;
   }
@@ -65,6 +80,15 @@ html[data-theme="dark"] {
 
   .print-sheet--image img {
     display: block;
+  }
+
+  /* Staff cards: whole A4 sheets, each a page of its own (@page set while printing). */
+  body.printing-sheet:has(> .print-sheet--cards) {
+    margin: 0;
+  }
+
+  .print-sheet--cards > * + * {
+    break-before: page;
   }
 }
 

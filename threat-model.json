@@ -6,7 +6,7 @@
   "scope_subpath": null,
   "description": "Buspilot Office, the operators' web console: a Nuxt single-page app built to static files and served by a Cloudflare Worker with static assets, with its Content Security Policy in _headers. office.buspilot.org is built from a separate repository that uses Office as a Nuxt layer and pins a commit from main; this repository no longer deploys. Staff sign in with an email code; every request to Supabase runs with the staff member's own session, so the server's row-level security decides what they may read and change.",
   "confidence": {
-    "documented": 236,
+    "documented": 244,
     "inferred": 0
   },
   "components": [
@@ -16,7 +16,7 @@
         "any page",
         "Data API and RPC answers",
         "Data API answers",
-        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
+        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now)",
         "invite-staff Edge Function",
         "branding upload",
         "branding deletion after a save",
@@ -64,6 +64,7 @@
         "invite QR and sheet",
         "phone setup QR",
         "shared phone setup QR",
+        "staff card print and start codes",
         "bus phone QR",
         "public stop and route sheet"
       ],
@@ -278,7 +279,7 @@
       "source": "README \"Audiences and invite codes\": \"member counts (never who"
     },
     {
-      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
+      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now)",
       "parameter": "every argument",
       "attacker_controllable": "yes",
       "component": "spa",
@@ -357,6 +358,15 @@
       "caller_must_enforce": "trusted; the code is a credential while it works (D-SHARED-PHONE-CODE-IS-CREDENTIAL)",
       "provenance": "documented",
       "source": "app/utils/sharedPhone.ts header; app/components/SharedPhoneSetup.vue header"
+    },
+    {
+      "entry_point": "staff card print and start codes",
+      "parameter": "the card secret and start code from the staff-card function",
+      "attacker_controllable": "no",
+      "component": "qr-and-print",
+      "caller_must_enforce": "trusted; the card and its start code are a credential (D-STAFF-CARD-IS-CREDENTIAL)",
+      "provenance": "documented",
+      "source": "app/utils/staffCard.ts header; app/components/StaffCardMakeDialog.vue header"
     },
     {
       "entry_point": "bus screen dialog",
@@ -781,6 +791,13 @@
       "false_friend": true,
       "provenance": "documented",
       "source": "buspilot-org/server README \"Bus screens\"; app/pages/shifts.vue:317"
+    },
+    {
+      "property": "D-STAFF-CARD-IS-CREDENTIAL",
+      "reason": "qr-and-print; server#391. Basis: stated",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "i18n/locales/en.json staffCards.noPdf; app/components/StaffCardMakeDialog.vue header"
     },
     {
       "property": "D-SHARED-PHONE-CODE-IS-CREDENTIAL",

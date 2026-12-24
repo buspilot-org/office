@@ -30,8 +30,9 @@ must do (§1.13).
   short-code link.
 - A report about a property listed in §1.12 (for example, that the
   navigation hides pages a role cannot use but does not enforce it, or that a
-  bus phone's QR code is that bus's credential, or that a shared phone's QR
-  code holds a one-time code) is a known limit, and we
+  bus phone's QR code is that bus's credential, that a shared phone's QR
+  code holds a one-time code, or that whoever has a driver's staff card and
+  its unused start code can sign in as that driver on a shared phone) is a known limit, and we
   close it citing the model. One you may meet first: staff sign in with one
   factor, an email code (`D-SINGLE-FACTOR-SIGN-IN`).
 - What a staff member may read or change is decided by the server's

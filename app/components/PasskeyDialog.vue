@@ -3,7 +3,7 @@
 // one. The email code keeps working whatever happens here, so removing the
 // last one locks nobody out.
 import type { Database } from '~/types/database.types'
-import { passkeyProblem } from '~/utils/passkey'
+import { passkeyChangeRefused, passkeyProblem } from '~/utils/passkey'
 
 interface Passkey { id: string, friendly_name?: string, created_at: string, last_used_at?: string }
 
@@ -37,6 +37,10 @@ watch(open, (isOpen) => {
 }, { immediate: true })
 
 function show(error: unknown) {
+  if (passkeyChangeRefused(error)) {
+    message.value = { type: 'info', text: t('passkey.cardOpen') }
+    return
+  }
   const problem = passkeyProblem(error)
   message.value = { type: problem === 'cancelled' || problem === 'already' ? 'info' : 'error', text: t(`passkey.addProblems.${problem}`) }
 }
@@ -67,7 +71,8 @@ async function remove(id: string) {
   const { error } = await supabase.auth.passkey.delete({ passkeyId: id })
   busy.value = null
   removing.value = null
-  message.value = error ? { type: 'error', text: t('passkey.removeFailed') } : { type: 'success', text: t('passkey.removed') }
+  if (passkeyChangeRefused(error)) show(error)
+  else message.value = error ? { type: 'error', text: t('passkey.removeFailed') } : { type: 'success', text: t('passkey.removed') }
   await load()
 }
 

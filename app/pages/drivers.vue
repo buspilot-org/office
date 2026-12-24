@@ -7,10 +7,12 @@
 // only. Owners invite staff by email (InviteStaffDialog) and remove staff
 // (staff_role, RLS: owners only). Each person sets their own name
 // (server#202); rows show a short ID that never changes, to tell people
-// apart whatever their name. At the end, the phones registered for several
-// drivers (SharedPhonesCard, server#390).
+// apart whatever their name. Drivers may get a staff card for shared phones
+// (StaffCardDialog and StaffCardMakeDialog, server#391). At the end, the
+// phones registered for several drivers (SharedPhonesCard, server#390).
 import type { Database } from '~/types/database.types'
 import type { StaffMember } from '~/utils/drivers'
+import type { CardDriver } from '~/utils/staffCard'
 import type { SharedPhone, SharedPhonesState } from '~/utils/sharedPhone'
 
 definePageMeta({ roles: ['owner', 'editor'] })
@@ -57,15 +59,20 @@ function staffName(userId: string) {
   return memberOf(userId) ? staffNames.label(userId) : null
 }
 
+const readCrew = (operatorId: string) => supabase.from('shift_crew').select('user_id, role, shift!inner(vehicle_name, started_at, ended_at)').eq('operator_id', operatorId).is('left_at', null).is('shift.ended_at', null)
+
+const { cards, state: cardsState, load: loadCards, reload: reloadCards } = useStaffCards()
+
 const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
   if (staffFor.value !== operatorId) staffFor.value = null
   void loadSharedPhones(operatorId)
+  void loadCards(operatorId)
   const [, v, dv, crew, roles] = await Promise.all([
     staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),
     reference.vehicles(operatorId),
     supabase.from('driver_vehicle').select('user_id, vehicle_id').eq('operator_id', operatorId),
-    supabase.from('shift_crew').select('user_id, role, shift!inner(vehicle_name, started_at, ended_at)').eq('operator_id', operatorId).is('left_at', null).is('shift.ended_at', null),
+    readCrew(operatorId),
     supabase.from('staff_role').select('user_id, can_book').eq('operator_id', operatorId),
   ])
   if (isStale()) return
@@ -92,6 +99,39 @@ function openVehicles(userId: string) {
   person.value = { userId, label: staffNames.label(userId) }
   vehicleDialog.value = true
 }
+
+// Staff cards: for the drivers the server lists.
+const cardDrivers = computed<CardDriver[]>(() => drivers.value.flatMap((d) => {
+  const card = cards.value.get(d.user_id)
+  return card ? [{ userId: d.user_id, name: staffNames.label(d.user_id), named: !!d.display_name?.trim(), card, inShift: !!inShift(d.user_id) }] : []
+}))
+// Since the page was opened, a driver may have used the card or started a
+// shift, which the dialogs warn about. A failure keeps what is shown.
+async function refreshCards() {
+  const operatorId = op.currentId.value
+  if (!operatorId) return
+  void loadCards(operatorId)
+  const { data, error: err } = await readCrew(operatorId)
+  if (!err && op.currentId.value === operatorId) openCrew.value = (data ?? []) as unknown as typeof openCrew.value
+}
+const cardDialog = ref(false)
+const cardOf = ref<string | null>(null)
+const cardDriver = computed(() => cardDrivers.value.find(d => d.userId === cardOf.value) ?? null)
+function openCard(userId: string) {
+  cardOf.value = userId
+  cardDialog.value = true
+  void refreshCards()
+}
+const makeCardsDialog = ref(false)
+const makeCardsFor = ref<string[]>([])
+function openMakeCards(userIds: string[]) {
+  cardDialog.value = false
+  makeCardsFor.value = userIds
+  makeCardsDialog.value = true
+  void refreshCards()
+}
+const cardLogDialog = ref(false)
+watch(op.currentId, () => { cardLogDialog.value = false })
 
 const phoneDialog = ref(false)
 const inviteDialog = ref(false)
@@ -188,6 +228,12 @@ async function remove() {
     </v-alert>
 
     <p v-if="op.isOwner.value && drivers.length > 0" class="text-body-2 text-medium-emphasis mb-3" data-testid="can-book-hint">{{ t('staff.canBookHint') }}</p>
+    <div v-if="cardsState === 'ready' && drivers.length > 0" class="mb-3" data-testid="staff-cards">
+      <p class="text-body-2 text-medium-emphasis mb-2">{{ t('staffCards.hint') }}</p>
+      <v-btn variant="tonal" size="small" prepend-icon="mdi-card-plus-outline" class="mr-2" data-testid="staff-cards-make" @click="openMakeCards([])">{{ t('staffCards.makeSeveral') }}</v-btn>
+      <v-btn variant="text" size="small" prepend-icon="mdi-history" data-testid="staff-cards-log" @click="cardLogDialog = true">{{ t('staffCards.allLog') }}</v-btn>
+    </div>
+    <v-alert v-else-if="cardsState === 'failed'" type="error" variant="tonal" density="compact" class="mb-3" data-testid="staff-cards-failed">{{ t('staffCards.loadFailed') }}</v-alert>
     <v-card v-if="drivers.length > 0" border flat>
       <v-list lines="three" data-testid="staff-list">
         <template v-for="(d, i) in drivers" :key="d.user_id">
@@ -201,6 +247,10 @@ async function remove() {
             <div class="d-flex flex-wrap align-center ga-1 mt-1" data-testid="staff-vehicles">
               <v-chip v-for="vid in vehiclesOf(d.user_id)" :key="vid" size="small" variant="tonal" prepend-icon="mdi-bus">{{ vehicleName(vid) }}</v-chip>
               <span v-if="vehiclesOf(d.user_id).length === 0" class="text-caption text-medium-emphasis">{{ t('staff.assistantOnly') }}</span>
+            </div>
+            <div v-if="cards.get(d.user_id)" class="d-flex flex-wrap align-center ga-2 mt-1">
+              <StaffCardChip :card="cards.get(d.user_id)!" />
+              <span v-if="cards.get(d.user_id)!.last_used_at" class="text-caption text-medium-emphasis">{{ t('staffCards.lastUsed') }}: {{ formatDateTime(cards.get(d.user_id)!.last_used_at, op.timezone.value) }}</span>
             </div>
             <v-switch
               v-if="op.isOwner.value"
@@ -227,6 +277,7 @@ async function remove() {
             <template #append>
               <StaffRowActions :person="staffNames.label(d.user_id)" :can-rename="mayRename(d)" :can-remove="mayRemove(d)" @rename="openName(d)" @remove="askRemove(d.user_id)">
                 <v-btn size="small" variant="tonal" prepend-icon="mdi-bus" data-testid="edit-staff-vehicles" @click="openVehicles(d.user_id)">{{ t('staff.vehicles') }}</v-btn>
+                <v-btn v-if="cards.get(d.user_id)" size="small" variant="tonal" prepend-icon="mdi-card-account-details-outline" data-testid="edit-staff-card" :aria-label="t('staffCards.buttonFor', { person: staffNames.label(d.user_id) })" @click="openCard(d.user_id)">{{ t('staffCards.button') }}</v-btn>
               </StaffRowActions>
             </template>
           </v-list-item>
@@ -257,6 +308,18 @@ async function remove() {
     </v-card>
 
     <SharedPhonesCard :phones="sharedPhones" :state="sharedPhonesState" :person-name="staffName" @changed="reloadSharedPhones" />
+
+    <StaffCardDialog v-model="cardDialog" :driver="cardDriver" :name-of="staffNames.label" @make="openMakeCards([$event])" @changed="reloadCards" />
+    <StaffCardMakeDialog v-model="makeCardsDialog" :drivers="cardDrivers" :preselected="makeCardsFor" @changed="reloadCards" />
+    <v-dialog v-model="cardLogDialog" max-width="560" scrollable>
+      <v-card :title="t('staffCards.allLog')" data-testid="staff-cards-all-log">
+        <v-card-text>
+          <p class="text-body-2 mb-3">{{ t('staffCards.allLogText') }}</p>
+          <StaffCardLog v-if="op.currentId.value" :operator-id="op.currentId.value" :name-of="staffNames.label" />
+        </v-card-text>
+        <v-card-actions><v-spacer /><v-btn variant="text" @click="cardLogDialog = false">{{ t('common.close') }}</v-btn></v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <PhoneSetupDialog v-model="phoneDialog" @changed="reloadSharedPhones" />
     <InviteStaffDialog v-model="inviteDialog" @invited="reload" />
