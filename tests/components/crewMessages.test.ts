@@ -25,7 +25,7 @@ const staff = [['me', 'Hanako', 'owner'], ['u1', 'Sato', 'driver'], ['u2', 'Tana
 let rows: Record<string, unknown> = {}
 let deleted: unknown[] = []
 const errors: Record<string, { message: string }> = {}
-const { client, calls } = fakeSupabase((table: string, ops: Call[]) => ops.some(o => o.op === 'delete') ? deleted : rows[table] ?? [], errors)
+const { client, calls } = fakeSupabase((table: string, ops: Call[]) => ops.some(o => o.op === 'delete' || o.op === 'update') && table !== 'operator' ? deleted : rows[table] ?? [], errors)
 let withdrawAnswer = 'withdrawn'
 const rpc = vi.fn(async (name: string, _args?: object) => ({ data: name === 'list_staff' ? staff : name === 'withdraw_late_message' ? { status: withdrawAnswer } : null, error: null }))
 mockNuxtImport('useSupabaseClient', () => () => ({ ...client, rpc }))
@@ -116,14 +116,25 @@ describe('notices to the crew', () => {
     expect((w.get('textarea[name="notice-body"]').element as HTMLTextAreaElement).value).toBe('')
   })
 
+  it('does not say "withdrawn" when nothing was withdrawn', async () => {
+    rows.crew_notice = [notice('a')]
+    await mount()
+    await all(w, 'notice-withdraw')[0]!.trigger('click')
+    await flushPromises()
+    await press('Withdraw')
+    expect(notices()).toEqual([])
+  })
+
   it('withdraws after asking, and reads again when someone read a notice', async () => {
     rows.crew_notice = [notice('a')]
+    deleted = [{ id: 'a' }]
     await mount()
     await all(w, 'notice-withdraw')[0]!.trigger('click')
     await flushPromises()
     expect(calls.some(c => c.op === 'update')).toBe(false)
     await press('Withdraw')
     expect(calls.filter(c => c.op === 'update')).toHaveLength(1)
+    expect(notices()).toEqual(['Notice withdrawn'])
     expect(calls.filter(c => c.table === 'crew_notice' && c.op === 'eq').map(c => c.args)).toContainEqual(['id', 'a'])
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -156,7 +167,7 @@ describe('messages with the crew on Today', () => {
   it('shows late messages with their state; only one that is not over can be withdrawn', async () => {
     rows.late_message = [late('a'), late('b', { sent_at: null }), late('c', { ended_at: '2026-12-24T00:10:00Z', ended_how: 'withdrawn', reason: 'other' }), late('d', { sent_at: null, ended_at: '2026-12-24T00:00:10Z', ended_how: 'undone' })]
     await mount()
-    expect(all(w, 'late-message-state').map(x => x.text())).toEqual(['Sent to riders at 09:01 · Sato', 'Goes to riders at 09:00 · Sato', 'Withdrawn at 09:10 · Sato'])
+    expect(all(w, 'late-message-state').map(x => x.text())).toEqual(['Sent to riders at 09:01 · Sato', 'Not sent yet, due at 09:00 · Sato', 'Withdrawn at 09:10 · Sato'])
     expect(all(w, 'late-message')[0]!.text()).toMatch(/8:00 North line\s+about 10 min late · Heavy traffic/)
     expect(all(w, 'late-message-withdraw')).toHaveLength(2)
   })
@@ -175,6 +186,15 @@ describe('messages with the crew on Today', () => {
     await press('Withdraw')
     expect(rpc).toHaveBeenCalledWith('withdraw_late_message', { p_id: 'a' })
     expect(notices()).toEqual([says])
+  })
+
+  it('stopping one that waits says that riders will not get it; one from before midnight stays listed', async () => {
+    rows.late_message = [late('b', { sent_at: null })]
+    await mount()
+    expect(calls.find(c => c.table === 'late_message' && c.op === 'or')?.args[0]).toMatch(/^created_at\.gte\."[^"]+",ended_at\.is\.null$/)
+    await all(w, 'late-message-withdraw')[0]!.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('Riders will not get it.')
   })
 
   it('shows new notes with bus and author, and deletes one after asking', async () => {

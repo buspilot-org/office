@@ -112,11 +112,12 @@ async function withdraw() {
   if (!n || withdrawBusy.value) return
   withdrawBusy.value = true
   // The database takes its own time.
-  const { error: err } = await supabase.from('crew_notice').update({ withdrawn_at: new Date().toISOString() }).eq('id', n.id)
+  const { data, error: err } = await supabase.from('crew_notice').update({ withdrawn_at: new Date().toISOString() }).eq('id', n.id).select('id')
   withdrawBusy.value = false
   if (err) return notify.error(err)
   withdrawing.value = null
-  notify.success(t('notices.withdrawnNotice'))
+  // No row: gone meanwhile, or no longer allowed. Say nothing that may not be true.
+  if (data && data.length > 0) notify.success(t('notices.withdrawnNotice'))
   await refresh()
 }
 
@@ -139,7 +140,7 @@ function readText(n: CrewNotice): string {
           v-model="recipient"
           :items="recipients"
           :label="t('notices.to')"
-          :disabled="!staffLoaded"
+          :disabled="!staffLoaded || busy"
           auto-select-first
           data-testid="notice-to"
         />
@@ -149,6 +150,7 @@ function readText(n: CrewNotice): string {
           :label="t('notices.body')"
           :counter="NOTICE_MAX"
           :maxlength="NOTICE_MAX"
+          :disabled="busy"
           rows="3"
           auto-grow
         />

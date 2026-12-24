@@ -323,9 +323,11 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
     }, ms)
   }
   const stream = useStaffStream((parts, fresh) => {
-    if (parts.includes('messages')) options.onMessages?.()
     // (Re)connected: changes may have been missed, unless just read.
-    if (fresh) return Date.now() - lastPollAt < FRESH_ENOUGH_MS ? undefined : pollIn(0)
+    const justRead = fresh && Date.now() - lastPollAt < FRESH_ENOUGH_MS
+    if (justRead) return
+    if (parts.includes('messages')) options.onMessages?.()
+    if (fresh) return pollIn(0)
     const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
     if (ms !== null) pollIn(ms)
   })

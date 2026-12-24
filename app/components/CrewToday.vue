@@ -42,7 +42,8 @@ const { error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   const [l, n] = await Promise.all([
     supabase.from('late_message').select(LATE_SELECT)
       .eq('operator_id', operatorId)
-      .gte('created_at', dateRange(today, today, op.timezone.value).start)
+      // Also one from before midnight that riders still see.
+      .or(`created_at.gte."${dateRange(today, today, op.timezone.value).start}",ended_at.is.null`)
       .order('created_at', { ascending: false }),
     supabase.from('shift_note').select(`${SHIFT_NOTE_COLUMNS}, shift(vehicle_name)`)
       .eq('operator_id', operatorId)
@@ -137,7 +138,7 @@ const busOf = (n: ShiftNote) => (n as NoteRow).shift?.vehicle_name ?? null
     <ConfirmDialog
       v-model="withdrawOpen"
       :title="t('lateMessages.withdrawTitle')"
-      :text="t('lateMessages.withdrawText')"
+      :text="t(withdrawing && !withdrawing.sent_at ? 'lateMessages.stopText' : 'lateMessages.withdrawText')"
       :confirm-label="t('lateMessages.withdraw')"
       confirm-color="primary"
       :busy="busy"

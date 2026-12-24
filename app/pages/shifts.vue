@@ -91,7 +91,19 @@ async function readCrewNotes(operatorId: string, shiftIds: readonly string[]): P
   return { rows: uniqueById(parts.flatMap(p => p.rows)), truncated: parts.some(p => p.truncated) }
 }
 
+let shownFor: string | null = null
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
+  if (shownFor !== operatorId) {
+    // Never another operator's people and notes, also when the read fails.
+    shownFor = operatorId
+    shifts.value = []
+    notedShifts.value = []
+    notes.value = []
+    crewNotes.value = []
+    records.value = []
+    trips.value = []
+    changes.value = []
+  }
   now.value = new Date()
   const range = asked.value
   const { start, end } = dateRange(range.from, range.to, op.timezone.value)
@@ -227,15 +239,23 @@ useStaffStream((parts, fresh) => {
 })
 // The notes of the shifts shown, read alone when the crew wrote or deleted one.
 let notesSoon: ReturnType<typeof setTimeout> | undefined
-function checkCrewNotesSoon(ms = SOON_MS) {
+// Only the newest read counts: a slower one from before must not bring a
+// deleted note back or take a new one away.
+let notesRead = 0
+const NOTES_RETRY_MS = 30_000
+function checkCrewNotesSoon(ms = SOON_MS, again = true) {
   clearTimeout(notesSoon)
   notesSoon = setTimeout(async () => {
     const operatorId = op.currentId.value
     if (!operatorId) return
     if (loading.value) return checkCrewNotesSoon()
     const shown = shifts.value
+    const read = ++notesRead
     const fresh = await readCrewNotes(operatorId, shown.map(s => s.id)).catch(() => null)
-    if (fresh && shifts.value === shown && op.currentId.value === operatorId) crewNotes.value = fresh.rows
+    if (read !== notesRead || shifts.value !== shown || op.currentId.value !== operatorId) return
+    if (fresh) crewNotes.value = fresh.rows
+    // Tried once more; after that the next change or the way back online.
+    else if (again) checkCrewNotesSoon(NOTES_RETRY_MS, false)
   }, ms)
 }
 const crewNotesByShift = computed(() => {
@@ -244,7 +264,9 @@ const crewNotesByShift = computed(() => {
   return map
 })
 function crewNoteDeleted(id: string) {
+  notesRead++
   crewNotes.value = crewNotes.value.filter(n => n.id !== id)
+  checkCrewNotesSoon()
 }
 onBeforeUnmount(() => {
   clearTimeout(soon)

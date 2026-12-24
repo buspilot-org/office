@@ -627,7 +627,7 @@
     "title": "How long records are kept",
     "text": "Records older than this are deleted automatically. You can choose from {min} to {max} days.",
     "shiftLog": "Shift records",
-    "shiftLogHint": "Covers: shift records, checklist records, planned shifts, and the link to phones not used for this long (made again automatically at the next shift). Alcohol check records stay for one year whatever you choose here. If you do not change it: {days} days.",
+    "shiftLogHint": "Covers: shift records, checklist records, planned shifts, notices to the crew, the crew's notes and their messages to riders, and the link to phones not used for this long (made again automatically at the next shift). Alcohol check records stay for one year whatever you choose here. If you do not change it: {days} days.",
     "tripTracks": "Trip tracks",
     "tripTracksHint": "Covers: the way each trip actually drove and the time at each stop. If you do not change it: {days} days.",
     "days": "days",
@@ -2006,7 +2006,7 @@
       "many_riders": "Many riders"
     },
     "states": {
-      "waiting": "Goes to riders at {time}",
+      "waiting": "Not sent yet, due at {time}",
       "sent": "Sent to riders at {time}",
       "notSent": "Not sent to riders",
       "withdrawn": "Withdrawn at {time}",
@@ -2016,6 +2016,7 @@
     "withdraw": "Withdraw",
     "withdrawTitle": "Withdraw this message?",
     "withdrawText": "Riders no longer see it in the app. They get no second notification.",
+    "stopText": "It has not been sent yet. Riders will not get it.",
     "answers": {
       "notSent": "It was not sent to riders.",
       "withdrawn": "Riders no longer see the message.",
