@@ -122,7 +122,43 @@ describe('LiveTripDialog stops in any order', () => {
     expect(button(2, 'Move up').disabled).toBe(true)
     // Taking out the other one leaves the mark on the one the bus came to.
     await click(2, 'Delete')
+    // One alone: nothing to choose or say any more.
+    expect(field()).toBeUndefined()
+    expect(marked()).toEqual([false, false, false])
     expect(marksOf(await save())).toEqual([['s1', false], ['s2', false], ['s4', true]])
+  })
+
+  it('sends the mark of the last one left back, once the bus came to it', async () => {
+    const { field } = await open([false, false, true], { reached: [10, 30] })
+    expect(field()).toBeUndefined()
+    expect(marksOf(await save())).toEqual([['s1', false], ['s2', false], ['s3', true]])
+  })
+
+  it('a new stop at the end is in any order too, once the bus came to one of them', async () => {
+    await open([false, true, true], { reached: [10, 20] })
+    byTestId('live-add-stop')[0]!.click()
+    await flushPromises()
+    expect(marked()).toEqual([false, true, true, true])
+  })
+
+  it('leaves the way back in order', async () => {
+    const { wrapper } = await open([false, true, true], { copy: true })
+    const type = async (id: string, value: string) => {
+      const el = byTestId(id)[0]!.querySelector('input') as HTMLInputElement
+      el.value = value
+      el.dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+    await type('live-date', '2099-05-10')
+    ;(byTestId('live-with-return')[0]!.querySelector('input') as HTMLInputElement).click()
+    await flushPromises()
+    await type('live-return-departure', '20:00')
+    await type('live-return-arrival', '22:00')
+    expect(marksOf(await save())).toEqual([['s1', false], ['s2', true], ['s3', true]])
+    const back = (fake.client.rpc.mock.calls[1]!.at(1) as { p_stops: object[] }).p_stops
+    expect(back).toHaveLength(3)
+    for (const stop of back) expect(stop).not.toHaveProperty('any_order')
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
   })
 
   it('does not offer stops the bus came to in order', async () => {

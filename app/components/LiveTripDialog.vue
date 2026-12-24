@@ -199,11 +199,13 @@ async function loadPlan({ id, service_date }: LiveTripRow) {
   // Nothing of a copy is saved yet: its stops are new ones.
   savedStops.value = props.copy ? [] : plan
   savedAudiences.value = props.copy ? [] : chosen
+  const reached = new Set((ev.data ?? []).filter(e => e.state !== 'upcoming' && e.state !== 'approaching').map(e => e.stop_sequence))
   if (plan.length > 0) anyOrderKnown.value = 'any_order' in plan[0]!
   const open = anyOrderStart(plan)
-  anyOrderFrom.value = open < plan.length ? open : null
+  // The last one left of them, already reached: the server keeps its mark, so it is sent back as it is.
+  const kept = !props.copy && plan.at(-1)?.any_order && reached.has(plan.at(-1)!.stop_sequence) ? plan.length - 1 : null
+  anyOrderFrom.value = open < plan.length ? open : kept
   planLoaded.value = true
-  const reached = new Set((ev.data ?? []).filter(e => e.state !== 'upcoming' && e.state !== 'approaching').map(e => e.stop_sequence))
   stopRows.value = plan.map(s => ({
     key: nextKey++,
     origin: props.copy ? null : s.stop_sequence,
@@ -358,7 +360,10 @@ const anyOrderItems = computed(() => {
     ...Array.from({ length: Math.max(0, n - 1 - first) }, (_, i) => ({ value: n - 2 - i, title: t('live.lastInAnyOrder', { n: i + 2 }) })),
   ]
 })
-const anyOrderOffered = computed(() => anyOrderKnown.value && kind.value === 'stops' && (anyOrderItems.value.length > 1 || anyOrderFrom.value !== null))
+// One stop alone (the others were taken out on the way) has nothing to choose or say.
+const anyOrderSeveral = computed(() => anyOrderFrom.value !== null && stopRows.value.length - anyOrderFrom.value >= 2)
+const anyOrderOffered = computed(() => anyOrderKnown.value && kind.value === 'stops'
+  && (anyOrderFrom.value === null ? anyOrderItems.value.length > 1 : anyOrderSeveral.value))
 /** Moving this row up would change which stops are in any order, too late for that. */
 const lineFixed = (index: number) => anyOrderFixed.value && index === anyOrderFrom.value
 
@@ -670,7 +675,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
             <v-btn size="small" variant="text" icon="mdi-arrow-down" :aria-label="t('live.moveDown')" :disabled="index === stopRows.length - 1 || row.locked || stopRows[index + 1]?.locked || lineFixed(index + 1)" @click="moveRow(index, 1)" />
             <v-btn size="small" variant="text" icon="mdi-close" :aria-label="t('common.delete')" :disabled="row.locked" @click="removeRow(index)" />
           </div>
-          <span v-if="kind === 'stops' && inAnyOrder(index)" class="text-caption text-medium-emphasis w-100 ml-8" data-testid="live-any-order-row">{{ t('live.anyOrderRow') }}</span>
+          <span v-if="kind === 'stops' && anyOrderSeveral && inAnyOrder(index)" class="text-caption text-medium-emphasis w-100 ml-8" data-testid="live-any-order-row">{{ t('live.anyOrderRow') }}</span>
           <span v-if="row.locked" class="text-caption text-medium-emphasis w-100 ml-8">{{ t('live.reached') }}</span>
         </div>
         <v-btn v-if="kind === 'stops'" size="small" variant="tonal" prepend-icon="mdi-plus" :disabled="stopRows.length >= LIST_MAX.stopsPerLiveTrip" data-testid="live-add-stop" @click="stopRows.push(newRow())">{{ t('live.addStop') }}</v-btn>
