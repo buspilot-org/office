@@ -67,7 +67,11 @@ test.describe('an editor', () => {
     const dialog = await openShared(page, '/vehicles')
     await dialog.getByTestId('shared-phone-name').locator('input').fill(phoneName)
     await dialog.getByTestId('shared-phone-make').click()
-    await expect(dialog.getByTestId('shared-phone-qr')).toBeVisible()
+    const qr = dialog.getByTestId('shared-phone-qr')
+    await expect(qr).toBeVisible()
+    // Used, so that no open code is left; the phone goes in afterAll.
+    expect((await register(JSON.parse((await qr.getAttribute('data-payload'))!).phoneCode)).status).toBe(200)
+    await expect(dialog.getByTestId('shared-phone-registered')).toBeVisible({ timeout: 10_000 })
   })
 })
 

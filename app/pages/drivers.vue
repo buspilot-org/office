@@ -49,8 +49,13 @@ async function loadSharedPhones(operatorId: string) {
   sharedPhonesState.value = !err ? 'ready' : sharedPhonesMissing(err) ? 'missing' : 'failed'
 }
 const reloadSharedPhones = () => op.currentId.value ? loadSharedPhones(op.currentId.value) : undefined
+// The operator whose staff list is loaded. Without it nobody can be said to have left.
+const staffFor = ref<string | null>(null)
 // Null for people who have left: list_staff no longer names them.
-const staffName = (userId: string) => memberOf(userId) ? staffNames.label(userId) : null
+function staffName(userId: string) {
+  if (staffFor.value !== op.currentId.value) return undefined
+  return memberOf(userId) ? staffNames.label(userId) : null
+}
 
 const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
@@ -63,6 +68,7 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
     supabase.from('staff_role').select('user_id, can_book').eq('operator_id', operatorId),
   ])
   if (isStale()) return
+  staffFor.value = operatorId
   for (const res of [dv, crew, roles]) if (res.error) throw res.error
   canBook.value = new Map((roles.data ?? []).map(r => [r.user_id, r.can_book]))
   vehicles.value = [...v]

@@ -8,8 +8,8 @@ import type { SharedPhone, SharedPhonesState } from '~/utils/sharedPhone'
 const props = defineProps<{
   phones: readonly SharedPhone[]
   state: SharedPhonesState
-  /** The name of someone on the staff; null when they are not on it (any more). */
-  personName: (userId: string) => string | null
+  /** The name of someone on the staff; null when they have left, undefined while the staff list is not there. */
+  personName: (userId: string) => string | null | undefined
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -20,7 +20,11 @@ const notify = useNotify()
 
 const sorted = computed(() => sortSharedPhones(props.phones, locale.value))
 const when = (iso: string) => formatDateTime(iso, op.timezone.value)
-const madeBy = (p: SharedPhone) => (p.created_by && props.personName(p.created_by)) || t('sharedPhones.formerStaff')
+function registered(p: SharedPhone): string {
+  const person = p.created_by ? props.personName(p.created_by) : null
+  if (person === undefined) return t('sharedPhones.registeredOn', { date: when(p.created_at) })
+  return t('sharedPhones.registeredBy', { date: when(p.created_at), person: person ?? t('sharedPhones.formerStaff') })
+}
 
 const removeDialog = ref(false)
 const removing = ref<SharedPhone | null>(null)
@@ -57,7 +61,7 @@ async function remove() {
               <v-avatar color="secondary" variant="tonal"><v-icon icon="mdi-cellphone" /></v-avatar>
             </template>
             <v-list-item-title class="font-weight-bold text-wrap">{{ p.name }}</v-list-item-title>
-            <div class="text-body-2 text-medium-emphasis">{{ t('sharedPhones.registeredBy', { date: when(p.created_at), person: madeBy(p) }) }}</div>
+            <div class="text-body-2 text-medium-emphasis">{{ registered(p) }}</div>
             <!-- Only staff cards count as use; without one there is nothing to say yet. -->
             <div v-if="p.last_used_at" class="text-body-2 text-medium-emphasis" data-testid="shared-phone-last-used">{{ t('sharedPhones.lastUsed', { date: when(p.last_used_at) }) }}</div>
             <template #append>

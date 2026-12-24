@@ -8,7 +8,12 @@ import type { Database } from '~/types/database.types'
 import type { SharedPhoneCode } from '~/utils/sharedPhone'
 
 const props = defineProps<{ payloadFor: (code: string) => ReturnType<typeof phoneSetupPayload> | null }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{
+  /** A phone registered, or may have. */
+  changed: []
+  /** The server does not have shared phones yet. */
+  missing: []
+}>()
 
 const { t, locale } = useI18n()
 const supabase = useSupabaseClient<Database>()
@@ -21,6 +26,10 @@ const busy = ref(false)
 const problem = ref<string | null>(null)
 const code = ref<SharedPhoneCode | null>(null)
 const now = ref(new Date())
+// When the code ends by this computer's clock, which may be wrong: counted
+// from when the code arrived.
+const endsAt = ref(0)
+const step = useTemplateRef<HTMLElement>('step')
 
 const cleanName = computed(() => cleanDisplayName(name.value))
 const nameRules = [(v: string) => {
@@ -28,7 +37,7 @@ const nameRules = [(v: string) => {
   return p ? t(`staffName.${p}`, { max: DISPLAY_NAME_MAX }) : true
 }]
 const valid = computed(() => cleanName.value !== '' && !displayNameProblem(name.value))
-const left = computed(() => (code.value ? minutesLeft(code.value.expiresAt, now.value) : 0))
+const left = computed(() => (code.value ? minutesLeft(new Date(endsAt.value).toISOString(), now.value) : 0))
 const result = computed(() => (code.value ? props.payloadFor(code.value.code) : null))
 
 // The component goes when the dialog closes, the other kind of phone is
@@ -43,6 +52,7 @@ async function makeCode() {
   const { data, error } = await supabase.rpc('issue_shared_phone_code', { p_operator_id: operatorId, p_name: cleanName.value })
   if (!active) return
   busy.value = false
+  if (sharedPhonesMissing(error)) return emit('missing')
   const parsed = error ? null : parseSharedPhoneCode(data)
   if (!parsed) {
     problem.value = problemText(error)
@@ -50,8 +60,13 @@ async function makeCode() {
   }
   code.value = parsed
   now.value = new Date()
+  endsAt.value = now.value.getTime() + CODE_MINUTES * 60_000
+  failedAfterEnd = 0
   state.value = 'code'
   watchForPhone()
+  // The button just pressed is gone: go on from the code.
+  await nextTick()
+  step.value?.focus()
 }
 
 function problemText(error: unknown): string {
@@ -65,6 +80,8 @@ function problemText(error: unknown): string {
 // shown and the tab is visible, and no longer than the code works.
 let timer: ReturnType<typeof setTimeout> | null = null
 let asking = false
+// Checks that failed after the code ended: a few more, the phone may be registered.
+let failedAfterEnd = 0
 function stopWatching() {
   if (timer) clearTimeout(timer)
   timer = null
@@ -79,10 +96,10 @@ async function check() {
   now.value = new Date()
   // Coming back to the tab asks again (onVisible).
   if (document.visibilityState === 'hidden') return
-  const last = now.value.getTime() > Date.parse(c.expiresAt) + REGISTERED_GRACE_MS
+  const last = now.value.getTime() > endsAt.value + REGISTERED_GRACE_MS
   asking = true
   // An error (no signal for a moment) counts as "not yet".
-  const { data } = await supabase.from('shared_phone').select('id').eq('id', c.id).abortSignal(AbortSignal.timeout(10_000)).maybeSingle()
+  const { data, error } = await supabase.from('shared_phone').select('id').eq('id', c.id).abortSignal(AbortSignal.timeout(10_000)).maybeSingle()
   asking = false
   if (!active || state.value !== 'code') return
   if (code.value?.id === c.id && data) {
@@ -91,7 +108,7 @@ async function check() {
     code.value = null
     emit('changed')
   }
-  else if (!last || code.value?.id !== c.id) {
+  else if (!last || code.value?.id !== c.id || (error && ++failedAfterEnd < 10)) {
     watchForPhone()
   }
 }
@@ -135,13 +152,14 @@ function another() {
     <v-btn type="submit" color="primary" variant="flat" prepend-icon="mdi-qrcode" :loading="busy" :disabled="!valid" data-testid="shared-phone-make">{{ t('sharedPhones.makeCode') }}</v-btn>
   </v-form>
 
-  <div v-else-if="state === 'registered'" role="status" data-testid="shared-phone-registered">
+  <div v-else-if="state === 'registered'" data-testid="shared-phone-registered">
     <v-alert type="success" variant="tonal" class="mb-3">{{ t('sharedPhones.registered', { name: cleanName }) }}</v-alert>
     <p class="text-body-2 mb-3">{{ t('sharedPhones.registeredCheck') }}</p>
     <v-btn variant="tonal" prepend-icon="mdi-plus" data-testid="shared-phone-another" @click="another">{{ t('sharedPhones.another') }}</v-btn>
   </div>
 
-  <template v-else-if="left === 0">
+  <div v-else ref="step" tabindex="-1" class="step">
+  <template v-if="left === 0">
     <v-alert type="info" variant="tonal" density="compact" class="mb-3" data-testid="shared-phone-expired">{{ t('sharedPhones.expired') }}</v-alert>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3" data-testid="shared-phone-problem">{{ problem }}</v-alert>
     <v-btn color="primary" variant="flat" prepend-icon="mdi-refresh" :loading="busy" data-testid="shared-phone-new-code" @click="makeCode">{{ t('sharedPhones.newCode') }}</v-btn>
@@ -159,6 +177,14 @@ function another() {
       <li>{{ t('sharedPhones.step2') }}</li>
       <li>{{ t('sharedPhones.step3') }}</li>
     </ol>
+    <p class="text-body-2 mt-3">{{ t('sharedPhones.noChange') }}</p>
     <p class="text-caption text-medium-emphasis mt-3">{{ t('sharedPhones.keepPrivate') }}</p>
   </template>
+  </div>
 </template>
+
+<style scoped>
+.step:focus {
+  outline: none;
+}
+</style>

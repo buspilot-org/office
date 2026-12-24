@@ -689,7 +689,7 @@
       "property": "P-SETUP-QR-NO-SECRET",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "setup QR holds no secret; refused for secret keys and non-HTTPS URLs",
+      "conditions": "setup QR for people's own phones holds no secret; refused for secret keys and non-HTTPS URLs",
       "provenance": "documented",
       "source": "app/utils/phoneSetup.ts header: \"holds no secrets (publishable key only"
     },

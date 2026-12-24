@@ -1093,8 +1093,11 @@
     "step3": "Keep this window open until it says that the phone is registered.",
     "keepPrivate": "This code is only for this phone. Don't print it, put it up, or send a photo of it.",
     "registered": "{name} is registered.",
-    "registeredCheck": "If the phone in front of you is not set up yet, another phone may have used this code. Remove it from the list under \"Drivers and assistants\" and register again.",
-    "another": "Register another phone"
+    "registeredCheck": "If the phone in front of you does not say that it is registered, another phone may have used this code. Remove it from the list under \"Drivers and assistants\" and register again.",
+    "another": "Register another phone",
+    "registeredOn": "Registered {date}",
+    "supportNoCode": "You can't make a code while working as support. Ask the operator to make one.",
+    "noChange": "If the phone is set up but nothing changes here, update Buspilot Crew and scan again."
   },
   "busPhone": {
     "title": "Phone in {vehicle}",

@@ -180,6 +180,58 @@ describe('connect a phone', () => {
     wrapper.unmount()
   })
 
+  it('notices a phone that registered in the last moment, also after a failed check', async () => {
+    rpc.mockResolvedValue(code())
+    const wrapper = await openDialog()
+    await click('phone-shelf')
+    await submitName('棚')
+    registered = { data: null, error: { message: 'Failed to fetch' } }
+    await pass(30 * 60_000 + 25_000)
+    expect(byTestId('shared-phone-expired')).not.toBeNull()
+    registered = { data: { id: 'phone-1' }, error: null }
+    await pass(4_000)
+    expect(byTestId('shared-phone-registered')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('gives up some time after the end when every check fails', async () => {
+    rpc.mockResolvedValue(code())
+    const wrapper = await openDialog()
+    await click('phone-shelf')
+    await submitName('棚')
+    registered = { data: null, error: { message: 'Failed to fetch' } }
+    await pass(32 * 60_000)
+    asked.mockClear()
+    await pass(60_000)
+    expect(asked).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows the code for 30 minutes also when this computer\'s clock is wrong', async () => {
+    rpc.mockResolvedValue(code({ expires_at: '2026-12-24T03:00:00Z' }))
+    const wrapper = await openDialog()
+    await click('phone-shelf')
+    await submitName('棚')
+    expect(byTestId('shared-phone-qr')).not.toBeNull()
+    expect(byTestId('shared-phone-expires')!.textContent).toContain('30 min left')
+    wrapper.unmount()
+  })
+
+  it('drops a code that arrives after the dialog moved on', async () => {
+    let answer: (a: Answer) => void = () => {}
+    rpc.mockReturnValue(new Promise<Answer>((resolve) => { answer = resolve }))
+    const wrapper = await openDialog()
+    await click('phone-shelf')
+    await submitName('棚')
+    await click('phone-personal')
+    answer(code())
+    await flushPromises()
+    await pass(10_000)
+    expect(asked).not.toHaveBeenCalled()
+    expect(byTestId('shared-phone-qr')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('loads the list again when it goes with a code open', async () => {
     rpc.mockResolvedValue(code())
     const wrapper = await openDialog()
@@ -235,6 +287,23 @@ describe('a server without shared phones', () => {
     const wrapper = await openDialog()
     await click('phone-shelf')
     expect(byTestId('shared-phone-form')).not.toBeNull()
+    // Making the code finds out: then as above.
+    rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
+    await submitName('棚')
+    expect(byTestId('shared-phone-form')).toBeNull()
+    expect(payloadOf('phone-setup-qr')).toMatchObject({ phone: 'shelf' })
+    wrapper.unmount()
+  })
+})
+
+describe('Buspilot support', () => {
+  it('makes no codes for shared phones, and is told who can', async () => {
+    useState<{ supportUntil?: string }[]>('operator-memberships').value[0]!.supportUntil = '2026-12-31T00:00:00Z'
+    const wrapper = await openDialog()
+    expect(byTestId('phone-setup-qr')).not.toBeNull()
+    await click('phone-shelf')
+    expect(byTestId('shared-phone-support')).not.toBeNull()
+    expect(byTestId('shared-phone-form')).toBeNull()
     wrapper.unmount()
   })
 })
@@ -260,6 +329,13 @@ describe('the list of shared phones', () => {
     expect(rows[1]).toContain('by someone no longer on the staff')
     expect(rows[2]).toContain('by someone no longer on the staff')
     expect(rows[2]).not.toContain('Last used')
+  })
+
+  it('does not say that someone has left while the staff list is not there', async () => {
+    const wrapper = await mountSuspended(SharedPhonesCard, { props: { phones, state: 'ready' as const, personName: () => undefined } })
+    const row = wrapper.findAll('[data-testid="shared-phone-row"]')[0]!.text()
+    expect(row).toContain('Registered 2026-12-21 09:30')
+    expect(row).not.toContain('no longer')
   })
 
   it('shows nothing before the answer or without the server part, and says when it could not load', async () => {

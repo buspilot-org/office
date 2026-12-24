@@ -17,13 +17,15 @@ const op = useOperator()
 const phone = ref<PhoneKind>('personal')
 
 // Does the server have shared phones? Asked once, when someone chooses one.
-// Any other answer than "no such table" counts as yes: making the code then
-// says what is wrong.
-const serverHas = ref<'unknown' | 'yes' | 'no'>('unknown')
+// 'maybe' when it could not be asked (no signal): the form shows, and making
+// the code finds out (@missing).
+const serverHas = ref<'unknown' | 'maybe' | 'yes' | 'no'>('unknown')
 watch([open, phone], async ([isOpen, kind]) => {
   if (!isOpen || kind !== 'shelf' || serverHas.value === 'yes') return
   const { error } = await supabase.from('shared_phone').select('id').limit(1).abortSignal(AbortSignal.timeout(10_000))
-  serverHas.value = sharedPhonesMissing(error) ? 'no' : 'yes'
+  if (sharedPhonesMissing(error)) serverHas.value = 'no'
+  else if (!error) serverHas.value = 'yes'
+  else if (serverHas.value === 'unknown') serverHas.value = 'maybe'
 })
 
 function payloadFor(kind: PhoneKind, phoneCode?: string) {
@@ -57,11 +59,14 @@ const result = computed(() => payloadFor(phone.value))
         <div v-else-if="phone === 'shelf' && serverHas === 'unknown'" class="d-flex justify-center py-6">
           <v-progress-circular indeterminate color="primary" :aria-label="t('sharedPhones.loading')" />
         </div>
+        <!-- The server makes no codes for support: the phone would outlive the support time. -->
+        <v-alert v-else-if="phone === 'shelf' && serverHas !== 'no' && op.supportUntil.value" type="info" variant="tonal" density="compact" data-testid="shared-phone-support">{{ t('sharedPhones.supportNoCode') }}</v-alert>
         <SharedPhoneSetup
-          v-else-if="phone === 'shelf' && serverHas === 'yes'"
+          v-else-if="phone === 'shelf' && serverHas !== 'no'"
           :key="op.currentId.value ?? ''"
           :payload-for="(code: string) => payloadFor('shelf', code)"
           @changed="emit('changed')"
+          @missing="serverHas = 'no'"
         />
         <template v-else-if="result">
           <div class="d-flex justify-center mb-3">
