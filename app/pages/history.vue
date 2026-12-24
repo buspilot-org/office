@@ -62,7 +62,9 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   if (first && asked.from < first) {
     // The days before the plan's first one came back empty: show the period
     // that was really looked up. A period all before it: the plan's days.
-    range = { from: first, to: asked.to < first ? todayLocal.value : asked.to }
+    // Today as of now: the page may have been open since yesterday.
+    const today = dateInTimeZone(new Date(), op.timezone.value)
+    range = { from: first, to: asked.to >= first ? asked.to : today >= first ? today : first }
     if (asked.to < first) {
       found = await readTrips(range)
       if (isStale()) return

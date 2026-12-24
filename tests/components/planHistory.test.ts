@@ -112,7 +112,9 @@ describe('trip history page', () => {
 
   it('never shows one operator\'s limit for another', async () => {
     const w = await open(HistoryPage)
-    days = null
+    expect(has(w, 'history-plan')).toBe(true)
+    // The other one's plan cannot be read: nothing is known of it.
+    planError = { message: 'nope' }
     const memberships = useState<{ role: string, operator: { id: string } }[]>('operator-memberships')
     memberships.value = [...memberships.value, { ...memberships.value[0]!, operator: { ...memberships.value[0]!.operator, id: 'op2' } }]
     useState<string | null>('operator-current').value = 'op2'
@@ -144,6 +146,25 @@ describe('trip history page', () => {
     await showButton(w).trigger('click')
     await flushPromises()
     expect(tracksRead().at(-1)).toBe(early)
+  })
+})
+
+describe('trip history page left open', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('goes up to the present day, not the day it was opened', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${daysBefore(today, 10)}T03:00:00Z`) })
+    planError = { message: 'nope' }
+    const w = await open(HistoryPage)
+    expect(value(w, 'range-to')).toBe(daysBefore(today, 10))
+    vi.setSystemTime(new Date(`${today}T03:00:00Z`))
+    planError = null
+    await showButton(w).trigger('click')
+    await flushPromises()
+    expect([value(w, 'range-from'), value(w, 'range-to')]).toEqual([daysBefore(today, 6), today])
+    expect(has(w, 'range-invalid')).toBe(false)
   })
 })
 
