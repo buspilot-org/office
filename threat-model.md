@@ -255,7 +255,7 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
 - **Things not built** *(documented, README "What it does" and the open
   issues)*: machine translation of posts
   (no provider; `app/utils/translate.ts` header: "No provider is chosen
-  yet"), GTFS publishing and import (buspilot-org/office#32), trip history
+  yet"), GTFS import (buspilot-org/office#32), trip history
   across days (buspilot-org/office#17). A report about them is a §1.16
   trigger once they exist.
 - **A staff member's own device and browser**: malware, a malicious browser
@@ -462,6 +462,7 @@ configuration is in-model even when the configuration is not the default.
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` | build variable | empty | the sign-in page shows the Turnstile check and sends its token with the code request, and the sign-up forms send theirs (with their own action) to the server's sign-up functions; the CSP adds Turnstile's origin to `script-src` and `frame-src` | supported; empty means no captcha, and sign-in fails once captcha is on for the Supabase project | *(documented, README "Configuration", "Sign-in captcha")* |
 | `NUXT_PUBLIC_RIDER_JOIN_URL` | build variable | `https://buspilot.org/join#code={code}` | the link in invite QR codes; the code is in the fragment | supported; a template that puts the code in the path or query is unsupported (it would reach server logs) | *(documented, README "Configuration": "the code sits in the fragment, so it does not reach server logs")*; posture *(maintainer, 2026-12)* |
 | `NUXT_PUBLIC_PUBLIC_SITE_URL` | build variable | `https://buspilot.org` | the origin printed in public QR sheets | supported | *(documented, README "Configuration")* |
+| `NUXT_PUBLIC_FEEDS_URL` | build variable | empty | the address of the published timetable that Office shows for copying; Office sends no request to it | supported, not security-relevant | *(documented, README "Configuration")* |
 | `NUXT_PUBLIC_STALE_POSITION_SECONDS` | build variable | `120` | when Today calls a position stale | supported, not security-relevant | *(documented, README "Configuration")* |
 | `workers_dev` | `wrangler.jsonc` | `false` | production only on the custom domain | supported as committed | *(documented, `wrangler.jsonc` comment: "Production only on the custom domain, not also on workers.dev")* |
 | `preview_urls`, preview command | `wrangler.jsonc`; the deployment's Workers Builds settings | on; this repository has no preview command | with `wrangler versions upload` as the preview command, each branch's version gets a public `workers.dev` preview built with the production build variables | supported; `wrangler preview` (open beta) leaves out the asset settings; Cloudflare Access in front of previews is optional | *(documented, README "Deploys", "Build variables": "preview URLs are public; put them behind Cloudflare Access if that matters")* |

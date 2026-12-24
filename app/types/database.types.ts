@@ -409,6 +409,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"gtfs_feed": {
+                  Row: {
+                    "checked_at": string,"content_hash": string | null,"ends_on": string | null,"feed_code": string,"findings": NonNullable<Json>,"licence": string | null,"operator_id": string | null,"problems": NonNullable<Json>,"published_at": string | null,"route_ids": (string)[],"sha256": string | null,"size_bytes": number | null,"starts_on": string | null,"status": string,"storage_claim": string | null,"storage_key": string | null,"storage_since": string | null,"version": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checked_at"?: string,"content_hash"?: string | null,"ends_on"?: string | null,"feed_code": string,"findings"?: NonNullable<Json>,"licence"?: string | null,"operator_id"?: string | null,"problems"?: NonNullable<Json>,"published_at"?: string | null,"route_ids"?: (string)[],"sha256"?: string | null,"size_bytes"?: number | null,"starts_on"?: string | null,"status"?: string,"storage_claim"?: string | null,"storage_key"?: string | null,"storage_since"?: string | null,"version"?: string | null
+                  }
+                  Update: {
+                    "checked_at"?: string,"content_hash"?: string | null,"ends_on"?: string | null,"feed_code"?: string,"findings"?: NonNullable<Json>,"licence"?: string | null,"operator_id"?: string | null,"problems"?: NonNullable<Json>,"published_at"?: string | null,"route_ids"?: (string)[],"sha256"?: string | null,"size_bytes"?: number | null,"starts_on"?: string | null,"status"?: string,"storage_claim"?: string | null,"storage_key"?: string | null,"storage_since"?: string | null,"version"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "gtfs_feed_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: true
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"gtfs_provider": {
                   Row: {
                     "id": string,"licence_id": string | null,"name": NonNullable<Json>,"url": string

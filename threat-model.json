@@ -534,6 +534,14 @@
       "source": "README \"Configuration\""
     },
     {
+      "name": "NUXT_PUBLIC_FEEDS_URL",
+      "default": "empty",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "README \"Configuration\""
+    },
+    {
       "name": "NUXT_PUBLIC_STALE_POSITION_SECONDS",
       "default": "120",
       "effect": "no effect on claimed properties",

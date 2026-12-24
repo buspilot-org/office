@@ -111,6 +111,11 @@ export default defineNuxtConfig({
       // page's system check (NUXT_PUBLIC_ENGINE_URL). Empty: taken from
       // positionsUrl without /v1/positions.
       engineUrl: '',
+      // Where the operators' published timetables are (server#44), without the
+      // feed code: the public address of the gtfs service's feeds bucket.
+      // Empty: they have no public address, and the "Timetable data" page
+      // says that nothing is published yet.
+      feedsUrl: '',
       // Deprecated old name (NUXT_PUBLIC_TRACCAR_URL), used only while
       // positionsUrl is empty, so a build with the old variable keeps working.
       traccarUrl: '',

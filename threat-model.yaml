@@ -1480,6 +1480,14 @@ build_flags:
   provenance:
     kind: documented
     source: README "Configuration"
+- name: NUXT_PUBLIC_FEEDS_URL
+  default: empty
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: README "Configuration"
 - name: NUXT_PUBLIC_STALE_POSITION_SECONDS
   default: '120'
   security_relevant: false

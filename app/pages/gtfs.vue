@@ -2,8 +2,9 @@
 // Publishing the timetable as GTFS-JP (office#32, server#44), for owners:
 // the switch (off by default), licence and contact details, and what would be
 // published with what is still missing, in plain words. The routes and stops
-// come from the server's own filter (gtfs_export_preview). No file is
-// published yet: the public address follows, and the page says so.
+// come from the server's own filter (gtfs_export_preview). The file, its
+// address and its checks: GtfsFeedCard. Without a public address (setting
+// feedsUrl) the page says that nothing is published yet.
 import type { Database } from '~/types/database.types'
 import type { GtfsLicence } from '~/utils/gtfs'
 import type { StopItem } from '~/utils/stopList'
@@ -19,6 +20,7 @@ const op = useOperator()
 const text = useText()
 const notify = useNotify()
 const reference = useReferenceData()
+const base = feedsBase(String(useRuntimeConfig().public.feedsUrl ?? ''))
 
 const saved = shallowRef<Publication | null>(null)
 const enabled = ref(false)
@@ -134,7 +136,7 @@ async function save() {
     <v-progress-linear v-if="loading && !ready" indeterminate :aria-label="t('gtfs.title')" />
     <template v-if="ready">
       <p class="text-body-1 mb-4" style="max-width: 720px">{{ t('gtfs.intro') }}</p>
-      <v-alert type="info" variant="tonal" class="mb-4" data-testid="gtfs-not-yet">{{ t('gtfs.notYet') }}</v-alert>
+      <v-alert v-if="!base" type="info" variant="tonal" class="mb-4" data-testid="gtfs-not-yet">{{ t('gtfs.notYet') }}</v-alert>
       <v-row>
         <v-col cols="12" lg="6">
           <v-card border flat :title="t('gtfs.settings')">
@@ -144,7 +146,7 @@ async function save() {
                 color="primary"
                 :label="t('gtfs.enabled')"
                 :disabled="switchLocked"
-                :hint="!inPlan ? t('gtfs.notInPlan') : t('gtfs.enabledHint')"
+                :hint="!inPlan ? t('gtfs.notInPlan') : t(base ? 'gtfs.enabledHintLive' : 'gtfs.enabledHint')"
                 persistent-hint
                 class="mb-4"
                 data-testid="gtfs-enabled"
@@ -174,6 +176,7 @@ async function save() {
           </v-card>
         </v-col>
         <v-col cols="12" lg="6">
+          <GtfsFeedCard v-if="base" :base="base" :saved-at="saved?.updated_at ?? null" />
           <v-card border flat :title="t('gtfs.content')" data-testid="gtfs-content">
             <v-card-text>
               <p class="text-body-2 mb-3">{{ t('gtfs.privacy') }}</p>
