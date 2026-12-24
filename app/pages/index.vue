@@ -32,7 +32,12 @@ const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!
 const {
   today, now, instances, upcomingLive, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
   routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
-} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value })
+} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value, onMessages: () => crewToday.value?.changed() })
+
+// Notes from the crew and late messages: owners and editors, not Buspilot support (the server keeps them closed to it).
+const crewToday = ref<{ changed: () => void, refresh: () => Promise<void> } | null>(null)
+const seesCrewMessages = computed(() => op.canEdit.value && !op.supportUntil.value)
+const refreshAll = () => Promise.all([reloadAll(), crewToday.value?.refresh()])
 
 // The holiday table lists Japanese national holidays.
 const holiday = computed(() => (today.value && op.timezone.value === 'Asia/Tokyo' ? holidayOn(today.value) : null))
@@ -145,7 +150,7 @@ async function cancelLive() {
 <template>
   <div>
     <PageHeader :title="t('today.title')" :subtitle="today ? t('today.date', { date: today }) : ''">
-      <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" @click="reloadAll">{{ t('common.refresh') }}</v-btn>
+      <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" @click="refreshAll">{{ t('common.refresh') }}</v-btn>
       <v-btn v-if="canCreateLive" variant="tonal" prepend-icon="mdi-content-copy" :disabled="!liveReady" data-testid="copy-past-trip" @click="pastOpen = true">{{ t('live.copyPast') }}</v-btn>
       <v-btn v-if="canCreateLive" color="primary" prepend-icon="mdi-map-marker-path" :disabled="!liveReady" data-testid="new-live-trip" @click="openLive(null)">{{ t('live.new') }}</v-btn>
     </PageHeader>
@@ -184,6 +189,8 @@ async function cancelLive() {
       </v-alert>
       <div v-if="warnings.length === 0" class="text-body-2 text-medium-emphasis">{{ t('today.noWarnings') }}</div>
     </section>
+
+    <CrewToday v-if="seesCrewMessages" ref="crewToday" />
 
     <section v-if="liveTrips.length > 0" class="mb-6" :aria-label="t('live.title')">
       <h2 class="text-subtitle-1 mb-2">{{ t('live.title') }}</h2>

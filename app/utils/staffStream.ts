@@ -2,13 +2,14 @@
 // the Today, Status and "Timetable data" pages hold one Server-Sent Events stream
 // (`GET /v1/live/stream?topics=staff:<operator>`) whose events carry only
 // counters of changes to the operator's trips, its buses' positions, its open
-// shifts and the last build of its published timetable (server#44). A page
+// shifts, the last build of its published timetable (server#44), and the
+// messages with its crew (notices, notes, late messages; server#425). A page
 // re-reads what moved, from the database as before. The
 // counters start again at 0 when the engine restarts, so a page reads
 // everything when the stream (re)connects. Owners and editors only.
 
-export type StaffPart = 'trips' | 'positions' | 'shifts' | 'feed'
-export const STAFF_PARTS: readonly StaffPart[] = ['trips', 'positions', 'shifts', 'feed']
+export type StaffPart = 'trips' | 'positions' | 'shifts' | 'feed' | 'messages'
+export const STAFF_PARTS: readonly StaffPart[] = ['trips', 'positions', 'shifts', 'feed', 'messages']
 export type StaffCounters = Record<StaffPart, number>
 
 /** While the stream is live, the pages still read this often, as a safety net. */
@@ -69,8 +70,8 @@ export function staffCounters(e: SseEvent): StaffCounters | null {
   if (e.name !== 'staff' || e.data?.v !== 1) return null
   const out: Partial<StaffCounters> = {}
   for (const p of STAFF_PARTS) {
-    // An engine from before server#380 has no `feed`.
-    const n = e.data[p] ?? (p === 'feed' ? 0 : undefined)
+    // An engine from before server#380 has no `feed`, one from before server#425 no `messages`.
+    const n = e.data[p] ?? (p === 'feed' || p === 'messages' ? 0 : undefined)
     if (typeof n !== 'number') return null
     out[p] = n
   }

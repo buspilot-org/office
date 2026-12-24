@@ -38,9 +38,11 @@ export const UPCOMING_DAYS = 60
  * vehicles' positions every 30 s while the tab is visible, live trips on
  * later days every 10 minutes, and everything else once per operator and
  * service date (see utils/todayRefresh). `paused` holds the poll, for example
- * while a dialog is open.
+ * while a dialog is open. `onMessages` is called when the messages with the
+ * crew may have changed (CrewToday.vue reads them): the page holds one
+ * stream for both.
  */
-export function useTodayData(options: { paused: () => boolean }) {
+export function useTodayData(options: { paused: () => boolean, onMessages?: () => void }) {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
   const op = useOperator()
@@ -321,6 +323,7 @@ export function useTodayData(options: { paused: () => boolean }) {
     }, ms)
   }
   const stream = useStaffStream((parts, fresh) => {
+    if (parts.includes('messages')) options.onMessages?.()
     // (Re)connected: changes may have been missed, unless just read.
     if (fresh) return Date.now() - lastPollAt < FRESH_ENOUGH_MS ? undefined : pollIn(0)
     const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
@@ -329,13 +332,17 @@ export function useTodayData(options: { paused: () => boolean }) {
   onBackOnline(() => pollIn(0))
   function startTimer() {
     clearInterval(timer)
-    timer = setInterval(poll, stream.live.value ? FALLBACK_MS : POLL_MS)
+    timer = setInterval(() => {
+      poll()
+      if (canRead()) options.onMessages?.()
+    }, stream.live.value ? FALLBACK_MS : POLL_MS)
   }
   watch(stream.live, startTimer)
   function onVisibility() {
     if (!visible()) return
     startTimer()
     poll()
+    if (canRead()) options.onMessages?.()
   }
   onMounted(() => {
     startTimer()

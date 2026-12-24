@@ -6,6 +6,7 @@
 import type { Database } from '~/types/database.types'
 import type { CsvContext, RecordRow, ShiftRow, VehicleChangeRow } from '~/utils/shiftLog'
 import type { OverlapNote } from '~/utils/shiftOverlap'
+import type { ShiftNote } from '~/utils/crewMessages'
 import { FRESH_ENOUGH_MS, SOON_MS } from '~/utils/staffStream'
 
 definePageMeta({ roles: ['owner', 'editor'] })
@@ -42,6 +43,8 @@ const notes = shallowRef<OverlapNote[]>([])
 // The shifts in those notes that the period leaves out.
 const notedShifts = shallowRef<ShiftRow[]>([])
 const knownShifts = computed(() => [...shifts.value, ...notedShifts.value])
+// What the crew wrote to the office (office#201). Not in the exports: a note may name a child.
+const crewNotes = shallowRef<ShiftNote[]>([])
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 // The first day whose driven routes the plan covers (server#365); null without a limit.
@@ -74,6 +77,18 @@ async function readOverlaps(operatorId: string): Promise<OverlapNote[]> {
     .order('id')
   if (err) throw err
   return data.filter(n => !putAway.has(n.id))
+}
+
+async function readCrewNotes(operatorId: string, shiftIds: readonly string[]): Promise<{ rows: ShiftNote[], truncated: boolean }> {
+  const parts = await Promise.all(chunked(shiftIds, CHANGE_ID_CHUNK).map(ids => fetchAllPages<ShiftNote>((a, b) => supabase
+    .from('shift_note')
+    .select(SHIFT_NOTE_COLUMNS)
+    .eq('operator_id', operatorId)
+    .in('shift_id', ids)
+    .order('written_at')
+    .order('id')
+    .range(a, b))))
+  return { rows: uniqueById(parts.flatMap(p => p.rows)), truncated: parts.some(p => p.truncated) }
 }
 
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
@@ -137,6 +152,9 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
     changesTruncated ||= c.truncated
   }
 
+  const written = await readCrewNotes(operatorId, shiftRows.map(x => x.id))
+  if (isStale()) return
+
   // Trips the shifts' vehicles started while a shift was open (each bus a
   // shift was on, for its own stretch).
   const vehicleIds = [...new Set([
@@ -168,13 +186,14 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   shifts.value = shiftRows
   notedShifts.value = notedRows
   notes.value = noteRows.filter(n => !putAway.has(n.id))
+  crewNotes.value = written.rows
   records.value = uniqueById(r.rows as unknown as RecordRow[])
   trips.value = tripRows
   // When only the plan could not be read, what is known of it stays; the server applies the limit anyway.
   if (!usage.error) routePlan.value = { operatorId, firstDay: historyFirstDay(parsePlanUsage(usage.data)) }
   changes.value = uniqueById(changeRows)
   options.value = new Map((items.data ?? []).map(i => [i.id, Array.isArray(i.options) ? i.options as { value: string, label: unknown }[] : []]))
-  truncated.value = s.truncated || r.truncated || tripsTruncated || changesTruncated
+  truncated.value = s.truncated || r.truncated || tripsTruncated || changesTruncated || written.truncated
   applied.value = range
   await staffNames.load(operatorId, isStale)
   if (isStale()) return
@@ -202,9 +221,35 @@ function checkOverlapsSoon() {
   }, SOON_MS)
 }
 useStaffStream((parts, fresh) => {
-  if (fresh ? Date.now() - lastReadAt >= FRESH_ENOUGH_MS : parts.includes('shifts')) checkOverlapsSoon()
+  const missed = fresh && Date.now() - lastReadAt >= FRESH_ENOUGH_MS
+  if (missed || (!fresh && parts.includes('shifts'))) checkOverlapsSoon()
+  if (missed || (!fresh && parts.includes('messages'))) checkCrewNotesSoon()
 })
-onBeforeUnmount(() => clearTimeout(soon))
+// The notes of the shifts shown, read alone when the crew wrote or deleted one.
+let notesSoon: ReturnType<typeof setTimeout> | undefined
+function checkCrewNotesSoon(ms = SOON_MS) {
+  clearTimeout(notesSoon)
+  notesSoon = setTimeout(async () => {
+    const operatorId = op.currentId.value
+    if (!operatorId) return
+    if (loading.value) return checkCrewNotesSoon()
+    const shown = shifts.value
+    const fresh = await readCrewNotes(operatorId, shown.map(s => s.id)).catch(() => null)
+    if (fresh && shifts.value === shown && op.currentId.value === operatorId) crewNotes.value = fresh.rows
+  }, ms)
+}
+const crewNotesByShift = computed(() => {
+  const map = new Map<string, ShiftNote[]>()
+  for (const n of crewNotes.value) map.set(n.shift_id, [...(map.get(n.shift_id) ?? []), n])
+  return map
+})
+function crewNoteDeleted(id: string) {
+  crewNotes.value = crewNotes.value.filter(n => n.id !== id)
+}
+onBeforeUnmount(() => {
+  clearTimeout(soon)
+  clearTimeout(notesSoon)
+})
 
 const resolvingId = ref<string | null>(null)
 async function resolveOverlap(id: string) {
@@ -464,6 +509,11 @@ function exportChecks(onlyAlcohol: boolean) {
               <span v-if="shiftTrips(s).length === 0" class="text-body-2 text-medium-emphasis">{{ t('shifts.noTrips') }}</span>
             </div>
             <div v-if="shiftTrips(s).some(trip => tripsTwice.has(trip.id))" class="text-caption text-medium-emphasis" data-testid="shift-trips-twice">{{ t('shifts.tripsTwice') }}</div>
+
+            <template v-if="crewNotesByShift.has(s.id)">
+              <div class="text-caption text-medium-emphasis mt-2">{{ t('crewNotes.title') }}</div>
+              <ShiftNotes :notes="crewNotesByShift.get(s.id)!" :name="name" @deleted="crewNoteDeleted" @changed="checkCrewNotesSoon(0)" />
+            </template>
 
             <template v-if="shiftRecords(s).length > 0 || shiftReusedAlcohol(s)">
               <div class="text-caption text-medium-emphasis mt-2">{{ t('shifts.checks') }}</div>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Operator settings (owners): display name per language, branding, languages,
-// time zone, default route visibility, and how long records are kept
-// (RetentionSettings, saved on its own). Staff are managed on the drivers
+// time zone, default route visibility, whether the crew may tell riders about
+// a delay and how long records are kept (CrewMessageSettings and
+// RetentionSettings, each saved on its own). Staff are managed on the drivers
 // page (invitations, names, removal).
 import type { Database } from '~/types/database.types'
 import type { Branding } from '~/utils/branding'
@@ -162,6 +163,7 @@ async function save() {
           <v-spacer />
           <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
         </div>
+        <CrewMessageSettings @reloaded="fill" />
         <RetentionSettings @reloaded="fill" />
       </v-col>
       <v-col cols="12" lg="5">
