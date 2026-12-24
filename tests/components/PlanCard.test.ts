@@ -45,4 +45,12 @@ describe('PlanCard', () => {
     expect(w.find('[data-testid="plan-days-full"]').exists()).toBe(false)
     expect(w.find('[data-testid="plan-no-timetables"]').exists()).toBe(false)
   })
+
+  it('says how far back the trip history goes', async () => {
+    const card = async (ent: Partial<PlanUsage['entitlements']>) => (await mountSuspended(PlanCard, { props: { usage: usage({}, ent), planName: 'Free' } })).find('[data-testid="plan-history"]')
+    expect((await card({ history_days: 7 })).text()).toBe('7 days, today included')
+    expect((await card({ history_days: null })).text()).toBe('Everything that is kept (no limit)')
+    // A server without this limit: no row at all.
+    expect((await card({})).exists()).toBe(false)
+  })
 })

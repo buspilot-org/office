@@ -2,10 +2,14 @@
 // operator_plan_usage). Limits are null when unlimited; while the server does
 // not enforce limits (limited false) everything is available.
 
+import { daysBefore } from './shiftLog'
+
 export interface PlanEntitlements {
   max_vehicles: number | null
   scheduled_routes: boolean
   active_days_per_month: number | null
+  /** Days of trip history, today included (server#365). Missing on an older server: no limit. */
+  history_days?: number | null
   fleet_features: boolean
   gtfs_publishing: boolean
   compliance: boolean
@@ -40,6 +44,18 @@ export function parsePlanUsage(value: unknown): PlanUsage | null {
 export function vehicleLimitReached(u: PlanUsage | null): boolean {
   const max = u?.limited ? u.entitlements.max_vehicles : null
   return max !== null && max !== undefined && u!.vehicles_counted_today >= max
+}
+
+/** Days of trip history the plan covers, today included (never less than today); null without a limit. */
+export function historyDaysCovered(u: PlanUsage | null): number | null {
+  const days = u?.limited ? u.entitlements.history_days : null
+  return typeof days === 'number' ? Math.max(days, 1) : null
+}
+
+/** The first service date whose trips the plan can look up, as the server counts; null without a limit. */
+export function historyFirstDay(u: PlanUsage | null): string | null {
+  const days = historyDaysCovered(u)
+  return days === null ? null : daysBefore(u!.today, days - 1)
 }
 
 /** Whether the plan's days this month are used up. */

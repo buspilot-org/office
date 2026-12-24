@@ -15,6 +15,7 @@ const { t, locale } = useI18n()
 const num = (x: number) => new Intl.NumberFormat(locale.value).format(x)
 const e = computed(() => props.usage.entitlements)
 const vehiclesFull = computed(() => vehicleLimitReached(props.usage))
+const historyDays = computed(() => historyDaysCovered(props.usage))
 const daysFull = computed(() => daysUsedUp(props.usage))
 </script>
 
@@ -47,6 +48,13 @@ const daysFull = computed(() => daysUsedUp(props.usage))
                   ? t('plan.daysUnlimited', { used: num(usage.days_used_this_month) })
                   : t('plan.daysOf', { used: num(usage.days_used_this_month), max: num(e.active_days_per_month) }) }}
                 <div class="text-caption text-medium-emphasis">{{ t('plan.daysHint') }}</div>
+              </td>
+            </tr>
+            <!-- An older server does not know this limit: nothing to say (server#365). -->
+            <tr v-if="e.history_days !== undefined">
+              <th scope="row">{{ t('plan.history') }}</th>
+              <td class="tabular" data-testid="plan-history">
+                {{ historyDays === null ? t('plan.historyUnlimited') : t('plan.historyDays', { n: num(historyDays) }) }}
               </td>
             </tr>
             <tr v-for="f in PLAN_FEATURES" :key="f">

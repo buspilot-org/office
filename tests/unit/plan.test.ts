@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysUsedUp, parsePlanUsage, vehicleLimitReached } from '../../app/utils/plan'
+import { daysUsedUp, historyDaysCovered, historyFirstDay, parsePlanUsage, vehicleLimitReached } from '../../app/utils/plan'
 import type { PlanUsage } from '../../app/utils/plan'
 
 const usage = (extra: Partial<PlanUsage> = {}, ent: Partial<PlanUsage['entitlements']> = {}): PlanUsage => ({
@@ -36,5 +36,20 @@ describe('plan usage', () => {
     expect(daysUsedUp(usage({}, { active_days_per_month: 8 }))).toBe(false)
     expect(daysUsedUp(usage())).toBe(false)
     expect(daysUsedUp(usage({ limited: false }, { active_days_per_month: 0 }))).toBe(false)
+  })
+
+  it('knows the first day of the trip history, today included', () => {
+    expect(historyFirstDay(usage({}, { history_days: 7 }))).toBe('2026-11-29')
+    expect(historyDaysCovered(usage({}, { history_days: 7 }))).toBe(7)
+    // Today is always covered, as on the server.
+    expect(historyFirstDay(usage({}, { history_days: 1 }))).toBe('2026-12-05')
+    expect(historyFirstDay(usage({}, { history_days: 0 }))).toBe('2026-12-05')
+  })
+
+  it('has no first day without a limit, or when an older server does not know it', () => {
+    expect(historyFirstDay(usage({}, { history_days: null }))).toBeNull()
+    expect(historyFirstDay(usage())).toBeNull()
+    expect(historyFirstDay(usage({ limited: false }, { history_days: 7 }))).toBeNull()
+    expect(historyFirstDay(null)).toBeNull()
   })
 })
