@@ -190,6 +190,8 @@
     "offRoute": "{vehicle} is off route (since {since}).",
     "stale": "No new position from {vehicle} since {time}.",
     "noPosition": "No position from {vehicle} during its trip.",
+    "twoShifts": "Two shifts overlap on {vehicle}, so its position is not shown.",
+    "seeStatus": "See bus status",
     "trips": "Trips per vehicle",
     "noVehicle": "No vehicle assigned",
     "liveTrip": "Live trip",
@@ -982,6 +984,7 @@
     "now": "now",
     "tookOverFrom": "Handed over from {person} ({vehicle}, driving since {time})",
     "busScreenStarted": "Started on the bus screen",
+    "startedOffline": "Started without signal and sent later",
     "startedOn": "(started on {vehicle})",
     "busChangedBack": "(bus changed during the shift)",
     "busChanges": "Bus changes",
@@ -1000,12 +1003,25 @@
     "trips": "Trips",
     "trip": "Trip",
     "noTrips": "No trips",
+    "tripsTwice": "Another shift was on this bus at the same time, so some trips are listed with both shifts.",
     "checks": "Checks",
     "empty": "No shifts in this period",
     "emptyText": "Shifts appear here when staff check in on a vehicle in Buspilot Crew.",
     "routesPlan": "With your plan, the route driven can be saved for trips from {date} on.",
     "rangeChanged": "You changed the dates. Press \"Show\" to see that period; the export also uses the period shown.",
     "truncated": "This period has too many entries to show them all. Please choose a shorter period, for example one month, and export it month by month."
+  },
+  "shiftOverlap": {
+    "title": "Two drivers' shifts overlap on the same bus",
+    "line": "{vehicle}, {a} and {b}, {from} to {to}",
+    "lineOpen": "{vehicle}, {a} and {b}, since {from}",
+    "riders": "Until one of the two shifts ends, riders see the timetable only, not where the bus is. Please ask the driver who is not on this bus to end their shift in Buspilot Crew.",
+    "whatToDo": "If one of them drove another bus, please check the shift log below. When it is clear, press \"Sorted out\".",
+    "sortedOut": "Sorted out",
+    "sortedOutNotice": "Marked as sorted out",
+    "showDay": "Show this day",
+    "withOther": "Overlaps with {person}'s shift ({from} to {to})",
+    "withOtherOpen": "Overlaps with {person}'s shift (since {from})"
   },
   "endedHow": {
     "by_hand": "Ended",
@@ -1030,6 +1046,7 @@
     "handover": "Handed over from",
     "handoverId": "Handover driver ID",
     "busScreen": "Started on the bus screen",
+    "startedOffline": "Started without signal",
     "busScreenAnswered": "Answered on the bus screen",
     "yes": "Yes",
     "no": "No",
@@ -1273,6 +1290,7 @@
     "title": "Bus status",
     "subtitle": "Check that today's buses are visible to riders. Updates every 30 seconds.",
     "refresh": "Refresh",
+    "seeShifts": "See the shift log",
     "updated": "Updated {time}",
     "notConfigured": "This page is not available yet. Please contact the Buspilot team.",
     "allGood": "All buses are fine.",
@@ -1317,6 +1335,7 @@
     },
     "riders": {
       "yes": "Riders can see it",
+      "timetableOnly": "Riders see the timetable only",
       "no": "Riders can't see it",
       "noTrip": "No trip right now",
       "unknown": "Can't check"
@@ -1337,6 +1356,8 @@
     "problem": {
       "no_position": "The bus's position isn't arriving. Call the crew and ask them to check that the app is open.",
       "no_shift": "It's time for a trip, but no one has started a shift on this bus. Call the crew and ask them to start the shift in the app.",
+      "two_shifts": "Two drivers' shifts overlap on this bus. Until one of them ends, riders see the timetable only, not where the bus is. Please ask the driver who is not on this bus to end their shift in Buspilot Crew.",
+      "one_driver_two_shifts": "The same person has two open shifts on this bus. Until one of them ends, riders see the timetable only, not where the bus is. Please ask them to end the one they no longer use in Buspilot Crew.",
       "riders_no_audience": "No rider group can see this route. Add the route to a group under \"Audiences and invite codes\".",
       "riders_no_members": "No one has joined this route's rider groups yet. Hand out the invite code to riders.",
       "riders_route_inactive": "This route is not active. Set it to \"Active\" under \"Routes and stops\".",
@@ -1764,6 +1785,7 @@
       "operator_link": "Operator link",
       "public_route_member": "Public route member",
       "shared_phone": "Shared phone",
+      "shift_overlap": "Note about overlapping shifts",
       "other": "Other settings"
     },
     "banner": "The Buspilot team can edit your settings until {when}.",

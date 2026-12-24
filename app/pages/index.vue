@@ -30,7 +30,7 @@ const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!
 
 // What is read when: see utils/todayRefresh (office#115).
 const {
-  today, now, instances, upcomingLive, vehicles, states, patternStops, plannedStops, plannedOnly,
+  today, now, instances, upcomingLive, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
   routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
 } = useTodayData({ paused: () => liveDialog.value || cancelOpen.value })
 
@@ -40,7 +40,7 @@ const vehicleName = (id: string | null) => (id ? vehicles.value.find(v => v.id =
 
 const viewInstances = computed(() => instances.value.map(i => ({ ...i, start_time: i.trip?.start_time ?? null })))
 const warnings = computed<Warning[]>(() =>
-  computeWarnings(viewInstances.value, states.value, now.value, Number(config.public.stalePositionSeconds)),
+  computeWarnings(viewInstances.value, states.value, now.value, Number(config.public.stalePositionSeconds), shared.value),
 )
 const groups = computed(() => [...groupByVehicle(viewInstances.value).entries()])
 /** Per bus that is outside its trips: what its card says (office#18). */
@@ -163,7 +163,7 @@ async function cancelLive() {
       <v-alert
         v-for="w in warnings"
         :key="`${w.kind}-${w.tripInstanceId}`"
-        type="warning"
+        :type="w.kind === 'two_shifts' ? 'info' : 'warning'"
         variant="tonal"
         density="compact"
         class="mb-2"
@@ -171,6 +171,10 @@ async function cancelLive() {
       >
         <template v-if="w.kind === 'off_route'">
           {{ t('today.offRoute', { vehicle: vehicleName(w.vehicleId), since: formatClock(w.since, op.timezone.value) }) }}
+        </template>
+        <template v-else-if="w.kind === 'two_shifts'">
+          {{ t('today.twoShifts', { vehicle: vehicleName(w.vehicleId) }) }}
+          <NuxtLink to="/status" class="ms-1">{{ t('today.seeStatus') }}</NuxtLink>
         </template>
         <template v-else>
           {{ w.lastSeen

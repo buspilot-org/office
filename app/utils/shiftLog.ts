@@ -23,6 +23,8 @@ export interface ShiftRow {
   started_by: string | null
   /** Started on the bus's own screen (server#269); optional for older test rows. */
   bus_screen?: boolean
+  /** Started on the phone without signal and sent later (office#189); optional for older test rows. */
+  started_offline?: boolean
   ended_at: string | null
   ended_how: EndedHow | null
   ended_by: string | null
@@ -198,6 +200,17 @@ export function tripsInShift<T extends TripLike>(
     .sort((a, b) => a.started_at!.localeCompare(b.started_at!))
 }
 
+/**
+ * Trips listed with more than one shift: two shifts can share a bus at the
+ * same time (office#189), and which of them drove the trip is not known.
+ */
+export function tripsInSeveralShifts(tripIdsByShift: readonly (readonly string[])[]): Set<string> {
+  const seen = new Set<string>()
+  const several = new Set<string>()
+  for (const id of tripIdsByShift.flat()) (seen.has(id) ? several : seen).add(id)
+  return several
+}
+
 /** How long a passing shift-start check counts (server: private.shift_start_check_max_age). */
 export const SHIFT_START_CHECK_MAX_AGE_MS = 60 * 60 * 1000
 
@@ -346,7 +359,7 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
   // Names are the people's own and may change, and two people may share one;
   // the IDs never do (server#202), so each name column has an ID column
   // (office#109).
-  const header = ['vehicle', 'busChanges', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'busScreen', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
+  const header = ['vehicle', 'busChanges', 'startedAt', 'endedAt', 'endedHow', 'driver', 'driverId', 'busScreen', 'startedOffline', 'assistants', 'assistantIds', 'tracking', 'trips', 'handover', 'handoverId'].map(k => csvHeader(k, ctx))
   // Who handed a shift's vehicle over: its last driver to join (the driver
   // may change during a shift), else who started it.
   const driverOf = (s: ShiftRow) => sortedCrew(s.shift_crew).filter(c => c.role === 'driver').at(-1)?.user_id ?? s.started_by ?? null
@@ -368,6 +381,8 @@ export function shiftsCsv(shifts: readonly ShiftRow[], trips: readonly (TripLike
       driverCrew.map(c => c.user_id).join(' / '),
       // Started on a bus screen: picked by name, without a PIN (office#134).
       s.bus_screen ? ctx.t('csv.yes') : ctx.t('csv.no'),
+      // Started without signal: the time is the driver's own (office#189).
+      s.started_offline ? ctx.t('csv.yes') : ctx.t('csv.no'),
       assistantCrew.map(c => ctx.name(c.user_id)).join(' / '),
       assistantCrew.map(c => c.user_id).join(' / '),
       crew.some(c => c.tracking) || s.tracking_device_id ? ctx.t('csv.yes') : ctx.t('csv.no'),

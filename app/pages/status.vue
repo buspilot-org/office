@@ -6,7 +6,7 @@
 // engine answers with status codes (GET /v1/staff/operators/:id/status,
 // server#31); this page turns them into plain words. Owners and editors.
 import type { Database } from '~/types/database.types'
-import type { EngineStatus, OpenShiftRow, VehicleProblem, VehicleStatusRow } from '~/utils/systemStatus'
+import type { EngineStatus, OpenShiftRow, StatusShift, VehicleProblem, VehicleStatusRow } from '~/utils/systemStatus'
 import { buildStatusRows, engineBaseUrl, minutesAgo, serviceProblems } from '~/utils/systemStatus'
 import { FRESH_ENOUGH_MS, MIN_GAP_MS, SOON_MS } from '~/utils/staffStream'
 
@@ -55,7 +55,7 @@ const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId,
     reference.vehicles(operatorId),
     supabase
       .from('shift')
-      .select('id, vehicle_id, started_at, started_by, shift_crew(user_id, role, left_at), shift_check(checked_at, status, result)')
+      .select('id, vehicle_id, started_at, started_by, tracking_device_id, shift_crew(user_id, role, left_at), shift_check(checked_at, status, result)')
       .eq('operator_id', operatorId)
       .is('ended_at', null),
     fetchEngine(operatorId).then(
@@ -142,10 +142,9 @@ const busesWithProblems = computed(() => rows.value.filter(r => r.problems.lengt
 
 const clock = (iso: string) => formatClock(iso, op.timezone.value)
 
-function crewLine(r: VehicleStatusRow): string {
-  if (!r.shift) return t('status.noShift')
-  const names = [r.shift.driverId, ...r.shift.assistantIds].map(id => staffNames.label(id)).join('・')
-  return t('status.onShift', { names, time: clock(r.shift.since) })
+function crewLine(s: StatusShift): string {
+  const names = [s.driverId, ...s.assistantIds].map(id => staffNames.label(id)).join('・')
+  return t('status.onShift', { names, time: clock(s.since) })
 }
 
 function positionLine(r: VehicleStatusRow): string {
@@ -172,23 +171,25 @@ function tripLine(r: VehicleStatusRow): string {
   return t(key, { name: tripName(r), time: at ? clock(at) : '' })
 }
 
+// Two phones send for the bus: riders see its trip, but not where it is (office#189).
+const SHARED: readonly VehicleProblem[] = ['two_shifts', 'one_driver_two_shifts']
+const timetableOnly = (r: VehicleStatusRow) => r.problems.some(p => SHARED.includes(p))
 function ridersLine(r: VehicleStatusRow): string {
-  if (r.riders === 'yes') return t('status.riders.yes')
+  if (r.riders === 'yes') return t(timetableOnly(r) ? 'status.riders.timetableOnly' : 'status.riders.yes')
   if (r.riders === 'no') return t('status.riders.no')
   if (r.riders === 'no_trip') return t('status.riders.noTrip')
   return t('status.riders.unknown')
 }
 
-function checkLine(r: VehicleStatusRow): string {
-  if (!r.shift) return ''
-  const c = r.check
+function checkLine(s: StatusShift): string {
+  const c = s.check
   if (!c) return t('status.check.none')
   if (c.status === 'ok') return t('status.check.ok', { time: clock(c.at) })
   return t('status.check.warn', { time: clock(c.at), what: c.first ? t(`status.checkItem.${c.first}`) : '' }, c.warnings.length)
 }
 
 const problemText = (p: VehicleProblem) => t(`status.problem.${p}`)
-const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' ? 'on-time' : r.riders === 'no' ? 'delayed' : 'unknown')
+const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' && !timetableOnly(r) ? 'on-time' : r.riders === 'no' ? 'delayed' : 'unknown')
 </script>
 
 <template>
@@ -234,7 +235,7 @@ const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' ? 'on-time' : r.
         <v-alert
           v-for="p in r.problems"
           :key="p"
-          type="warning"
+          :type="SHARED.includes(p) ? 'info' : 'warning'"
           variant="tonal"
           density="compact"
           class="mb-2"
@@ -242,12 +243,15 @@ const ridersTone = (r: VehicleStatusRow) => (r.riders === 'yes' ? 'on-time' : r.
           :data-problem="p"
         >
           {{ problemText(p) }}
+          <NuxtLink v-if="SHARED.includes(p)" to="/shifts" class="ms-1">{{ t('status.seeShifts') }}</NuxtLink>
         </v-alert>
         <div class="status-lines">
-          <div><v-icon size="small" icon="mdi-account-tie" class="mr-1" />{{ crewLine(r) }}</div>
+          <div v-if="r.shifts.length === 0" data-testid="status-crew"><v-icon size="small" icon="mdi-account-tie" class="mr-1" />{{ t('status.noShift') }}</div>
+          <div v-for="s in r.shifts" :key="s.id" data-testid="status-crew"><v-icon size="small" icon="mdi-account-tie" class="mr-1" />{{ crewLine(s) }}</div>
           <div data-testid="status-position"><v-icon size="small" icon="mdi-map-marker-radius-outline" class="mr-1" />{{ positionLine(r) }}</div>
           <div data-testid="status-trip"><v-icon size="small" icon="mdi-bus-clock" class="mr-1" />{{ tripLine(r) }}</div>
-          <div v-if="r.shift" data-testid="status-check"><v-icon size="small" icon="mdi-clipboard-check-outline" class="mr-1" />{{ checkLine(r) }}</div>
+          <!-- With two shifts, whose phone it is. -->
+          <div v-for="s in r.shifts" :key="s.id" data-testid="status-check"><v-icon size="small" icon="mdi-clipboard-check-outline" class="mr-1" /><template v-if="r.shifts.length > 1">{{ staffNames.label(s.driverId) }} · </template>{{ checkLine(s) }}</div>
         </div>
       </v-card-text>
     </v-card>

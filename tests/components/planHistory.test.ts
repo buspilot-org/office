@@ -10,6 +10,8 @@ import { fakeSupabase } from './fakeSupabase'
 
 let fake = fakeSupabase()
 mockNuxtImport('useSupabaseClient', () => () => fake.client)
+// The shift log follows the engine's push stream (office#189); not needed here.
+mockNuxtImport('useStaffStream', () => () => ({ live: ref(false) }))
 
 const today = dateInTimeZone(new Date(), 'Asia/Tokyo')
 const long = (date: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))

@@ -31,7 +31,7 @@ export const SUPPORT_TABLES = [
   'checklist', 'checklist_item', 'planned_shift', 'planned_shift_trip', 'public_code', 'invite_code', 'tag',
   'tracking_device', 'vehicle_credential', 'checklist_record', 'checklist_vehicle', 'audience_route', 'trip_instance_audience',
   'route_recording', 'print_sheet', 'operator_link', 'public_route_member',
-  'shared_phone',
+  'shared_phone', 'shift_overlap',
 ] as const
 
 export function supportTableKey(table: string): string {

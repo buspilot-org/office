@@ -424,8 +424,8 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     expect(shiftLines).toHaveLength(2)
     expect(shiftLines.some(l => l.includes('e2e 田中') && l.includes('e2e 佐藤') && l.includes('引き継ぎ'))).toBe(true)
     // Started in Buspilot Crew, not on a bus screen (office#134).
-    expect(shiftsCsv.split('\r\n')[0]).toContain('運転手のID,バス用画面で開始,添乗員')
-    expect(shiftLines.some(l => l.includes(`e2e 田中,${driverId},いいえ,`))).toBe(true)
+    expect(shiftsCsv.split('\r\n')[0]).toContain('運転手のID,バス用画面で開始,電波のない場所で開始,添乗員')
+    expect(shiftLines.some(l => l.includes(`e2e 田中,${driverId},いいえ,いいえ,`))).toBe(true)
 
     // Confirm the failed check (the owner did not make it); the driver may start again.
     await failedRow.getByTestId('confirm-record').click()
@@ -437,6 +437,105 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
   }
   finally {
     // Back to the names the browsing accounts have (global setup).
+    await setDisplayName(driverId, E2E_LIVE_DRIVER_NAME)
+    await setDisplayName(editorId, E2E_EDITOR_NAME)
+  }
+})
+
+test('shift log: two drivers on one bus, one started without signal (office#189)', async ({ page }) => {
+  const driverId = await ensureStaff(E2E_LIVE_DRIVER_EMAIL, 'driver')
+  const editorId = await ensureStaff(E2E_EDITOR_EMAIL, 'editor')
+  const [driver, editor] = await Promise.all([tokenOf(DRIVER_STATE), tokenOf(EDITOR_STATE)])
+  await setDisplayName(driverId, 'e2e 田中')
+  await setDisplayName(editorId, 'e2e 佐藤')
+  const name = label('重なり')
+  try {
+    const [vehicle] = await api('/rest/v1/vehicle', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ operator_id: OPERATOR_ID, name, sign_in_required: true }),
+    }) as { id: string }[]
+    const vehicleId = vehicle!.id
+    await api('/rest/v1/driver_vehicle', { method: 'POST', body: JSON.stringify({ operator_id: OPERATOR_ID, user_id: driverId, vehicle_id: vehicleId }) })
+    // The editor's shift arrives first; the driver's, started before it
+    // without signal, comes later.
+    const start = (token: string, minutesAgo: number, device: string) => rpc<{ status: string, shift: { id: string } }>(token, 'start_shift', {
+      p_vehicle_id: vehicleId,
+      p_device_id: device,
+      p_client_id: crypto.randomUUID(),
+      p_started_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    })
+    const first = await start(editor, 20, crypto.randomUUID())
+    const second = await start(driver, 40, crypto.randomUUID())
+    expect([first.status, second.status]).toEqual(['started', 'started'])
+    const owner = await tokenOf(OWNER_STATE)
+    const serviceDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date())
+    const trip = await rpc<{ id: string }>(owner, 'save_live_trip', { p_operator_id: OPERATOR_ID, p_title: { ja: label('遠足') }, p_vehicle_id: vehicleId, p_service_date: serviceDate })
+    const running = await asUser(owner, `/rest/v1/trip_instance?id=eq.${trip.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'active', started_at: new Date(Date.now() - 10 * 60_000) }) })
+    expect(running.ok).toBe(true)
+
+    await open(page, '/shifts', '乗務記録')
+    const note = page.getByTestId('shift-overlap').filter({ hasText: name })
+    await expect(note).toContainText('2人の乗務が同じ車両で重なっています')
+    await expect(note.getByTestId('shift-overlap-line')).toHaveText(new RegExp(`${name}、e2e 田中 と e2e 佐藤、\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} から`))
+    await expect(note.getByTestId('shift-overlap-riders')).toContainText('時刻表だけが表示され')
+    const card = (id: string) => page.locator(`[data-testid="shift-card"][data-shift-id="${id}"]`)
+    for (const [id, other] of [[first.shift.id, 'e2e 田中'], [second.shift.id, 'e2e 佐藤']] as const) {
+      await expect(card(id).getByTestId('shift-overlap-mark')).toContainText(`${other} の乗務と重なっています`)
+      await expect(card(id).getByTestId('shift-started-offline')).toContainText('電波のない場所で開始')
+      await expect(card(id).getByTestId('shift-trips-twice')).toBeVisible()
+    }
+
+    await page.getByTestId('export-menu').click()
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-shifts').click()])
+    const csv = await readFile((await download.path())!, 'utf8')
+    expect(csv.split('\r\n').filter(l => l.includes(name) && l.includes(',いいえ,はい,'))).toHaveLength(2)
+
+    // Today: not "no new position", which would send staff to the phones.
+    await page.goto('/')
+    const today = page.getByTestId('warning').filter({ hasText: name })
+    await expect(today).toContainText('2つの乗務が重なっている')
+    await expect(today).toHaveCount(1)
+
+    // Status: both crews on the bus, and what riders see. The engine (mocked)
+    // only says who may see the trip.
+    await page.route(/\/v1\/staff\/operators\/[0-9a-f-]+\/status$/, route => route.fulfill({ json: {
+      v: 1,
+      generatedAt: new Date().toISOString(),
+      service: { status: 'ok', positions: 'ok', database: 'ok', riderData: 'fresh', push: 'available' },
+      vehicles: [{
+        id: vehicleId,
+        followed: true,
+        position: { status: 'old', receivedAt: null, fixAt: null, ageS: 600, from: 'this_shift' },
+        trip: { status: 'running', reason: null, forVehicle: 'own', tripInstanceId: trip.id, kind: 'live' },
+        riders: { status: 'visible', reason: null, public: false, audiences: 1, members: 3, followers: 1 },
+      }],
+    } }))
+    await open(page, '/status', '運行状況')
+    const bus = page.locator(`[data-testid="status-vehicle"][data-vehicle-id="${vehicleId}"]`)
+    await expect(bus.getByTestId('status-crew')).toHaveCount(2)
+    await expect(bus.getByTestId('status-crew').first()).toContainText('e2e 田中')
+    await expect(bus.locator('[data-problem="two_shifts"]')).toContainText('時刻表だけが表示され')
+    await expect(bus.getByTestId('status-problem')).toHaveCount(1)
+    await expect(bus.getByTestId('status-riders')).toHaveText('時刻表だけ見えています')
+
+    // One shift ends: the note stays, with the time, and riders see the bus again.
+    await rpc(driver, 'end_shift', { p_shift_id: second.shift.id })
+    await open(page, '/shifts', '乗務記録')
+    await expect(note.getByTestId('shift-overlap-line')).toContainText('〜')
+    await expect(note.getByTestId('shift-overlap-riders')).toHaveCount(0)
+
+    await note.getByTestId('shift-overlap-resolve').click()
+    await expect(note).toHaveCount(0)
+    await expect(card(first.shift.id).getByTestId('shift-overlap-mark')).toHaveCount(0)
+    await page.reload()
+    await expect(card(first.shift.id)).toBeVisible()
+    await expect(note).toHaveCount(0)
+    // Putting the note away changes no shift.
+    expect(await select('shift', `id=eq.${first.shift.id}&ended_at=is.null&select=id`)).toHaveLength(1)
+  }
+  finally {
+    await api(`/rest/v1/trip_instance?${like('title->>ja')}`, { method: 'DELETE' })
     await setDisplayName(driverId, E2E_LIVE_DRIVER_NAME)
     await setDisplayName(editorId, E2E_EDITOR_NAME)
   }
@@ -490,7 +589,7 @@ test('shift log: save the route a finished trip drove (office#34)', async ({ pag
 
     await card.getByTestId('driven-route').filter({ hasText: '回送' }).click()
     await page.getByTestId('driven-route-gpx').click()
-    await expect(page.getByText('この運行の走行ルートは残っていません。')).toBeVisible()
+    await expect(page.getByText('この運行には、保存できる走行ルートがありません。')).toBeVisible()
   }
   finally {
     await api(`/rest/v1/trip_track?vehicle_name=eq.${encodeURIComponent(name)}`, { method: 'DELETE' })

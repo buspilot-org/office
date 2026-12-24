@@ -24,6 +24,8 @@ describe('computeWarnings', () => {
   it('reports a stale or missing position during an active trip', () => {
     expect(computeWarnings([base], [{ vehicle_id: 'v1', recorded_at: '2026-11-22T22:30:00Z' }], now, 120)[0]).toMatchObject({ kind: 'stale_position', lastSeen: '2026-11-22T22:30:00Z' })
     expect(computeWarnings([base], [], now, 120)[0]).toMatchObject({ kind: 'stale_position', lastSeen: null })
+    // Two shifts share the bus: not the phone's fault (office#189).
+    expect(computeWarnings([base], [], now, 120, new Set(['v1']))).toEqual([{ kind: 'two_shifts', tripInstanceId: base.id, vehicleId: 'v1' }])
   })
 
   it('ignores fresh positions and trips that are not running', () => {

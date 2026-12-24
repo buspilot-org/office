@@ -173,8 +173,8 @@ describe('CSV', () => {
   it('exports one row per shift', () => {
     const csv = shiftsCsv([shift], [{ id: 't1', vehicle_id: 'v1', started_at: '2026-11-28T23:00:00Z', ended_at: null, label: '08:00 A' }], ctx)
     const [header, row] = csv.trim().split('\r\n')
-    expect(header).toBe('csv.vehicle,csv.busChanges,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.busScreen,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
-    expect(row).toBe('Bus 1,,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,csv.no,N:u2,u2,csv.yes,08:00 A,,')
+    expect(header).toBe('csv.vehicle,csv.busChanges,csv.startedAt (Asia/Tokyo),csv.endedAt (Asia/Tokyo),csv.endedHow,csv.driver,csv.driverId,csv.busScreen,csv.startedOffline,csv.assistants,csv.assistantIds,csv.tracking,csv.trips,csv.handover,csv.handoverId')
+    expect(row).toBe('Bus 1,,2026-11-29 07:40,2026-11-29 12:00,endedHow.automatic,N:u1,u1,csv.no,csv.no,N:u2,u2,csv.yes,08:00 A,,')
     // A handover names the person who handed over, with their ID (office#109).
     const next: ShiftRow = { ...shift, id: 's2', takeover_of: 's1', shift_crew: [{ user_id: 'u3', role: 'driver', tracking: false, joined_at: shift.ended_at!, left_at: null }] }
     const rows = shiftsCsv([next, shift], [], ctx).trim().split('\r\n')
@@ -235,9 +235,15 @@ describe('CSV', () => {
     expect(answeredAgain({ ...short, user_id: 'u1', confirmed_by: 'u9' })).toBe(false)
   })
 
+  it('marks shifts started without signal (office#189)', () => {
+    const [header, row] = shiftsCsv([{ ...shift, started_offline: true }], [], ctx).trim().split('\r\n')
+    expect(header).toContain(',csv.busScreen,csv.startedOffline,csv.assistants,')
+    expect(row).toContain(',N:u1,u1,csv.no,csv.yes,N:u2,u2,')
+  })
+
   it('marks shifts started on a bus screen (office#134)', () => {
     const [, row] = shiftsCsv([{ ...shift, bus_screen: true }], [], ctx).trim().split('\r\n')
-    expect(row).toContain(',N:u1,u1,csv.yes,N:u2,u2,')
+    expect(row).toContain(',N:u1,u1,csv.yes,csv.no,N:u2,u2,')
   })
 
   it('marks records answered on a bus screen, also a failed one with no shift (office#134)', () => {
