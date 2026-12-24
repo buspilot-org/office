@@ -87,7 +87,7 @@ describe('useStaffStream', () => {
     opened[0]!.push(': ping\n\nretry: 5000\n\nevent: staff\ndata: {"topic":"staff:op1","v":1,')
     opened[0]!.push('"trips":0,"positions":0,"shifts":0}\n\n')
     await flushPromises()
-    expect(changes).toEqual([[['trips', 'positions', 'shifts'], true]])
+    expect(changes).toEqual([[['trips', 'positions', 'shifts', 'feed'], true]])
     expect(live()).toBe(true)
     opened[0]!.push(staff(0, 1, 0))
     await flushPromises()

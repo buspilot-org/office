@@ -1701,6 +1701,7 @@
     "settings": "Settings",
     "enabled": "Publish the timetable data",
     "enabledHint": "If this is on, your data is published once we are ready. You can switch it off at any time.",
+    "enabledHintLive": "Your file goes online about 5 minutes after you save. You can switch this off at any time: the file is then removed, but copies that others have already downloaded cannot be taken back.",
     "notInPlan": "Your current plan does not include publishing timetable data.",
     "website": "Website",
     "websiteHint": "The address of your page for riders. Needed to publish.",
@@ -1737,6 +1738,40 @@
       "english": "An English name would help"
     },
     "partial": "Some routes or stops could not be loaded. Please reload the page.",
-    "operatorName": "Your organisation has no Japanese name. Enter it here:"
+    "operatorName": "Your organisation has no Japanese name. Enter it here:",
+    "feed": {
+      "title": "The published file",
+      "state": {
+        "off": "Publishing is off. No file is online.",
+        "removing": "The file is being removed. This usually takes a few seconds.",
+        "preparing": "The file is being prepared. It is usually online after about 5 minutes.",
+        "updating": "Your file is online. A new version is being prepared.",
+        "online": "Your file is online. Last updated {since}, with the timetable up to {until}.",
+        "blocked": "The new file could not be published yet. Please look at the points below.",
+        "error": "The check of the new file did not work. We try again automatically; you don't need to do anything."
+      },
+      "earlier": "The earlier file of {since} is still online.",
+      "nothing": "No file is online at the moment.",
+      "stale": "The file has not been checked for more than a day, so recent changes may be missing. Please let us know:",
+      "address": "Address of the file",
+      "addressHint": "Route planners and map services fetch the timetable from this address. It stays the same.",
+      "copy": "Copy the address",
+      "copied": "Address copied",
+      "copyFailed": "Copying did not work. Please select the address and copy it.",
+      "delay": "Changes to the timetable are online about 5 minutes after the last one.",
+      "problems": {
+        "missing": "Names, readings or fares are missing. You can see which ones under \"What is published\".",
+        "no-trips": "No trip runs in the next three months.",
+        "no-trips-soon": "No trip runs in the next 7 days.",
+        "holidays-missing": "The coming national holidays are missing. We have to add them; please contact support.",
+        "pattern-too-short": "\"{name}\" has fewer than two stops, so its trips are left out.",
+        "pattern-time-backwards": "\"{name}\": a time at a stop is earlier than at the stop before.",
+        "trip-no-japanese-destination": "The destination \"{name}\" has no Japanese name, so it is not shown. Trips: {n}",
+        "other": "There is a problem in the file that we have to solve. Please contact support."
+      },
+      "hints": "Worth improving ({n})",
+      "details": "Details for support",
+      "detailsHint": "What the automatic checks noted. You don't need to do anything about it."
+    }
   }
 }
