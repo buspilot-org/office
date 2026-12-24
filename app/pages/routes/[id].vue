@@ -307,6 +307,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
       </div>
 
       <PublicQrCard :route-id="route.id" :route-name="route.name" :stops="routeStops" :visibility="visibility" :active="route.active" />
+      <ReadableLinksCard :route-id="route.id" :route-name="route.name" :stops="routeStops" :visibility="visibility" :active="route.active" />
 
       <RouteDialog v-model="dialog" :route="route" @saved="reload" />
       <PatternStopsDialog

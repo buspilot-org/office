@@ -46,7 +46,7 @@ export function publicPath(kind: SheetKind, code: string): string {
   return `/${kind === 'route' ? 'r' : 's'}/${code}`
 }
 
-function siteOrigin(base: string): string {
+export function siteOrigin(base: string): string {
   try {
     return new URL(base).origin
   }
