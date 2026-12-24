@@ -1740,7 +1740,7 @@
     "partial": "Some routes or stops could not be loaded. Please reload the page.",
     "operatorName": "Your organisation has no Japanese name. Enter it here:",
     "feed": {
-      "title": "The file for publishing",
+      "title": "Your timetable file",
       "state": {
         "off": "Publishing is off. No file is online.",
         "removing": "The file is being removed. This usually takes a few seconds.",

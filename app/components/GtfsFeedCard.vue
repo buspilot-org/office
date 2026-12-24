@@ -99,10 +99,12 @@ const { live } = useStaffStream((parts, fresh) => {
   if (fresh ? Date.now() - startedAt >= FRESH_ENOUGH_MS : parts.includes('feed')) readIn(fresh ? 0 : SOON_MS)
 })
 function poll() {
-  if (document.visibilityState !== 'visible' || !isOnline() || state.value === 'off' || state.value === 'not-in-plan') return
+  if (document.visibilityState !== 'visible' || !isOnline()) return
+  // Nothing published: only a colleague or a new plan can change it.
+  const idle = state.value === 'off' || state.value === 'not-in-plan'
   // While something is about to happen also with the stream: an older engine
   // does not announce builds.
-  if (Date.now() - startedAt >= (live.value && !waiting.value ? FALLBACK_MS : FEED_POLL_MS) - SOON_MS) void refresh()
+  if (Date.now() - startedAt >= (idle || (live.value && !waiting.value) ? FALLBACK_MS : FEED_POLL_MS) - SOON_MS) void refresh()
 }
 const timer = setInterval(poll, FEED_POLL_MS)
 onMounted(() => document.addEventListener('visibilitychange', poll))
@@ -113,6 +115,8 @@ onBeforeUnmount(() => {
 })
 // Saved: a file that has to go is gone within seconds.
 watch(() => props.savedAt, () => {
+  // What was read before is no longer true.
+  readAt.value = 0
   void refresh()
   readIn(SOON_MS)
 })

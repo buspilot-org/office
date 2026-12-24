@@ -166,7 +166,7 @@ describe('updates by itself', () => {
     expect(state(w)).toContain('Your file is online')
     w.unmount()
   })
-  it('without the stream every minute, with it every five, and never while off', async () => {
+  it('without the stream every minute, with it every five, as while off', async () => {
     const w = await card()
     await pass(4 * 60_000)
     expect(reads()).toBe(1)
@@ -181,8 +181,16 @@ describe('updates by itself', () => {
     const off = await card()
     const before = reads()
     await pass(10 * 60_000)
-    expect(reads()).toBe(before)
+    expect(reads()).toBe(before + 2)
     off.unmount()
+  })
+  it('saved, but not read: the error, not what was true before', async () => {
+    const w = await card()
+    usage = { data: null, error: { message: 'no plan' } }
+    await w.setProps({ savedAt: '2026-12-24T05:00:00Z' } as never)
+    await flushPromises()
+    expect([w.text().includes('no plan'), has(w, 'state'), has(w, 'address')]).toEqual([true, false, false])
+    w.unmount()
   })
   it('a colleague switched it off, or on: the announced change shows it', async () => {
     const w = await card()
