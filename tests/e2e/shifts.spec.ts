@@ -519,11 +519,27 @@ test('shift log: two drivers on one bus, one started without signal (office#189)
     await expect(bus.getByTestId('status-problem')).toHaveCount(1)
     await expect(bus.getByTestId('status-riders')).toHaveText('時刻表だけ見えています')
 
-    // One shift ends: the note stays, with the time, and riders see the bus again.
+    // One driver changes to another bus: the note keeps the bus both were on,
+    // now with the time, and riders see it again (server#416).
+    const [other] = await api('/rest/v1/vehicle', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ operator_id: OPERATOR_ID, name: label('別の車両'), sign_in_required: true }),
+    }) as { id: string }[]
+    await api('/rest/v1/driver_vehicle', { method: 'POST', body: JSON.stringify({ operator_id: OPERATOR_ID, user_id: driverId, vehicle_id: other!.id }) })
+    await passStartChecks(driver, other!.id)
+    const moved = await rpc<{ status: string }>(owner, 'change_shift_vehicle', { p_shift_id: second.shift.id, p_vehicle_id: other!.id })
+    expect(moved.status).toBe('changed')
+    await open(page, '/shifts', '乗務記録')
+    const line = note.getByTestId('shift-overlap-line')
+    await expect(line).toHaveText(new RegExp(`${name}、.*〜`))
+    await expect(note.getByTestId('shift-overlap-riders')).toHaveCount(0)
+    const said = await line.textContent()
+
+    // Then the shift ends: the note stays as it is.
     await rpc(driver, 'end_shift', { p_shift_id: second.shift.id })
     await open(page, '/shifts', '乗務記録')
-    await expect(note.getByTestId('shift-overlap-line')).toContainText('〜')
-    await expect(note.getByTestId('shift-overlap-riders')).toHaveCount(0)
+    await expect(line).toHaveText(said!)
 
     await note.getByTestId('shift-overlap-resolve').click()
     await expect(note).toHaveCount(0)

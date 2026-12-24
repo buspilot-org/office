@@ -18,12 +18,11 @@ const staff = [['u1', 'Sato'], ['u2', 'Tanaka']].map(([user_id, display_name]) =
 let notes: unknown[]
 let resolved: { error: unknown }
 let shifts: unknown[]
-let changes: unknown[]
 let periodHasShifts: boolean
 const { client, calls } = fakeSupabase((table: string, ops) => {
   // The period's shifts, or the noted ones by ID.
   if (table === 'shift') return periodHasShifts || ops.some(o => o.op === 'in') ? shifts : []
-  return table === 'shift_overlap_note' ? notes : table === 'shift_vehicle_change' ? changes : []
+  return table === 'shift_overlap_note' ? notes : []
 })
 const rpc = vi.fn(async (name: string, _args?: object) => name === 'resolve_shift_overlap' ? { data: null, ...resolved } : { data: name === 'list_staff' ? staff : null, error: null })
 mockNuxtImport('useSupabaseClient', () => () => ({ ...client, rpc }))
@@ -49,7 +48,6 @@ beforeEach(() => {
   notes = [note]
   resolved = { error: null }
   shifts = [shift('a', 'u1'), shift('b', 'u2')]
-  changes = []
   periodHasShifts = true
   rpc.mockClear()
 })
@@ -118,11 +116,11 @@ describe('overlapping shifts in the shift log', () => {
     w.unmount()
   })
 
-  it('follows a "Change bus", which the server\'s note does not show', async () => {
+  it('follows a "Change bus", which ends the overlap', async () => {
     const w = await mount()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     shifts = [shift('a', 'u1'), { ...shift('b', 'u2'), vehicle_id: 'v2', vehicle_name: 'Bus 2' }]
-    changes = [{ id: 'c', shift_id: 'b', from_vehicle_id: 'v1', from_vehicle_name: 'Bus 1', to_vehicle_id: 'v2', to_vehicle_name: 'Bus 2', changed_at: '2026-12-24T00:30:00Z', changed_by: null, takeover_of: null }]
+    notes = [{ ...note, overlap_to: '2026-12-24T00:30:00Z' }]
     onChange(['shifts'], false)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(all(w, 'shift-overlap-line').map(x => x.text())).toEqual(['Bus 1, Sato and Tanaka, 2026-12-24 09:00 to 09:30'])
@@ -157,6 +155,19 @@ describe('overlapping shifts in the shift log', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(reads('shift')).toBe(before.shift + 1)
     expect(all(w, 'shift-overlap')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('while an overlap goes on, a phone that stops sending brings the position back', async () => {
+    const w = await mount()
+    expect(all(w, 'shift-overlap-riders')).toHaveLength(1)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // The same note, but one shift has no phone any more (its bus screen was disconnected).
+    shifts = [shift('a', 'u1'), { ...shift('b', 'u2'), tracking_device_id: null }]
+    onChange(['shifts'], false)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(all(w, 'shift-overlap')).toHaveLength(1)
+    expect(all(w, 'shift-overlap-riders')).toHaveLength(0)
     w.unmount()
   })
 })
