@@ -6,7 +6,7 @@ import type { WeekContext, WeeklyShift, WeekWarning } from '~/utils/weekPlan'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const op = useOperator()
 const { loading, error, refresh, reload, loaded, shifts, trips, vehicles, inactiveVehicles, staffNames, mayDrive } = useWeekPlan()
 
@@ -55,9 +55,10 @@ function warningText(w: WeekWarning): string {
   }
 }
 function datesText(s: WeeklyShift): string {
-  if (s.start_date && s.end_date) return t('weekPlan.dates.both', { from: s.start_date, until: s.end_date })
-  if (s.start_date) return t('weekPlan.dates.from', { from: s.start_date })
-  return s.end_date ? t('weekPlan.dates.until', { until: s.end_date }) : ''
+  const day = (d: string) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
+  if (s.start_date && s.end_date) return t('weekPlan.dates.both', { from: day(s.start_date), until: day(s.end_date) })
+  if (s.start_date) return t('weekPlan.dates.from', { from: day(s.start_date) })
+  return s.end_date ? t('weekPlan.dates.until', { until: day(s.end_date) }) : ''
 }
 
 const dialog = ref(false)
@@ -107,7 +108,7 @@ function edit(shift: WeeklyShift | null) {
       <section v-if="open.length > 0" class="mt-6" data-testid="week-open-trips">
         <h2 class="text-subtitle-1 font-weight-bold mb-1">{{ t('weekPlan.openTrips', { n: open.length }) }}</h2>
         <div class="d-flex flex-wrap ga-1">
-          <v-chip v-for="x in open" :key="x.trip.id" size="small" variant="outlined" data-testid="week-open-trip">{{ x.trip.label }}（{{ daysText(x.weekdays) }}）</v-chip>
+          <v-chip v-for="x in open" :key="x.trip.id" size="small" variant="outlined" data-testid="week-open-trip">{{ t('weekPlan.openTrip', { trip: x.trip.label, days: daysText(x.weekdays) }) }}</v-chip>
         </div>
       </section>
     </template>

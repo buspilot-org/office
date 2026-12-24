@@ -116,7 +116,8 @@ export function byWeekTripStart(a: WeekTrip, b: WeekTrip): number {
   return a.start - b.start || a.label.localeCompare(b.label)
 }
 
-/** From the first start to the last end of these trips, for empty time fields. */
+/** From the first start to the last end of these trips, for empty time fields: whole minutes that hold them all. */
 export function weekTripsSpan(trips: readonly WeekTrip[]): { start: number | null, end: number | null } {
-  return trips.length === 0 ? { start: null, end: null } : { start: Math.min(...trips.map(t => t.start)), end: Math.max(...trips.map(t => t.end)) }
+  if (trips.length === 0) return { start: null, end: null }
+  return { start: Math.floor(Math.min(...trips.map(t => t.start)) / 60) * 60, end: Math.ceil(Math.max(...trips.map(t => t.end)) / 60) * 60 }
 }

@@ -7,8 +7,8 @@ import type { Database } from '~/types/database.types'
 import type { PlanContext, PlannedShift, PlanWarning, SwapKind } from '~/utils/dayPlan'
 
 const props = defineProps<{
-  /** The person or vehicle chosen on a card, or null: choose here. */
-  start: { kind: SwapKind, from: string | null } | null
+  /** Person and vehicle of the card it was opened from, or null: choose here. */
+  start: Record<SwapKind, string | null> | null
   date: string
   context: PlanContext
   dayShifts: readonly PlannedShift[]
@@ -47,13 +47,12 @@ function pickFrom(id: string | null) {
 }
 function pickKind(k: SwapKind) {
   kind.value = k
-  pickFrom(null)
+  pickFrom(props.start?.[k] ?? null)
 }
 watch(open, (isOpen) => {
   if (!isOpen) return
   now.value = Date.now()
-  kind.value = props.start?.kind ?? 'person'
-  pickFrom(props.start?.from ?? null)
+  pickKind(props.start?.vehicle && !props.start.person ? 'vehicle' : 'person')
 }, { immediate: true })
 
 // Only those with something left to swap today.
@@ -136,7 +135,7 @@ async function save() {
             class="mt-4"
             data-testid="swap-to"
           />
-          <p v-if="kind === 'vehicle'" class="text-body-2 text-medium-emphasis">{{ t('dayPlan.swap.tripsMove') }}</p>
+          <p v-if="kind === 'vehicle' && to !== LEAVE_OPEN" class="text-body-2 text-medium-emphasis">{{ t('dayPlan.swap.tripsMove') }}</p>
         </template>
         <p class="text-body-2 text-medium-emphasis mt-2">{{ t('dayPlan.swap.onlyToday') }}</p>
       </v-card-text>

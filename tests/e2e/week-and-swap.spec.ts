@@ -89,8 +89,8 @@ test('a weekly shift fills the days, one day is swapped, the rest follows the pl
   await tomorrow.getByTestId('plan-swap-one').click()
   const swap = page.getByTestId('swap-dialog')
   await swap.getByTestId('swap-kind-vehicle').click()
-  await swap.getByTestId('swap-from').locator('.v-field').click()
-  await page.getByRole('option', { name: bus }).click()
+  // The card's bus is chosen already.
+  await expect(swap.getByTestId('swap-from')).toContainText(bus)
   await swap.getByTestId('swap-to').locator('input[role="combobox"]').fill(spare)
   await page.getByRole('option', { name: spare }).click()
   await shot(page, 'swap')
@@ -107,7 +107,7 @@ test('a weekly shift fills the days, one day is swapped, the rest follows the pl
   await dialog.getByTestId('week-delete').click()
   await page.getByRole('dialog').filter({ hasText: 'この毎週の予定を削除しますか' }).getByRole('button', { name: '削除' }).last().click()
   await expect(weekly).toHaveCount(0)
-  await expect(page.getByText('次の日は、この日だけの変更があるため')).toBeVisible()
+  await expect(page.getByText('次の日付は、その日だけ変更または削除したため')).toBeVisible()
   // Today's may have begun already.
   expect((await planned()).filter(p => p.service_date > day(0))).toEqual([{ service_date: day(1), vehicle_id: spareId, changed_by_hand: true }])
 })

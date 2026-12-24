@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clashDays, openWeekTrips, weekWarnings, type WeekContext, type WeeklyShift, type WeekTrip } from '../../app/utils/weekPlan'
+import { clashDays, openWeekTrips, weekTripsSpan, weekWarnings, type WeekContext, type WeeklyShift, type WeekTrip } from '../../app/utils/weekPlan'
 
 const h = (n: number) => n * 3600
 const MON_FRI = 0b11111
@@ -54,6 +54,11 @@ describe('weekWarnings', () => {
   it('says when all its trips are gone from the timetable', () => {
     expect(kinds(shift({ with_trips: true, tripIds: [] }), ctx())).toEqual(['tripsGone'])
   })
+})
+
+it('weekTripsSpan gives whole minutes that hold every trip', () => {
+  expect(weekTripsSpan([trip({ start: 26430, end: 29118 }), trip({ start: 27000, end: 28000 })])).toEqual({ start: 26400, end: 29160 })
+  expect(weekTripsSpan([])).toEqual({ start: null, end: null })
 })
 
 describe('openWeekTrips', () => {

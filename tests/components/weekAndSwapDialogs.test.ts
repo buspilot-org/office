@@ -79,7 +79,7 @@ describe('SwapDialog (office#203)', () => {
 
   it('gives all chosen shifts to the replacement in one write, only while they are still the old person\'s', async () => {
     answer = { data: [{ id: 's1' }, { id: 's2' }] }
-    const wrapper = await open({ kind: 'person', from: 'u1' })
+    const wrapper = await open({ person: 'u1', vehicle: 'v1' })
     expect(button('swap-save').disabled).toBe(true)
     await pick('swap-to', 'Suzuki')
     await click(el('swap-save'))
@@ -94,7 +94,9 @@ describe('SwapDialog (office#203)', () => {
   })
 
   it('leaves out an unticked shift, and says when someone else was faster', async () => {
-    await open({ kind: 'vehicle', from: 'v1' })
+    await open({ person: 'u1', vehicle: 'v1' })
+    // The card's bus is chosen already.
+    await click(el('swap-kind-vehicle'))
     await click(document.body.querySelectorAll('[data-testid="swap-shift"] input')[1] as HTMLElement)
     await pick('swap-to', 'Bus 2')
     await click(el('swap-save'))
@@ -108,7 +110,7 @@ describe('SwapDialog (office#203)', () => {
 
   it('can leave the shifts open', async () => {
     answer = { data: [{ id: 's1' }, { id: 's2' }] }
-    await open({ kind: 'person', from: 'u1' })
+    await open({ person: 'u1', vehicle: null })
     await click(el('swap-save'))
     expect(sent).toEqual([])
     // The choice at the end of the list.
@@ -169,6 +171,16 @@ describe('WeeklyShiftDialog (office#202)', () => {
     expect(button('week-save').disabled).toBe(false)
     await type('week-from', '2099-04-01')
     expect(button('week-save').disabled).toBe(true)
+  })
+
+  it('asks for trips when all of them left the timetable, instead of planning days without any', async () => {
+    await open({ ...saved, with_trips: true })
+    expect(el('week-dialog-warnings').textContent).toContain('tripsGone')
+    expect(button('week-save').disabled).toBe(true)
+    await type('week-start', '6:00')
+    await click(document.body.querySelectorAll('[data-testid="week-days"] button')[1] as HTMLElement)
+    await pick('week-trips', '7:20 A')
+    expect(button('week-save').disabled).toBe(false)
   })
 
   it('says so and closes when someone else changed it meanwhile', async () => {

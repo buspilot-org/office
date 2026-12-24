@@ -85,8 +85,8 @@ function edit(shift: PlannedShift | null) {
 }
 
 const swapDialog = ref(false)
-const swapStart = shallowRef<{ kind: SwapKind, from: string | null } | null>(null)
-function swap(start: { kind: SwapKind, from: string | null } | null) {
+const swapStart = shallowRef<Record<SwapKind, string | null> | null>(null)
+function swap(start: Record<SwapKind, string | null> | null) {
   swapStart.value = start
   swapDialog.value = true
 }
@@ -130,7 +130,7 @@ function swap(start: { kind: SwapKind, from: string | null } | null) {
               icon="mdi-swap-horizontal"
               :aria-label="`${t('dayPlan.swap.button')}: ${time(c.shift.starts_at)} ${personLabel(c.shift.user_id)}`"
               data-testid="plan-swap-one"
-              @click="swap(c.shift.user_id ? { kind: 'person', from: c.shift.user_id } : { kind: 'vehicle', from: c.shift.vehicle_id })"
+              @click="swap({ person: c.shift.user_id, vehicle: c.shift.vehicle_id })"
             />
             <v-btn v-if="!past" size="small" variant="text" icon="mdi-pencil" :aria-label="`${t('common.edit')}: ${time(c.shift.starts_at)} ${personLabel(c.shift.user_id)}`" data-testid="plan-edit" @click="edit(c.shift)" />
           </div>

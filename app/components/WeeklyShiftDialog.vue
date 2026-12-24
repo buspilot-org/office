@@ -87,12 +87,15 @@ const endError = computed(() => {
 })
 const datesError = computed(() => (startDate.value && endDate.value && endDate.value < startDate.value ? t('schedule.calendars.endBeforeStart') : null))
 const tooManyTrips = computed(() => tripIds.value.length > LIST_MAX.tripsPerWeeklyShift)
-const valid = computed(() => mask.value !== 0 && start.value !== null && end.value !== null && !endError.value && !datesError.value && !tooManyTrips.value && note.value.length <= TEXT_MAX.note)
+// Its trips left the timetable: saved like this it would become a shift
+// without trips on every weekday, so new trips are chosen first.
+const tripsGone = computed(() => !!props.shift?.with_trips && props.shift.tripIds.length === 0 && tripIds.value.length === 0)
+const valid = computed(() => mask.value !== 0 && !tripsGone.value && start.value !== null && end.value !== null && !endError.value && !datesError.value && !tooManyTrips.value && note.value.length <= TEXT_MAX.note)
 
 const warnings = computed(() => (start.value !== null && end.value !== null && !endError.value
   ? weekWarnings({
       id: props.shift?.id ?? '', weekdays: mask.value, user_id: userId.value, vehicle_id: vehicleId.value, start_time: start.value, end_time: end.value,
-      start_date: startDate.value || null, end_date: endDate.value || null, with_trips: false, tripIds: tripIds.value,
+      start_date: startDate.value || null, end_date: endDate.value || null, with_trips: tripsGone.value, tripIds: tripIds.value,
     }, props.context)
   : []))
 
@@ -153,7 +156,7 @@ async function remove() {
       <v-card-text>
         <div class="text-body-2 mb-1">{{ t('weekPlan.weekdays') }}</div>
         <v-btn-toggle v-model="weekdays" multiple divided variant="outlined" density="comfortable" class="mb-4" data-testid="week-days">
-          <v-btn v-for="i in 7" :key="i" :value="i - 1" min-width="40" class="px-2">{{ t(`weekday.short.${i - 1}`) }}</v-btn>
+          <v-btn v-for="i in 7" :key="i" :value="i - 1" min-width="36" class="px-1">{{ t(`weekday.short.${i - 1}`) }}</v-btn>
         </v-btn-toggle>
         <v-autocomplete v-model="userId" :items="personItems" :label="t('dayPlan.person')" data-testid="week-person" />
         <v-autocomplete v-model="vehicleId" :items="vehicleItems" :label="t('dayPlan.vehicle')" data-testid="week-vehicle" />
