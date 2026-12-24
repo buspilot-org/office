@@ -1641,14 +1641,14 @@ isOneToOne: false
                   ]
                 },"trip_instance_stop": {
                   Row: {
-                    "created_at": string,"operator_id": string,"planned_arrival": string | null,"planned_departure": string | null,"stop_id": string,"stop_sequence": number,"trip_instance_id": string,"updated_at": string
+                    "any_order": boolean,"created_at": string,"operator_id": string,"planned_arrival": string | null,"planned_departure": string | null,"stop_id": string,"stop_sequence": number,"trip_instance_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"operator_id": string,"planned_arrival"?: string | null,"planned_departure"?: string | null,"stop_id": string,"stop_sequence": number,"trip_instance_id": string,"updated_at"?: string
+                    "any_order"?: boolean,"created_at"?: string,"operator_id": string,"planned_arrival"?: string | null,"planned_departure"?: string | null,"stop_id": string,"stop_sequence": number,"trip_instance_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"operator_id"?: string,"planned_arrival"?: string | null,"planned_departure"?: string | null,"stop_id"?: string,"stop_sequence"?: number,"trip_instance_id"?: string,"updated_at"?: string
+                    "any_order"?: boolean,"created_at"?: string,"operator_id"?: string,"planned_arrival"?: string | null,"planned_departure"?: string | null,"stop_id"?: string,"stop_sequence"?: number,"trip_instance_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

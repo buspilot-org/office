@@ -137,3 +137,22 @@ describe('offDuty (office#18)', () => {
     expect(offDuty(off, [{ ...trip('planned', null), planned_start: '2026-11-26T08:15:00Z' }], at1705, tz)).toBeNull()
   })
 })
+
+describe('stops in any order (server#120)', () => {
+  const anyOrder = new Set([20, 30])
+  const event = (stop_sequence: number, state: 'upcoming' | 'approaching' | 'arrived' | 'departed', arrived_at: string | null = null) => ({ stop_sequence, state, eta: null, arrived_at })
+
+  it('shows the stop the bus came to last, not the highest', () => {
+    const inst = { last_confirmed_stop_sequence: 30, stop_events: [event(10, 'departed', '2026-12-24T06:00:00Z'), event(20, 'arrived', '2026-12-24T07:10:00Z'), event(30, 'departed', '2026-12-24T07:00:00Z')] }
+    expect(currentStopSequence(inst, anyOrder)).toBe(20)
+    expect(currentStopSequence(inst)).toBe(30)
+    expect(currentStopSequence({ last_confirmed_stop_sequence: 10, stop_events: [event(10, 'departed', '2026-12-24T06:00:00Z'), event(20, 'upcoming')] }, anyOrder)).toBe(10)
+  })
+
+  it('says "arriving" for whichever of them the bus approaches', () => {
+    const inst = { status: 'active' as const, stop_events: [event(10, 'departed'), event(20, 'upcoming'), event(30, 'approaching')] }
+    expect(chipStatus(inst, null, false, anyOrder)).toBe('arriving')
+    expect(chipStatus(inst, null, false)).toBe('active')
+    expect(chipStatus({ ...inst, stop_events: [event(10, 'upcoming'), ...inst.stop_events.slice(1)] }, null, false, anyOrder)).toBe('active')
+  })
+})

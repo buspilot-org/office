@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  anyOrderStart,
   effectiveMapPermission,
   fitsEnds,
   longestIncreasing,
@@ -383,5 +384,52 @@ describe('the way back (office#66)', () => {
     expect(returnTimeErrors(at('02:00'), null, at('02:30'))).toEqual({ departure: 'return_before_arrival', arrival: null })
     expect(returnTimeErrors(at('06:00'), at('05:00'), null)).toEqual({ departure: null, arrival: 'arrival_before_departure' })
     expect(returnTimeErrors(undefined, undefined, null)).toEqual({ departure: 'invalid_time', arrival: 'invalid_time' })
+  })
+})
+
+describe('stops in any order (server#120)', () => {
+  const row = (planned_arrival: string | null, any_order = false, planned_departure: string | null = null) => ({ planned_arrival, planned_departure, any_order })
+  const open = [row(at('01:00')), row(at('02:30'), true), row(at('02:10'), true)]
+
+  it('counts only marks at the end, at least two, never the first stop', () => {
+    const marks = (...m: (boolean | undefined)[]) => anyOrderStart(m.map(any_order => ({ any_order })))
+    expect(marks(false, true, true)).toBe(1)
+    expect(marks(true, true, true)).toBe(1)
+    expect(marks(false, false, true)).toBe(3)
+    expect(marks(true, true, false)).toBe(3)
+    expect(marks(true, true)).toBe(2)
+    expect(marks(undefined, undefined)).toBe(2)
+    expect(marks()).toBe(0)
+  })
+
+  it('lets their times be in any order too, but not before the last stop in order', () => {
+    expect(stopTimeErrors(open)).toEqual([null, null, null])
+    expect(stopTimeErrors([row(at('01:00')), row(at('02:30'), true), row(at('00:10'), true)])).toEqual([null, null, 'before_previous_stop'])
+    expect(stopTimeErrors(open.map(r => ({ ...r, any_order: false })))).toEqual([null, null, 'before_previous_stop'])
+  })
+
+  it('ends the trip at the latest of their times', () => {
+    expect(liveTripEnd(open, '2026-11-26', 'Asia/Tokyo', null)).toBe(at('02:30'))
+    expect(liveTripEnd(open.map(r => ({ ...r, any_order: false })), '2026-11-26', 'Asia/Tokyo', null)).toBe(at('02:10'))
+  })
+
+  it('needs a time at one of them only', () => {
+    expect(riderTimesMissing('stops', true, null, [row(at('01:00')), row(at('02:00'), true), row(null, true)])).toBe(false)
+    expect(riderTimesMissing('stops', true, null, [row(at('01:00')), row(null, true), row(null, true)])).toBe(true)
+  })
+
+  it('is late only after the latest of their times', () => {
+    const planned = open.map((r, i) => ({ ...r, stop_sequence: (i + 1) * 10 }))
+    const events = [
+      { stop_sequence: 10, state: 'departed', eta: null },
+      { stop_sequence: 20, state: 'upcoming', eta: null },
+      { stop_sequence: 30, state: 'upcoming', eta: at('02:35') },
+    ]
+    expect(liveDelayMinutes(events, planned)).toBe(5)
+  })
+
+  it('says why the mark cannot be taken off any more', () => {
+    expect(liveTripSaveError({ code: '23514', message: 'the bus has already reached one of the stops in any order; their order stays open' })).toBe('any_order_reached')
+    expect(liveTripSaveError({ code: '23514', message: 'something else' })).toBeNull()
   })
 })

@@ -28,7 +28,7 @@ export interface PlannedOnlyTrip { id: string, start_time: number, pattern: stri
 // select them on trip_instance (buspilot-org/server#87). The view has the
 // same columns, for staff only.
 export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, planned_start, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
-  + 'trip(start_time), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta)'
+  + 'trip(start_time), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta, arrived_at)'
 
 /** Live trips planned this many days ahead are listed with today's. */
 export const UPCOMING_DAYS = 60
@@ -188,7 +188,8 @@ export function useTodayData(options: { paused: () => boolean }) {
       newLive.length > 0
         ? settle(fetchAllPages<PlannedStopRow>((from, to) => supabase
             .from('trip_instance_stop')
-            .select('trip_instance_id, stop_sequence, stop_id, planned_arrival, planned_departure')
+            // All columns: any_order is missing on a server without it (server#120), and naming it would fail there.
+            .select('*')
             .in('trip_instance_id', newLive)
             .order('trip_instance_id')
             .order('stop_sequence')
