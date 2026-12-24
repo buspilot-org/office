@@ -27,9 +27,13 @@ async function loadMyName(open: boolean) {
   myNameLoaded.value = true
 }
 // Tell the server this person uses the selected operator: from then on
-// other staff there see the person's own name (server#32, seen_at).
+// other staff there see the person's own name (server#32, seen_at), and the
+// office can make a staff card for a driver who has signed in themself once
+// (server#391; a sign-in with a card does not count, the server checks that).
 watch(() => op.currentId.value, (id) => {
-  if (id) void supabase.rpc('mark_operator_seen', { p_operator_id: id }).then(() => {}, () => {})
+  if (!id) return
+  void supabase.rpc('mark_operator_seen', { p_operator_id: id }).then(() => {}, () => {})
+  void supabase.rpc('mark_own_sign_in', { p_operator_id: id }).then(() => {}, () => {})
 }, { immediate: true })
 
 useOperatorBackOnline()

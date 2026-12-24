@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:5c90d5c405afabc3deb1945216d5a65eddc6314c167c42099e2c4b7466ab4c7a
+prose_version: threat-model.md@sha256:0ec258653ac429119ed7c5e2369c01e0b458e7fcddac8ab62bb00a59a9df8027
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 185
+  documented: 193
   maintainer: 51
   inferred: 0
   assumption: 0
@@ -286,7 +286,7 @@ entry_points:
     obligation_id: ob-trusted
 - id: table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code,
     issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
-    mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)
+    mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now)
   component: spa
   parameters:
   - name: every argument
@@ -381,6 +381,18 @@ entry_points:
       kind: documented
       source: app/utils/busPhone.ts header
     obligation_id: ob-trusted-the-id-is-a-credential-d-bus-phone-qr-is
+- id: staff card print and start codes
+  component: qr-and-print
+  parameters:
+  - name: the card secret and start code from the staff-card function
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: trusted; the card and its start code are a credential (D-STAFF-CARD-IS-CREDENTIAL)
+    provenance:
+      kind: documented
+      source: app/utils/staffCard.ts header; app/components/StaffCardMakeDialog.vue header
+    obligation_id: ob-trusted-the-card-is-a-credential-d-staff-card
 - id: shared phone setup QR
   component: qr-and-print
   parameters:
@@ -1054,6 +1066,19 @@ outputs:
     provenance:
       kind: documented
       source: app/utils/phoneSetup.ts header
+- component: qr-and-print
+  channel: staff card QR (buspilot-card, v1)
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: app/utils/staffCard.ts header; app/components/StaffCardMakeDialog.vue header
+  invariants: []
+  downstream_must_not_assume:
+  - id: nma-staff-card-qr
+    statement: that a photo or copy of it is harmless (D-STAFF-CARD-IS-CREDENTIAL)
+    provenance:
+      kind: documented
+      source: app/utils/staffCard.ts header; app/components/StaffCardMakeDialog.vue header
 - component: qr-and-print
   channel: shared phone setup QR (buspilot-setup, v1, with phoneCode)
   taint: constrained
@@ -1835,6 +1860,16 @@ properties_disclaimed:
   provenance:
     kind: documented
     source: buspilot-org/server README "Bus screens"; app/pages/shifts.vue:317
+- id: D-STAFF-CARD-IS-CREDENTIAL
+  components:
+  - qr-and-print
+  statement: 'a staff card, or its start code, that is safe to share: the printed QR code holds the card''s secret, and until the driver has chosen a PIN, whoever has both the card and the start code can choose the PIN and sign in as that driver on one of the operator''s shared phones; Office shows them only to owners and editors, keeps them only in the open dialog, never puts the start code on the card and offers no download; saved PDFs and print queues are outside Office'
+  conditions: 'qr-and-print; server#391. Basis: stated'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: i18n/locales/en.json staffCards.noPdf; app/components/StaffCardMakeDialog.vue header
 - id: D-SHARED-PHONE-CODE-IS-CREDENTIAL
   components:
   - qr-and-print

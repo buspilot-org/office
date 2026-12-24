@@ -66,6 +66,15 @@ html[data-theme="dark"] {
   .print-sheet--image img {
     display: block;
   }
+
+  /* Staff cards: whole A4 sheets, each a page of its own (@page set while printing). */
+  body.printing-sheet:has(> .print-sheet--cards) {
+    margin: 0;
+  }
+
+  .print-sheet--cards > * + * {
+    break-before: page;
+  }
 }
 
 /* App bar: symbol, wordmark (weight 800) and the Office badge (office#158). */

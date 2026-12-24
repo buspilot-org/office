@@ -1,6 +1,7 @@
-// The Drivers page and the shared phones (office#186): the list of phones is
-// read apart from the staff, so neither can keep the other from showing.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+// The Drivers page, the shared phones (office#186) and the staff cards
+// (office#187): phones and cards are read apart from the staff, so none can
+// keep the others from showing.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import DriversPage from '~/pages/drivers.vue'
@@ -12,10 +13,11 @@ const OTHER = 'd0000000-0000-4000-8000-000000000002'
 type Answer = { data: unknown, error: unknown }
 let staff: () => Promise<Answer>
 let phones: (operatorId: string) => Promise<Answer>
+let cards: (operatorId: string) => Promise<Answer>
 const { client } = fakeSupabase([])
 mockNuxtImport('useSupabaseClient', () => () => ({
   ...client,
-  rpc: () => staff(),
+  rpc: (name: string, args: { p_operator_id: string }) => name === 'list_staff_cards' ? cards(args.p_operator_id) : staff(),
   from: (table: string) => table === 'shared_phone'
     ? { select: () => ({ eq: (_: string, id: string) => phones(id) }) }
     : client.from(table),
@@ -26,6 +28,13 @@ const member = { user_id: 'me', role: 'owner', display_name: 'Hanako', email: nu
 const phone = (name: string, created_by = 'me') => ({ id: name, name, created_by, created_at: '2026-12-21T00:30:00Z', last_used_at: null })
 const ok = (data: unknown): Answer => ({ data, error: null })
 
+const driver = { ...member, user_id: 'd1', role: 'driver', display_name: 'Taro', is_me: false }
+const card = (state: string, user_id = 'd1') => ({ user_id, can_make: true, state, card_number: 'NUM1', made_at: '2026-12-21T00:30:00Z', start_code_expires_at: null, wait_until: null, last_used_at: null, wrong_pins_30_days: 0 })
+
+beforeEach(() => {
+  phones = async () => ok([])
+  cards = async () => ok([])
+})
 async function mount() {
   forgetReferences()
   const operator = (id: string) => ({ role: 'owner', operator: { id, slug: id, name: { ja: 'デモ' }, timezone: 'Asia/Tokyo', languages: ['ja'], branding: {}, default_visibility: 'invited_eta', updated_at: '' } })
@@ -104,6 +113,34 @@ describe('the Drivers page', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Other 1')
     expect(wrapper.text()).not.toContain('Office 1')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['without staff cards on the server', { code: 'PGRST202', message: 'no function' }, false],
+    ['when the cards cannot be read', { message: 'Failed to fetch' }, true],
+  ])('shows the drivers %s', async (_, error, says) => {
+    staff = async () => ok([member, driver])
+    cards = async () => ({ data: null, error })
+    const wrapper = await mount()
+    expect(has(wrapper, 'staff-row')).toBe(true)
+    expect(has(wrapper, 'staff-cards-failed')).toBe(says)
+    for (const id of ['staff-cards', 'edit-staff-card', 'staff-card-chip']) expect(has(wrapper, id)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows each driver\'s card, and drops the cards of the operator chosen before', async () => {
+    staff = async () => ok([member, driver])
+    let late: (a: Answer) => void = () => {}
+    cards = id => id === OP ? new Promise((resolve) => { late = resolve }) : Promise.resolve(ok([card('locked')]))
+    const wrapper = await mount()
+    expect(has(wrapper, 'staff-card-chip')).toBe(false)
+    useState<string | null>('operator-current').value = OTHER
+    await flushPromises()
+    late(ok([card('active')]))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="staff-card-chip"]').attributes('data-state')).toBe('locked')
+    expect(has(wrapper, 'edit-staff-card')).toBe(true)
     wrapper.unmount()
   })
 })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** confirmColor: error (default) for what cannot be undone, primary otherwise. */
-defineProps<{ title: string, text?: string, confirmLabel: string, confirmColor?: 'error' | 'primary', busy?: boolean }>()
+defineProps<{ title: string, text?: string, confirmLabel: string, cancelLabel?: string, confirmColor?: 'error' | 'primary', busy?: boolean }>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ confirm: [] }>()
 const { t } = useI18n()
@@ -15,7 +15,7 @@ const { t } = useI18n()
       <slot />
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="open = false">{{ t('common.cancel') }}</v-btn>
+        <v-btn variant="text" @click="open = false">{{ cancelLabel ?? t('common.cancel') }}</v-btn>
         <v-btn :color="confirmColor ?? 'error'" variant="flat" :loading="busy" @click="emit('confirm')">{{ confirmLabel }}</v-btn>
       </v-card-actions>
     </v-card>

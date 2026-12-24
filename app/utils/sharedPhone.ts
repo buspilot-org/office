@@ -46,7 +46,7 @@ export function parseSharedPhoneCode(data: unknown): SharedPhoneCode | null {
 // PostgREST: no such table or function in its schema; Postgres: no such table or function.
 const NOT_ON_SERVER = new Set(['PGRST205', 'PGRST202', '42P01', '42883'])
 
-/** True when an error says that the server does not have shared phones yet. */
+/** True when an error says that the server does not have shared phones (or staff cards) yet. */
 export function sharedPhonesMissing(error: unknown): boolean {
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : null
   return typeof code === 'string' && NOT_ON_SERVER.has(code)

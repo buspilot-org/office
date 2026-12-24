@@ -5,7 +5,6 @@
 // answer, a short notice by email (server#346, only when the server has SMTP
 // set up). The answer is the same for both, so Office cannot tell whether an
 // address has an account. Staff then sign in with an email code; there are no passwords.
-import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { StaffRoleKind } from '~/utils/drivers'
 
@@ -44,18 +43,6 @@ const nameRules = [(v: string) => {
 }]
 const valid = computed(() => isEmail(email.value) && !displayNameProblem(name.value))
 
-async function answerOf(error: unknown): Promise<Record<string, unknown> | null> {
-  if (error instanceof FunctionsHttpError) {
-    try {
-      return await error.context.json()
-    }
-    catch {
-      return null
-    }
-  }
-  return null
-}
-
 async function invite() {
   const operatorId = op.currentId.value
   if (!operatorId || !valid.value || busy.value) return
@@ -69,7 +56,7 @@ async function invite() {
       display_name: cleanDisplayName(name.value) || null,
     },
   })
-  const outcome = inviteOutcome(error ? await answerOf(error) : data)
+  const outcome = inviteOutcome(error ? await functionAnswer(error) : data)
   busy.value = false
   if (outcome === 'added') {
     notify.success(t('staff.invite.added', { email: email.value.trim() }))
