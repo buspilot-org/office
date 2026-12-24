@@ -146,3 +146,11 @@ html[data-theme="dark"] {
   line-height: 1.5 !important;
   letter-spacing: 0 !important;
 }
+
+/*
+ * Help and error texts below fields. Vuetify's line height equals the font
+ * size (12px), which cuts the letters of the last line off at the bottom.
+ */
+.v-messages .v-messages__message {
+  line-height: 16px;
+}

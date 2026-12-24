@@ -147,8 +147,8 @@ export default defineNuxtConfig({
 
   i18n: {
     locales: [
-      { code: 'ja', language: 'ja-JP', name: '日本語', file: 'ja.json' },
-      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
+      { code: 'ja', language: 'ja-JP', name: '日本語', files: ['ja.json', 'vuetify-ja.ts'] },
+      { code: 'en', language: 'en-US', name: 'English', files: ['en.json', 'vuetify-en.ts'] },
     ],
     defaultLocale: 'ja',
     strategy: 'no_prefix',

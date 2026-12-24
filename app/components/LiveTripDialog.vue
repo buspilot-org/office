@@ -256,6 +256,8 @@ watch(op.currentId, () => {
   addedStops.value = []
   placeStops.value = null
 })
+// Without any stop yet, say so; undefined: Vuetify's "nothing found" (a search without a match).
+const noStopsText = computed(() => stopItems.value.length ? undefined : t('live.noStops'))
 const stopItems = computed(() => [...props.stops, ...addedStops.value.filter(a => !props.stops.some(s => s.id === a.id))]
   .map(s => ({ value: s.id, title: text(s.name) })))
 const routeVisibility = computed(() => {
@@ -642,6 +644,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
           <v-autocomplete
             v-model="row.stopId"
             :items="stopItems"
+            :no-data-text="noStopsText"
             :label="kind === 'ends' ? t(index === 0 ? 'live.from' : 'live.to') : t('live.stop')"
             :disabled="row.locked"
             hide-details="auto"

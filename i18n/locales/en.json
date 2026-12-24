@@ -729,6 +729,7 @@
     "pattern": "Route to drive",
     "patternFixed": "The route of a saved trip cannot change. For another route, make a new trip.",
     "noPatterns": "No route to choose from",
+    "noStops": "No stops yet",
     "start": "Departure time",
     "startHint": "When the bus should leave the first stop. Riders see the planned time of every stop from it. For a trip that leaves after midnight, choose the next day as the service date.",
     "startNeeded": "Enter the departure time. It keeps an earlier run from starting this trip.",
