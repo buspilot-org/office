@@ -330,9 +330,9 @@
     "past": "過ぎた日の予定です。実際の乗務は「乗務記録」で見られます。",
     "toCheck": "確かめたい予定が {n} 件あります。",
     "empty": "この日の予定はありません",
-    "emptyText": "予定を追加すると、担当者は Buspilot Crew で自分の予定を見て乗務を始められます。",
+    "emptyText": "予定を追加すると、担当者は Buspilot Crew で自分の予定を見て乗務を始められます。毎週同じ予定は「毎週の予定」に一度入れるだけです。",
     "openTrips": "まだ予定に入っていない便（{n}）",
-    "tripsLater": "時刻表の便は、運行日の前日から選べます。担当者と車両は先に決めておけます。",
+    "tripsLater": "時刻表の便は、運行日の前日から選べます。担当者と車両は先に決めておけます。「毎週の予定」に入れた便は、自動で入ります。",
     "allPlanned": "すべての便の担当が決まっています。",
     "warn": {
       "person": "担当者は同じ時間に別の予定があります：{vehicle}、{from}–{to}",
@@ -347,7 +347,70 @@
       "tripsOverlap": "「{trip}」と「{other}」の時間が重なっています。",
       "vehicleInactive": "この車両は、今は使われていません。乗務を始められないので、別の車両を選んでください。"
     },
-    "tripsNoPerson": "予定には入っていて、担当者が未定の便：{n} 件"
+    "tripsNoPerson": "予定には入っていて、担当者が未定の便：{n} 件",
+    "swap": {
+      "button": "交代・代車",
+      "title": "この日だけ交代する",
+      "person": "担当者",
+      "vehicle": "車両",
+      "from": {
+        "person": "だれの代わりですか",
+        "vehicle": "どの車両の代わりですか"
+      },
+      "to": {
+        "person": "代わりの担当者",
+        "vehicle": "代わりの車両"
+      },
+      "shifts": "代わる予定",
+      "free": "この時間は空いています",
+      "leaveOpen": "あとで決めます",
+      "nothing": "この日に代わる予定はありません",
+      "tripsMove": "まだ出発していない便も、代わりの車両で運行します。",
+      "onlyToday": "変わるのはこの日だけです。毎週の予定はそのままです。",
+      "save": "交代する",
+      "saved": "交代しました",
+      "changedMeanwhile": "ほかの人が先に変更した予定が {n} 件あり、その予定は変えていません。最新の内容を確かめてください。"
+    },
+    "fromWeek": "毎週の予定から",
+    "changedByHand": "この日だけ変更済み",
+    "laterTrips": "運行日の前日に、この予定に入ります"
+  },
+  "weekPlan": {
+    "title": "毎週の予定",
+    "subtitle": "毎週同じ乗務を一度入れると、2 週間先まで自動で配車に入ります",
+    "new": "毎週の予定を追加",
+    "edit": "毎週の予定を編集",
+    "weekdays": "曜日",
+    "from": "この日から（任意）",
+    "until": "この日まで（任意）",
+    "tripsDecide": "選んだ便が運休する日や祝日は、予定も入りません。",
+    "skipHolidays": "祝日は予定を入れない",
+    "saved": "保存しました。2 週間先までの配車に入りました。",
+    "deleted": "削除しました。これからの予定も配車から消えました。",
+    "keptDays": "次の日付は、その日だけ変更または削除したため、そのままです：{days}",
+    "comma": "、",
+    "dayComma": "・",
+    "deleteTitle": "この毎週の予定を削除しますか？",
+    "deleteText": "これからの予定も配車から消えます。その日だけ変更した予定と、もう始まった予定は残ります。",
+    "howItFills": "ここを変えると、これからの配車も変わります。配車でその日だけ変更した予定は、そのまま残ります。",
+    "empty": "毎週の予定はまだありません",
+    "emptyText": "曜日、担当者、車両、便を一度入れると、毎日入力しなくても 2 週間先まで配車に入ります。休みの日の交代は、配車でその日だけ変えられます。",
+    "over": "終了",
+    "openTrips": "毎週の予定に入っていない便（{n}）",
+    "openTrip": "{trip}（{days}）",
+    "dates": {
+      "both": "{from} から {until} まで",
+      "from": "{from} から",
+      "until": "{until} まで"
+    },
+    "warn": {
+      "person": "担当者は同じ時間に別の予定があります（{days}）：{vehicle}、{span}",
+      "vehicle": "車両は同じ時間に別の予定で使います（{days}）：{person}、{span}",
+      "tripTaken": "「{trip}」は別の毎週の予定にも入っています（{days}）：{person}、{span}。先に作った予定に入ります。",
+      "tripOtherVehicle": "「{trip}」は、ふだんは {vehicle} で運行します。この予定の日は、この予定の車両で運行します。",
+      "tripNotRunning": "「{trip}」は、選んだ曜日には運行しません。",
+      "tripsGone": "選んだ便が時刻表からなくなったため、配車に入りません。便を選び直してください。"
+    }
   },
   "vehicles": {
     "title": "車両",
@@ -1637,7 +1700,8 @@
       "stops_per_live_trip": "1つの臨時便の停留所は{n}か所までです。",
       "audiences_per_live_trip": "1つの臨時便に選べる利用者グループは{n}件までです。",
       "items_per_checklist": "1つのチェックリストの質問は{n}件までです。",
-      "trips_per_planned_shift": "1つの乗務予定の便は{n}件までです。"
+      "trips_per_planned_shift": "1つの乗務予定の便は{n}件までです。",
+      "trips_per_weekly_shift": "1つの毎週の予定の便は{n}件までです。"
     },
     "choicesPerItem": "1つの質問の選択肢は{n}個までです。",
     "reduce": "{limit}減らしてから保存してください。",
@@ -1668,6 +1732,7 @@
       "vehicle_pauses": "車両の休止",
       "shared_phones": "共用のスマートフォン",
       "shared_phone_codes": "共用のスマートフォン用のコード",
+      "weekly_shifts": "毎週の予定",
       "crew_notices": "乗務員への連絡"
     },
     "plan": {
@@ -1788,7 +1853,9 @@
       "public_route_member": "公開路線のメンバー",
       "shared_phone": "共用のスマートフォン",
       "shift_overlap": "乗務の重なりのお知らせ",
-      "other": "その他の設定"
+      "other": "その他の設定",
+      "weekly_shift": "毎週の予定",
+      "weekly_shift_trip": "毎週の予定の便"
     },
     "banner": "{when} まで、Buspilot の担当者が設定を編集できます。",
     "bannerLink": "サポートの画面へ",

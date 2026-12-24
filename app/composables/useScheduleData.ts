@@ -73,3 +73,23 @@ export function useScheduleData() {
 export function tripsOnDate(trips: readonly TripRow[], runningCalendarIds: ReadonlySet<string>) {
   return trips.filter(trip => runningCalendarIds.has(trip.service_calendar_id))
 }
+
+/** IDs per request, so the address stays short. */
+const ID_CHUNK = 150
+export async function inChunks<T>(ids: readonly string[], read: (ids: string[]) => Promise<{ rows: T[] }>): Promise<T[]> {
+  return (await Promise.all(chunked(ids, ID_CHUNK).map(read))).flatMap(r => r.rows)
+}
+
+/** Seconds from the start to the last stop, by pattern. */
+export async function patternDurations(supabase: ReturnType<typeof useSupabaseClient<Database>>, patternIds: readonly string[]): Promise<Map<string, number>> {
+  const offsets = await inChunks(patternIds, ids => fetchAllPages<{ pattern_id: string, arrival_offset: number }>((a, b) => supabase
+    .from('pattern_stop')
+    .select('pattern_id, arrival_offset')
+    .in('pattern_id', ids)
+    .order('pattern_id')
+    .order('stop_sequence')
+    .range(a, b)))
+  const durations = new Map<string, number>()
+  for (const o of offsets) durations.set(o.pattern_id, Math.max(durations.get(o.pattern_id) ?? 0, o.arrival_offset))
+  return durations
+}

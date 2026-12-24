@@ -17,10 +17,10 @@ interface TripRow {
   route: { name: unknown, short_name: string | null } | null
   trip_pattern: { name: string } | null
 }
-type ShiftRow = Omit<PlannedShift, 'tripIds'> & { planned_shift_trip: { trip_instance_id: string }[] }
+type ShiftRow = Omit<PlannedShift, 'tripIds' | 'laterTripIds'> & { planned_shift_trip: { trip_instance_id: string }[], planned_shift_timetable_trip: { trip_id: string }[] }
 
 // Plain strings keep the type checker from expanding the nested selects.
-export const PLAN_SHIFT_SELECT: string = 'id, service_date, user_id, vehicle_id, starts_at, ends_at, note, updated_at, planned_shift_trip(trip_instance_id)'
+export const PLAN_SHIFT_SELECT: string = 'id, service_date, user_id, vehicle_id, starts_at, ends_at, note, updated_at, weekly_shift_id, changed_by_hand, planned_shift_trip(trip_instance_id), planned_shift_timetable_trip(trip_id)'
 // Through the staff views: a trip's vehicle is for staff only (server#87).
 const TRIP_SELECT: string = 'id, kind, status, title, vehicle_id, pattern_id, not_before, planned_start, trip:staff_trip(start_time, vehicle_id), route(name, short_name), trip_pattern(name)'
 
@@ -31,6 +31,7 @@ export function useDayPlan(date: Ref<string>) {
   const text = useText()
   const reference = useReferenceData()
   const staffNames = useStaffNames()
+  const { loadSchedule } = useScheduleData()
 
   const data = shallowRef<{
     operatorId: string
@@ -44,6 +45,8 @@ export function useDayPlan(date: Ref<string>) {
     bookings: PlanBooking[]
     driverVehicles: Set<string>
     vehicles: { id: string, name: string, active: boolean }[]
+    /** Timetable trips from the weekly plan that the day gets later, by ID. */
+    laterTrips: Map<string, { label: string, start: number }>
   } | null>(null)
 
   const { loading, error, refresh, reload } = useOperatorLoader(async (operatorId, isStale) => {
@@ -91,14 +94,10 @@ export function useDayPlan(date: Ref<string>) {
     if (isStale()) return
     const patterns = [...new Set(trips.rows.flatMap(x => (x.pattern_id ? [x.pattern_id] : [])))]
     const live = trips.rows.filter(x => x.kind === 'live').map(x => x.id)
-    const [offsets, planned] = await Promise.all([
-      inChunks(patterns, ids => fetchAllPages<{ pattern_id: string, arrival_offset: number }>((a, b) => supabase
-        .from('pattern_stop')
-        .select('pattern_id, arrival_offset')
-        .in('pattern_id', ids)
-        .order('pattern_id')
-        .order('stop_sequence')
-        .range(a, b))),
+    const later = new Set(shifts.rows.filter(s => s.service_date === day).flatMap(s => s.planned_shift_timetable_trip.map(x => x.trip_id)))
+    const [durations, schedule, planned] = await Promise.all([
+      patternDurations(supabase, patterns),
+      later.size > 0 ? loadSchedule(operatorId) : null,
       inChunks(live, ids => fetchAllPages<{ trip_instance_id: string, planned_arrival: string | null, planned_departure: string | null }>((a, b) => supabase
         .from('trip_instance_stop')
         .select('trip_instance_id, planned_arrival, planned_departure')
@@ -108,8 +107,9 @@ export function useDayPlan(date: Ref<string>) {
         .range(a, b))),
     ])
     if (isStale()) return
-    const durations = new Map<string, number>()
-    for (const o of offsets) durations.set(o.pattern_id, Math.max(durations.get(o.pattern_id) ?? 0, o.arrival_offset))
+    const patternById = new Map(schedule?.patterns.map(p => [p.id, p]))
+    const laterTrips = new Map(schedule?.trips.filter(x => later.has(x.id))
+      .map(x => [x.id, { label: timetableTripLabel(x.start_time, patternById.get(x.pattern_id), text), start: x.start_time }]))
     const liveTimes = new Map<string, { start: string | null, end: string | null }>()
     for (const id of live) {
       const times = planned.filter(p => p.trip_instance_id === id).flatMap(p => [p.planned_arrival, p.planned_departure]).filter(x => x !== null).sort()
@@ -118,13 +118,16 @@ export function useDayPlan(date: Ref<string>) {
     data.value = {
       operatorId,
       date: day,
-      shifts: uniqueById(shifts.rows).map(({ planned_shift_trip: rows, ...s }) => ({ ...s, tripIds: rows.map(r => r.trip_instance_id) })),
+      shifts: uniqueById(shifts.rows).map(({ planned_shift_trip: rows, planned_shift_timetable_trip: laterRows, ...s }) => ({
+        ...s, tripIds: rows.map(r => r.trip_instance_id), laterTripIds: laterRows.map(r => r.trip_id),
+      })),
       trips: uniqueById(trips.rows),
       durations,
       liveTimes,
       bookings: uniqueById(bookings.rows),
       driverVehicles: new Set(allowed.rows.map(x => `${x.user_id} ${x.vehicle_id}`)),
       vehicles: [...vehicles],
+      laterTrips,
     }
   })
   watch(date, () => void refresh())
@@ -134,6 +137,7 @@ export function useDayPlan(date: Ref<string>) {
   const vehicles = computed(() => current.value?.vehicles ?? [])
   const around = computed(() => current.value?.shifts ?? [])
   const shifts = computed(() => around.value.filter(s => s.service_date === date.value))
+  const laterTrips = computed(() => current.value?.laterTrips ?? new Map<string, { label: string, start: number }>())
   const bookings = computed(() => current.value?.bookings ?? [])
   const inactiveVehicles = computed(() => new Set(vehicles.value.filter(v => !v.active).map(v => v.id)))
 
@@ -163,6 +167,8 @@ export function useDayPlan(date: Ref<string>) {
       start,
       end,
       cancelled: x.status === 'cancelled',
+      started: x.status !== 'planned',
+      usualBus: !x.vehicle_id && !!x.trip?.vehicle_id,
     }]
   })))
 
@@ -173,11 +179,5 @@ export function useDayPlan(date: Ref<string>) {
     return person.role !== 'driver' || current.value.driverVehicles.has(`${userId} ${vehicleId}`)
   }
 
-  return { loading, error, refresh, reload, loaded: computed(() => !!current.value), vehicles, around, shifts, trips, bookings, inactiveVehicles, staffNames, mayDrive }
-}
-
-/** IDs per request, so the address stays short. */
-const ID_CHUNK = 150
-async function inChunks<T>(ids: readonly string[], read: (ids: string[]) => Promise<{ rows: T[] }>): Promise<T[]> {
-  return (await Promise.all(chunked(ids, ID_CHUNK).map(read))).flatMap(r => r.rows)
+  return { loading, error, refresh, reload, loaded: computed(() => !!current.value), vehicles, around, shifts, trips, laterTrips, bookings, inactiveVehicles, staffNames, mayDrive }
 }

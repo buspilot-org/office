@@ -28,7 +28,7 @@ export function grantState(g: SupportGrant, now: Date): 'open' | 'ended' | 'expi
 export const SUPPORT_TABLES = [
   'operator', 'route', 'stop', 'trip_pattern', 'pattern_stop', 'shape', 'trip', 'service_calendar', 'calendar_exception',
   'trip_instance', 'trip_instance_stop', 'vehicle', 'vehicle_booking', 'driver_vehicle', 'audience', 'membership', 'post',
-  'checklist', 'checklist_item', 'planned_shift', 'planned_shift_trip', 'public_code', 'invite_code', 'tag',
+  'checklist', 'checklist_item', 'planned_shift', 'planned_shift_trip', 'weekly_shift', 'weekly_shift_trip', 'public_code', 'invite_code', 'tag',
   'tracking_device', 'vehicle_credential', 'checklist_record', 'checklist_vehicle', 'audience_route', 'trip_instance_audience',
   'route_recording', 'print_sheet', 'operator_link', 'public_route_member',
   'shared_phone', 'shift_overlap',

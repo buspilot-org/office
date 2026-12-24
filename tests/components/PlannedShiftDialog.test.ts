@@ -102,6 +102,7 @@ describe('PlannedShiftDialog (office#24)', () => {
   it('says so and closes when someone else changed it meanwhile', async () => {
     answers = [{ table: 'planned_shift', op: 'update', data: [] }]
     const wrapper = await open({ shift })
+    await type('plan-end', '13:00')
     save().click()
     await flushPromises()
     expect(sent.map(s => s.table)).toEqual(['planned_shift'])
@@ -109,6 +110,15 @@ describe('PlannedShiftDialog (office#24)', () => {
     expect(filters).toContainEqual(['planned_shift', 'update', 'eq', 'updated_at', 'u1'])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
     expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
+
+  // Any write marks a day of the weekly plan as changed by hand (server#429).
+  it('writes nothing when nothing was changed', async () => {
+    const wrapper = await open({ shift })
+    save().click()
+    await flushPromises()
+    expect(sent).toEqual([])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
   })
 
   it('deletes only the version that was opened', async () => {

@@ -457,14 +457,14 @@ isOneToOne: false
                   ]
                 },"gtfs_feed": {
                   Row: {
-                    "checked_at": string,"content_hash": string | null,"ends_on": string | null,"feed_code": string,"findings": NonNullable<Json>,"licence": string | null,"operator_id": string | null,"problems": NonNullable<Json>,"published_at": string | null,"route_ids": (string)[],"sha256": string | null,"size_bytes": number | null,"starts_on": string | null,"status": string,"storage_claim": string | null,"storage_key": string | null,"storage_since": string | null,"version": string | null
+                    "checked_at": string,"content_hash": string | null,"ends_on": string | null,"feed_code": string,"findings": NonNullable<Json>,"licence": string | null,"operator_id": string | null,"problems": NonNullable<Json>,"published_at": string | null,"realtime": Json | null,"route_ids": (string)[],"sha256": string | null,"size_bytes": number | null,"starts_on": string | null,"status": string,"storage_claim": string | null,"storage_key": string | null,"storage_since": string | null,"version": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "checked_at"?: string,"content_hash"?: string | null,"ends_on"?: string | null,"feed_code": string,"findings"?: NonNullable<Json>,"licence"?: string | null,"operator_id"?: string | null,"problems"?: NonNullable<Json>,"published_at"?: string | null,"route_ids"?: (string)[],"sha256"?: string | null,"size_bytes"?: number | null,"starts_on"?: string | null,"status"?: string,"storage_claim"?: string | null,"storage_key"?: string | null,"storage_since"?: string | null,"version"?: string | null
+                    "checked_at"?: string,"content_hash"?: string | null,"ends_on"?: string | null,"feed_code": string,"findings"?: NonNullable<Json>,"licence"?: string | null,"operator_id"?: string | null,"problems"?: NonNullable<Json>,"published_at"?: string | null,"realtime"?: Json | null,"route_ids"?: (string)[],"sha256"?: string | null,"size_bytes"?: number | null,"starts_on"?: string | null,"status"?: string,"storage_claim"?: string | null,"storage_key"?: string | null,"storage_since"?: string | null,"version"?: string | null
                   }
                   Update: {
-                    "checked_at"?: string,"content_hash"?: string | null,"ends_on"?: string | null,"feed_code"?: string,"findings"?: NonNullable<Json>,"licence"?: string | null,"operator_id"?: string | null,"problems"?: NonNullable<Json>,"published_at"?: string | null,"route_ids"?: (string)[],"sha256"?: string | null,"size_bytes"?: number | null,"starts_on"?: string | null,"status"?: string,"storage_claim"?: string | null,"storage_key"?: string | null,"storage_since"?: string | null,"version"?: string | null
+                    "checked_at"?: string,"content_hash"?: string | null,"ends_on"?: string | null,"feed_code"?: string,"findings"?: NonNullable<Json>,"licence"?: string | null,"operator_id"?: string | null,"problems"?: NonNullable<Json>,"published_at"?: string | null,"realtime"?: Json | null,"route_ids"?: (string)[],"sha256"?: string | null,"size_bytes"?: number | null,"starts_on"?: string | null,"status"?: string,"storage_claim"?: string | null,"storage_key"?: string | null,"storage_since"?: string | null,"version"?: string | null
                   }
                   Relationships: [
                     {
@@ -801,14 +801,14 @@ isOneToOne: false
                   ]
                 },"planned_shift": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"ends_at": string,"id": string,"note": string | null,"operator_id": string,"service_date": string,"starts_at": string,"updated_at": string,"user_id": string | null,"vehicle_id": string | null
+                    "changed_by_hand": boolean,"created_at": string,"created_by": string | null,"ends_at": string,"id": string,"note": string | null,"operator_id": string,"service_date": string,"starts_at": string,"updated_at": string,"user_id": string | null,"vehicle_id": string | null,"weekly_shift_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"note"?: string | null,"operator_id": string,"service_date": string,"starts_at": string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null
+                    "changed_by_hand"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"note"?: string | null,"operator_id": string,"service_date": string,"starts_at": string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekly_shift_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"note"?: string | null,"operator_id"?: string,"service_date"?: string,"starts_at"?: string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null
+                    "changed_by_hand"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"note"?: string | null,"operator_id"?: string,"service_date"?: string,"starts_at"?: string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekly_shift_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -829,18 +829,56 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "vehicle"
       referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "planned_shift_operator_id_weekly_shift_id_fkey"
+      columns: ["operator_id","weekly_shift_id"]
+isOneToOne: false
+      referencedRelation: "weekly_shift"
+      referencedColumns: ["operator_id","id"]
+    }
+                  ]
+                },"planned_shift_timetable_trip": {
+                  Row: {
+                    "operator_id": string,"planned_shift_id": string,"trip_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "operator_id": string,"planned_shift_id": string,"trip_id": string
+                  }
+                  Update: {
+                    "operator_id"?: string,"planned_shift_id"?: string,"trip_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "planned_shift_timetable_trip_operator_id_planned_shift_id_fkey"
+      columns: ["operator_id","planned_shift_id"]
+isOneToOne: false
+      referencedRelation: "planned_shift"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "planned_shift_timetable_trip_operator_id_trip_id_fkey"
+      columns: ["operator_id","trip_id"]
+isOneToOne: false
+      referencedRelation: "staff_trip"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "planned_shift_timetable_trip_operator_id_trip_id_fkey"
+      columns: ["operator_id","trip_id"]
+isOneToOne: false
+      referencedRelation: "trip"
+      referencedColumns: ["operator_id","id"]
     }
                   ]
                 },"planned_shift_trip": {
                   Row: {
-                    "operator_id": string,"planned_shift_id": string,"trip_instance_id": string
+                    "operator_id": string,"plan_vehicle_id": string | null,"planned_shift_id": string,"trip_instance_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "operator_id": string,"planned_shift_id": string,"trip_instance_id": string
+                    "operator_id": string,"plan_vehicle_id"?: string | null,"planned_shift_id": string,"trip_instance_id": string
                   }
                   Update: {
-                    "operator_id"?: string,"planned_shift_id"?: string,"trip_instance_id"?: string
+                    "operator_id"?: string,"plan_vehicle_id"?: string | null,"planned_shift_id"?: string,"trip_instance_id"?: string
                   }
                   Relationships: [
                     {
@@ -2083,6 +2121,70 @@ isOneToOne: false
       referencedColumns: ["operator_id","id"]
     }
                   ]
+                },"weekly_shift": {
+                  Row: {
+                    "created_at": string,"end_date": string | null,"end_time": number,"id": string,"note": string | null,"operator_id": string,"skip_national_holidays": boolean,"start_date": string | null,"start_time": number,"updated_at": string,"user_id": string | null,"vehicle_id": string | null,"weekdays": number,"with_trips": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"end_date"?: string | null,"end_time": number,"id"?: string,"note"?: string | null,"operator_id": string,"skip_national_holidays"?: boolean,"start_date"?: string | null,"start_time": number,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekdays": number,"with_trips"?: boolean
+                  }
+                  Update: {
+                    "created_at"?: string,"end_date"?: string | null,"end_time"?: number,"id"?: string,"note"?: string | null,"operator_id"?: string,"skip_national_holidays"?: boolean,"start_date"?: string | null,"start_time"?: number,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekdays"?: number,"with_trips"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "weekly_shift_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: false
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "weekly_shift_operator_id_user_id_fkey"
+      columns: ["operator_id","user_id"]
+isOneToOne: false
+      referencedRelation: "staff_role"
+      referencedColumns: ["operator_id","user_id"]
+    },{
+      foreignKeyName: "weekly_shift_operator_id_vehicle_id_fkey"
+      columns: ["operator_id","vehicle_id"]
+isOneToOne: false
+      referencedRelation: "vehicle"
+      referencedColumns: ["operator_id","id"]
+    }
+                  ]
+                },"weekly_shift_trip": {
+                  Row: {
+                    "operator_id": string,"trip_id": string,"weekly_shift_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "operator_id": string,"trip_id": string,"weekly_shift_id": string
+                  }
+                  Update: {
+                    "operator_id"?: string,"trip_id"?: string,"weekly_shift_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "weekly_shift_trip_operator_id_trip_id_fkey"
+      columns: ["operator_id","trip_id"]
+isOneToOne: false
+      referencedRelation: "staff_trip"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "weekly_shift_trip_operator_id_trip_id_fkey"
+      columns: ["operator_id","trip_id"]
+isOneToOne: false
+      referencedRelation: "trip"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "weekly_shift_trip_operator_id_weekly_shift_id_fkey"
+      columns: ["operator_id","weekly_shift_id"]
+isOneToOne: false
+      referencedRelation: "weekly_shift"
+      referencedColumns: ["operator_id","id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2284,6 +2386,9 @@ isOneToOne: false
                            },
 "delete_my_device":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"delete_weekly_shift":
+{ Args: { "p_id": string,"p_updated_at": string }; Returns: Json
                            },
 "end_card_session":
 { Args: { "p_session_id": string }; Returns: undefined
@@ -2561,6 +2666,9 @@ isOneToOne: false
                            },
 "save_pattern_stops":
 { Args: { "p_loaded_updated_at"?: string,"p_name": string,"p_pattern_id": string,"p_route_id": string,"p_stops": Json }; Returns: string
+                           },
+"save_weekly_shift":
+{ Args: { "p_end_date"?: string,"p_end_time": number,"p_id"?: string,"p_note"?: string,"p_operator_id": string,"p_skip_national_holidays"?: boolean,"p_start_date"?: string,"p_start_time": number,"p_trip_ids"?: (string)[],"p_updated_at"?: string,"p_user_id"?: string,"p_vehicle_id"?: string,"p_weekdays": number }; Returns: Json
                            },
 "send_late_message":
 { Args: { "p_id": string,"p_minutes": number,"p_reason": Database["public"]['Enums']["late_reason"],"p_trip_instance_id": string }; Returns: Json

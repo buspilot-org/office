@@ -14,6 +14,11 @@ export interface PlannedShift {
   note: string | null
   updated_at: string
   tripIds: string[]
+  /** Filled from the weekly plan (office#202), and whether a person changed it since. */
+  weekly_shift_id: string | null
+  changed_by_hand: boolean
+  /** Timetable trips it gets the day before, when the day's trips are made. */
+  laterTripIds: string[]
 }
 
 /** A trip of the day; start and end as planned, null when not known. */
@@ -24,6 +29,10 @@ export interface PlanTrip {
   start: string | null
   end: string | null
   cancelled: boolean
+  /** Under way or over: a change of the plan no longer moves it. */
+  started: boolean
+  /** On its usual bus of the timetable, no other one chosen for the day. */
+  usualBus: boolean
 }
 
 export interface PlanBooking {
@@ -54,7 +63,11 @@ export type PlanWarning
     | { kind: 'tripOutside' | 'tripOtherVehicle' | 'tripCancelled', trip: PlanTrip }
     | { kind: 'tripsOverlap', trip: PlanTrip, other: PlanTrip }
 
-type Draft = Omit<PlannedShift, 'service_date' | 'note' | 'updated_at'>
+type Draft = Pick<PlannedShift, 'id' | 'user_id' | 'vehicle_id' | 'starts_at' | 'ends_at' | 'tripIds'> & {
+  /** The vehicle it has now: when it changes, the server moves the trips on it that have not started (server#430). */
+  savedVehicleId?: string | null
+  savedTripIds?: readonly string[]
+}
 
 /** What to look at in one planned shift (also one being typed: it need not be in `ctx.shifts`). */
 export function planWarnings(shift: Draft, ctx: PlanContext): PlanWarning[] {
@@ -84,7 +97,9 @@ export function planWarnings(shift: Draft, ctx: PlanContext): PlanWarning[] {
       out.push({ kind: 'tripCancelled', trip })
       continue
     }
-    if (shift.vehicle_id && trip.vehicle_id && trip.vehicle_id !== shift.vehicle_id) out.push({ kind: 'tripOtherVehicle', trip })
+    const moves = !trip.started && !!shift.savedTripIds?.includes(trip.id)
+      && (shift.savedVehicleId ? trip.vehicle_id === shift.savedVehicleId : trip.usualBus)
+    if (shift.vehicle_id && trip.vehicle_id && trip.vehicle_id !== shift.vehicle_id && !moves) out.push({ kind: 'tripOtherVehicle', trip })
     const before = trip.start && Date.parse(trip.start) < Date.parse(shift.starts_at)
     const after = Date.parse(trip.end ?? trip.start ?? '') > Date.parse(shift.ends_at)
     if (before || after) out.push({ kind: 'tripOutside', trip })
@@ -122,7 +137,43 @@ export function tripsSpan(trips: readonly PlanTrip[]): { start: string | null, e
   return { start: starts[0] ?? null, end: ends.at(-1) ?? null }
 }
 
+type PlanFields = Pick<PlannedShift, 'user_id' | 'vehicle_id' | 'starts_at' | 'ends_at' | 'note'>
+/** Whether a form holds what is saved already. */
+export function samePlan(a: PlanFields, b: PlanFields): boolean {
+  return a.user_id === b.user_id && a.vehicle_id === b.vehicle_id && a.note === b.note
+    && Date.parse(a.starts_at) === Date.parse(b.starts_at) && Date.parse(a.ends_at) === Date.parse(b.ends_at)
+}
+
 /** Which trips to add to and take out of a planned shift. */
 export function tripChanges(saved: readonly string[], chosen: readonly string[]): { add: string[], remove: string[] } {
   return { add: chosen.filter(id => !saved.includes(id)), remove: saved.filter(id => !chosen.includes(id)) }
+}
+
+// Quick swap (office#203): someone is off sick or a bus stays in the depot;
+// their planned shifts of one day go to another person or vehicle.
+
+export type SwapKind = 'person' | 'vehicle'
+export const SWAP_COLUMN = { person: 'user_id', vehicle: 'vehicle_id' } as const
+
+/** The day's shifts of a person or vehicle that are not over yet, by start time. */
+export function swappable(kind: SwapKind, from: string | null, shifts: readonly PlannedShift[], now: number): PlannedShift[] {
+  if (!from) return []
+  return shifts.filter(s => s[SWAP_COLUMN[kind]] === from && Date.parse(s.ends_at) > now)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
+}
+
+/** What stands against giving these shifts to `to`: clashes of the person or vehicle, and who may not drive what. */
+export function swapWarnings(kind: SwapKind, to: string, shifts: readonly PlannedShift[], ctx: PlanContext): PlanWarning[] {
+  const kinds: readonly PlanWarning['kind'][] = kind === 'person'
+    ? ['person', 'personBooked', 'mayNotDrive']
+    : ['vehicle', 'vehicleBooked', 'vehicleAway', 'vehicleInactive', 'mayNotDrive']
+  const seen = new Set<string>()
+  return shifts
+    .flatMap(s => planWarnings({ ...s, [SWAP_COLUMN[kind]]: to, tripIds: [] }, ctx))
+    .filter((w) => {
+      const key = `${w.kind} ${'other' in w ? w.other.id : 'booking' in w ? w.booking.id : ''}`
+      if (!kinds.includes(w.kind) || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }

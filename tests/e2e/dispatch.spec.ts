@@ -3,7 +3,7 @@
 // their own plan and cannot open the page. All "e2e …", removed after.
 import { expect, test } from '@playwright/test'
 import { DRIVER_STATE, E2E_LIVE_DRIVER_NAME, OWNER_STATE } from './global-setup'
-import { api, asUser, E2E_LABEL_PREFIX, OPERATOR_ID, select, tokenOf } from './local-supabase'
+import { api, asUser, E2E_LABEL_PREFIX, markOperatorSeen, OPERATOR_ID, select, tokenOf } from './local-supabase'
 
 test.use({ storageState: OWNER_STATE })
 
@@ -16,6 +16,8 @@ const at = (hhmm: string) => new Date(`${date}T${hhmm}:00+09:00`).toISOString()
 let tripId: string | undefined
 
 test.beforeAll(async () => {
+  // On a fresh database the driver has never opened the operator, and their name is not shown yet.
+  await markOperatorSeen(await tokenOf(DRIVER_STATE))
   const [vehicle] = await api('/rest/v1/vehicle', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ operator_id: OPERATOR_ID, name: bus }) }) as { id: string }[]
   const stops = await select<{ id: string }>('stop', `operator_id=eq.${OPERATOR_ID}&select=id&order=id&limit=2`)
   const res = await asUser(await tokenOf(OWNER_STATE), '/rest/v1/rpc/save_live_trip', { method: 'POST', body: JSON.stringify({
