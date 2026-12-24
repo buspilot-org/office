@@ -1,7 +1,7 @@
 // The weekly plan (office#202) and the quick swap (office#203) against the
 // real database: a regular shift fills the days, one day changed by hand
 // stays, a spare bus takes over the day's trip, and deleting the weekly shift
-// clears the rest. Needs server migrations 20270304100000 and 20270305100000.
+// clears the rest. Needs server migrations 20270305090000 and 20270305100000.
 // All "e2e …", removed after.
 import { expect, test, type Page } from '@playwright/test'
 import { DRIVER_STATE, E2E_LIVE_DRIVER_NAME, OWNER_STATE } from './global-setup'
