@@ -18,7 +18,9 @@ const makeStaffCard = useMakeStaffCard()
 
 const chosen = ref<string[]>([])
 const progress = ref<{ n: number, total: number } | null>(null)
-const made = shallowRef<{ userId: string, name: string, card: MadeCard }[]>([])
+// `name` is for the screen (with a short ID if two have the same name),
+// `printName` for the card.
+const made = shallowRef<{ userId: string, name: string, printName: string, card: MadeCard }[]>([])
 const failed = shallowRef<{ userId: string, name: string, problem: StaffCardProblem }[]>([])
 const operatorName = ref('')
 const first = ref(0)
@@ -61,7 +63,7 @@ const someInShift = computed(() => props.drivers.some(d => chosen.value.includes
 async function make() {
   const operatorId = op.currentId.value
   // In the order of the staff list. Copied: the list may be read again meanwhile.
-  const people = props.drivers.filter(d => chosen.value.includes(d.userId)).map(d => ({ userId: d.userId, name: d.name }))
+  const people = props.drivers.filter(d => chosen.value.includes(d.userId)).map(d => ({ userId: d.userId, name: labelOf(d), printName: d.name }))
   if (!operatorId || people.length === 0 || busy.value) return
   failed.value = []
   operatorName.value = pickText(op.operator.value?.name, 'ja', op.languages.value)
@@ -95,7 +97,7 @@ async function make() {
   step.value?.focus()
 }
 
-const printed = computed<PrintedCard[]>(() => made.value.map(m => ({ name: m.name, cardNumber: m.card.cardNumber, secret: m.card.secret! })))
+const printed = computed<PrintedCard[]>(() => made.value.map(m => ({ name: m.printName, cardNumber: m.card.cardNumber, secret: m.card.secret! })))
 const sheets = computed(() => cardSheets(printed.value, first.value))
 const places = computed(() => Array.from({ length: CARDS_PER_SHEET }, (_, i) => ({
   value: i,

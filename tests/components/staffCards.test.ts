@@ -113,6 +113,17 @@ describe('making cards', () => {
     w.unmount()
   })
 
+  it('tells them apart next to the start codes and in messages too, but not on the card', async () => {
+    invoke.mockResolvedValueOnce(made(1)).mockResolvedValueOnce(refused('rate_limited'))
+    const w = await mountMake([driver('aaaaaaaa1', '佐藤'), driver('bbbbbbbb1', '佐藤')], ['aaaaaaaa1', 'bbbbbbbb1'])
+    await click(el('staff-card-make-chosen'))
+    expect(el('start-code-row')!.textContent).toContain('aaaaaaaa')
+    expect(el('staff-card-failed')!.textContent).toContain('bbbbbbbb')
+    expect(el('staff-card-sheet')!.textContent).toContain('佐藤')
+    expect(el('staff-card-sheet')!.textContent).not.toContain('aaaaaaaa')
+    w.unmount()
+  })
+
   it('stops asking once the person is signed out', async () => {
     invoke.mockResolvedValue(refused('not_signed_in'))
     const w = await mountMake([driver('a', '青木'), driver('b', '馬場')], ['a', 'b'])
