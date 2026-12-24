@@ -16,7 +16,7 @@
         "any page",
         "Data API and RPC answers",
         "Data API answers",
-        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
+        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
         "invite-staff Edge Function",
         "branding upload",
         "branding deletion after a save",
@@ -63,6 +63,7 @@
       "entry_points": [
         "invite QR and sheet",
         "phone setup QR",
+        "shared phone setup QR",
         "bus phone QR",
         "public stop and route sheet"
       ],
@@ -277,7 +278,7 @@
       "source": "README \"Audiences and invite codes\": \"member counts (never who"
     },
     {
-      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
+      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, list_staff, service_days, resolve_public_code, publish_post_now)",
       "parameter": "every argument",
       "attacker_controllable": "yes",
       "component": "spa",
@@ -347,6 +348,15 @@
       "caller_must_enforce": "trusted; the ID is a credential (D-BUS-PHONE-QR-IS-CREDENTIAL)",
       "provenance": "documented",
       "source": "app/utils/busPhone.ts header"
+    },
+    {
+      "entry_point": "shared phone setup QR",
+      "parameter": "the one-time code from issue_shared_phone_code",
+      "attacker_controllable": "no",
+      "component": "qr-and-print",
+      "caller_must_enforce": "trusted; the code is a credential while it works (D-SHARED-PHONE-CODE-IS-CREDENTIAL)",
+      "provenance": "documented",
+      "source": "app/utils/sharedPhone.ts header; app/components/SharedPhoneSetup.vue header"
     },
     {
       "entry_point": "bus screen dialog",
@@ -771,6 +781,13 @@
       "false_friend": true,
       "provenance": "documented",
       "source": "buspilot-org/server README \"Bus screens\"; app/pages/shifts.vue:317"
+    },
+    {
+      "property": "D-SHARED-PHONE-CODE-IS-CREDENTIAL",
+      "reason": "qr-and-print; server#390. Basis: stated",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "i18n/locales/en.json sharedPhones.keepPrivate; app/components/SharedPhoneSetup.vue header"
     },
     {
       "property": "D-SETUP-QR-SHAREABLE",

@@ -1,8 +1,11 @@
 // "Connect a phone": the setup QR code Buspilot Crew scans (payload v1,
-// defined by vehicle-app#15 on office#19). It is per operator, holds no
-// secrets (publishable key only) and can be printed and pinned in the depot.
-// Staff sign in on the phone afterwards; the app makes the phone's own
-// tracking ID.
+// defined by vehicle-app#15 on office#19). For a person's own phone it is per
+// operator, holds no secrets (publishable key only) and can be printed and
+// pinned in the depot. For a shared phone it also holds a one-time code
+// (`phoneCode`, utils/sharedPhone.ts): it is for that one phone, works once
+// within 30 minutes and must not be printed or shared. Older versions of the
+// app ignore `phoneCode`. Staff sign in on the phone afterwards; the app makes
+// the phone's own tracking ID.
 //
 // Phones send positions straight to the engine (server#41). The payload key
 // stays `traccarUrl` (payload v1, agreed with vehicle-app#29); its value is
@@ -17,6 +20,8 @@ export interface PhoneSetupInput {
   operatorId: string
   operatorName: string
   phone: PhoneKind
+  /** The one-time code that registers a shared phone (server#390). */
+  phoneCode?: string
 }
 
 export type PhoneSetupProblem = 'positionsMissing' | 'badUrl' | 'secretKey'
@@ -80,6 +85,7 @@ export function phoneSetupPayload(input: PhoneSetupInput): { payload: string, lo
     operatorId: input.operatorId,
     operatorName: [...input.operatorName.trim()].slice(0, 100).join(''),
     phone: input.phone,
+    ...(input.phoneCode ? { phoneCode: input.phoneCode } : {}),
   }
   return { payload: JSON.stringify(payload), localOnly: checks.includes('http') }
 }

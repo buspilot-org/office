@@ -1046,11 +1046,12 @@
   },
   "phoneSetup": {
     "title": "Connect a phone",
-    "text": "Scan this code with Buspilot Crew to set up any phone for this operator: a driver's own phone, a phone in the bus or a phone on the depot shelf. Staff then sign in on the phone and start a shift on a vehicle.",
+    "text": "Drivers scan this code with Buspilot Crew on their own phone to set it up for this operator. They then sign in as staff and start a shift on a vehicle.",
+    "shelfText": "Set up a phone that stays at the office or in a bus and is used by several drivers.",
     "personal": "Own phone",
     "shelf": "Shared phone",
     "personalHint": "Stays signed in. Positions are sent only during a shift.",
-    "shelfHint": "Signs out at the end of each shift, for phones kept in the depot.",
+    "shelfHint": "Signs out at the end of each shift.",
     "qrLabel": "Setup QR code for Buspilot Crew",
     "step1": "Install Buspilot Crew.",
     "step2": "Tap \"Scan QR code\" and scan this code.",
@@ -1062,6 +1063,38 @@
       "badUrl": "The setup code cannot be made right now. Please ask the Buspilot team for help.",
       "secretKey": "The setup code cannot be made right now. Please ask the Buspilot team for help."
     }
+  },
+  "sharedPhones": {
+    "loading": "Loading",
+    "title": "Shared phones",
+    "text": "Phones that several drivers use. Register one with \"Connect a phone\". Shared phones you already use appear here once you register them again.",
+    "empty": "No phones registered yet.",
+    "loadFailed": "The list of shared phones could not be loaded. Please wait a moment, then reload the page.",
+    "registeredBy": "Registered {date} by {person}",
+    "formerStaff": "someone no longer on the staff",
+    "lastUsed": "Last used {date}",
+    "remove": "Remove",
+    "removeFor": "Remove {name}",
+    "removeTitle": "Remove {name}?",
+    "removeText": "It disappears from this list. The phone keeps its setup, so signing in by email still works on it. To register it again, scan a new code.",
+    "removed": "Removed {name}.",
+    "removeFailed": "The phone could not be removed. Please check the list and try again.",
+    "name": "Name of the phone",
+    "nameHint": "For example: Office 1. Choose a name that tells you which phone it is.",
+    "makeCode": "Make a code",
+    "newCode": "Make a new code",
+    "failed": "The code cannot be made right now. Please wait a moment and try again.",
+    "tooManyCodes": "There are many codes that have not been used yet. Please try again in about 30 minutes.",
+    "qrLabel": "QR code to register {name}",
+    "expires": "This code works once, for one phone, until {time} ({n} min left).",
+    "expired": "This code no longer works. Please make a new one.",
+    "step1": "Install the newest version of Buspilot Crew on the shared phone.",
+    "step2": "Tap \"Scan QR code\" and scan this code. If the phone is already set up, choose \"Set up again\" in its menu first.",
+    "step3": "Keep this window open until it says that the phone is registered.",
+    "keepPrivate": "This code is only for this phone. Don't print it, put it up, or send a photo of it.",
+    "registered": "{name} is registered.",
+    "registeredCheck": "If the phone in front of you is not set up yet, another phone may have used this code. Remove it from the list under \"Drivers and assistants\" and register again.",
+    "another": "Register another phone"
   },
   "busPhone": {
     "title": "Phone in {vehicle}",
@@ -1493,7 +1526,9 @@
       "route_recordings": "route recordings",
       "planned_shifts": "planned shifts",
       "vehicle_bookings": "vehicle bookings",
-      "vehicle_pauses": "vehicle pauses"
+      "vehicle_pauses": "vehicle pauses",
+      "shared_phones": "shared phones",
+      "shared_phone_codes": "codes for shared phones"
     },
     "plan": {
       "max_vehicles": "Your plan includes up to {n} vehicles. A vehicle an owner pauses from today with no end date is not included. For more vehicles, contact the Buspilot team.",
@@ -1611,6 +1646,7 @@
       "print_sheet": "Print sheet",
       "operator_link": "Operator link",
       "public_route_member": "Public route member",
+      "shared_phone": "Shared phone",
       "other": "Other settings"
     },
     "banner": "The Buspilot team can edit your settings until {when}.",

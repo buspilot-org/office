@@ -171,9 +171,8 @@ test('connect a phone: the setup QR code for the operator', async ({ page }) => 
     return
   }
   await expect(qr.locator('svg')).toBeVisible()
-  await dialog.getByTestId('phone-shelf').click()
   const payload = JSON.parse((await qr.getAttribute('data-payload'))!)
-  expect(payload).toMatchObject({ t: 'buspilot-setup', v: 1, operatorId: OPERATOR_ID, phone: 'shelf' })
+  expect(payload).toMatchObject({ t: 'buspilot-setup', v: 1, operatorId: OPERATOR_ID, phone: 'personal' })
   expect(payload.supabaseKey).toMatch(/^sb_publishable_/)
   // The key stays traccarUrl (payload v1); the value is the engine's position URL.
   expect(payload.traccarUrl).toMatch(/\/v1\/positions$/)
