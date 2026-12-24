@@ -62,8 +62,7 @@ components:
     source: wrangler.jsonc header
 - name: build-deploy
   scope: in
-  reachability_precondition: whoever opens a pull request (the check, read-only token, no secrets), whoever can push to main,
-    move the hosting repository's pin or change the Worker build settings
+  reachability_precondition: whoever opens a pull request (the check, read-only token, no secrets), whoever can push to main, move the hosting repository's pin or change the Worker build settings
   provenance:
     kind: documented
     source: README "Hosting"; .github/workflows/check.yml header
@@ -285,11 +284,9 @@ entry_points:
       kind: documented
       source: 'README "Audiences and invite codes": "member counts (never who'
     obligation_id: ob-trusted
-- id: table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code,
-    revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen,
-    issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template,
-    confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card,
-    service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links)
+- id: table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code,
+    issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
+    mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links)
   component: spa
   parameters:
   - name: every argument
@@ -707,8 +704,7 @@ contract_dimensions:
 - component: staff-sign-up
   dimension: numeric-domain
   status: disclaimed
-  conditions: the name (up to 100 characters) and referral code (1–32 letters, digits or hyphens) are checked for the user;
-    the server checks again
+  conditions: the name (up to 100 characters) and referral code (1–32 letters, digits or hyphens) are checked for the user; the server checks again
   property_id: D-CLIENT-CHECKS-ADVISORY
   provenance:
     kind: documented
@@ -716,8 +712,7 @@ contract_dimensions:
 - component: staff-sign-up
   dimension: failure-atomicity
   status: claimed
-  conditions: the account, and the operator with its owner, are each made by one function call; a failed reload after registering
-    loads the app afresh
+  conditions: the account, and the operator with its owner, are each made by one function call; a failed reload after registering loads the app afresh
   property_id: P-SESSION-OWN-RIGHTS
   provenance:
     kind: documented
@@ -739,8 +734,7 @@ contract_dimensions:
 - component: staff-sign-up
   dimension: serialization-reconstruction
   status: claimed
-  conditions: the functions' JSON answers are mapped to a fixed set of outcomes, anything else to failed, and shown as fixed
-    texts
+  conditions: the functions' JSON answers are mapped to a fixed set of outcomes, anything else to failed, and shown as fixed texts
   property_id: P-NO-RAW-HTML
   provenance:
     kind: documented
@@ -748,8 +742,7 @@ contract_dimensions:
 - component: staff-sign-up
   dimension: reference-lifecycle
   status: claimed
-  conditions: the new operator is opened only after the memberships are read again; the forms appear only while signup_open()
-    answers true
+  conditions: the new operator is opened only after the memberships are read again; the forms appear only while signup_open() answers true
   property_id: P-SIGNUP-FORMS-FAIL-CLOSED
   provenance:
     kind: documented
@@ -966,8 +959,7 @@ contract_dimensions:
 - component: edge-assets
   dimension: x-script-injection
   status: claimed
-  conditions: scripts only from the site and the build's inline-script hashes, plus Turnstile with a site key; no framing;
-    no plugins
+  conditions: scripts only from the site and the build's inline-script hashes, plus Turnstile with a site key; no framing; no plugins
   property_id: P-CSP-SCRIPTS
   provenance:
     kind: documented
@@ -1246,7 +1238,8 @@ adversaries:
   excluded_capabilities:
   - the staff member's mailbox or code
   goals:
-  - send the staff member to another site after sign-in (also through a next parameter of their own, which signInTarget checks)
+  - send the staff member to another site after sign-in (also through a next parameter of their own, which signInTarget
+    checks)
   - open a page with chosen parameters
   provenance:
     kind: documented
@@ -1345,7 +1338,7 @@ adversaries:
   - run code in a deployment's build
   provenance:
     kind: documented
-    source: .github/workflows/check.yml header
+    source: '.github/workflows/check.yml header'
 - name: operator-of-the-deployment-merge-rights-on-main-the-hosting-r
   scope: out
   capabilities:
@@ -1681,8 +1674,8 @@ properties_claimed:
   - build-deploy
   - staff-sign-in
   tier: security-critical
-  conditions: every production response carries the CSP from the same build; scripts only from self and inline hashes, plus
-    Turnstile with a site key; no framing or plugins
+  conditions: every production response carries the CSP from the same build; scripts only from self and inline hashes,
+    plus Turnstile with a site key; no framing or plugins
   violation_symptoms:
   - x-script-injection
   provenance:
@@ -1828,8 +1821,8 @@ properties_disclaimed:
 - id: D-TOKEN-AFTER-SIGN-OUT
   components:
   - staff-sign-in
-  statement: 'revocation of a copied access token: sign-out ends the person''s sessions on all devices, and an access token
-    copied before keeps working until it expires, against the Data API and the Engine alike'
+  statement: 'revocation of a copied access token: sign-out ends the person''s sessions on all devices, and an access token copied before
+    keeps working until it expires, against the Data API and the Engine alike'
   conditions: 'staff-sign-in; the server''s supabase/config.toml, which the Supabase GitHub integration applies to the hosted
     project (server P-MIGRATIONS-FROM-MAIN), sets one-hour access tokens and refresh-token rotation. Basis: a maintainer ruling:
     a stated limit'
@@ -1841,9 +1834,7 @@ properties_disclaimed:
 - id: D-SINGLE-FACTOR-SIGN-IN
   components:
   - staff-sign-in
-  statement: 'a second factor: whoever reads a staff member''s mailbox can sign in as them; a passkey (buspilot-org/office#12)
-    is a choice next to the emailed code, not a replacement; adding one asks for no new code, so an unlocked, signed-in computer
-    is enough'
+  statement: 'a second factor: whoever reads a staff member''s mailbox can sign in as them; a passkey (buspilot-org/office#12) is a choice next to the emailed code, not a replacement; adding one asks for no new code, so an unlocked, signed-in computer is enough'
   conditions: 'staff-sign-in. Basis: a maintainer ruling: a stated limit'
   tier: security-critical
   false_friend: false
@@ -1877,8 +1868,7 @@ properties_disclaimed:
   components:
   - spa
   statement: 'a bus screen code that is safe to share: whoever enters it first within its 30 minutes connects a screen to
-    that bus; Office shows it only to owners and editors, keeps it only in the open dialog and says to keep it private; disconnecting
-    leaves the open shift and its device ID'
+    that bus; Office shows it only to owners and editors, keeps it only in the open dialog and says to keep it private; disconnecting leaves the open shift and its device ID'
   conditions: 'spa; server P-BUS-SCREEN-CODE. Basis: stated'
   tier: security-critical
   false_friend: true
@@ -1899,10 +1889,7 @@ properties_disclaimed:
 - id: D-STAFF-CARD-IS-CREDENTIAL
   components:
   - qr-and-print
-  statement: 'a staff card, or its start code, that is safe to share: the printed QR code holds the card''s secret, and until
-    the driver has chosen a PIN, whoever has both the card and the start code can choose the PIN and sign in as that driver
-    on one of the operator''s shared phones; Office shows them only to owners and editors, keeps them only in the open dialog,
-    never puts the start code on the card and offers no download; saved PDFs and print queues are outside Office'
+  statement: 'a staff card, or its start code, that is safe to share: the printed QR code holds the card''s secret, and until the driver has chosen a PIN, whoever has both the card and the start code can choose the PIN and sign in as that driver on one of the operator''s shared phones; Office shows them only to owners and editors, keeps them only in the open dialog, never puts the start code on the card and offers no download; saved PDFs and print queues are outside Office'
   conditions: 'qr-and-print; server#391. Basis: stated'
   tier: security-critical
   false_friend: true
@@ -1924,8 +1911,8 @@ properties_disclaimed:
 - id: D-SETUP-QR-SHAREABLE
   components:
   - qr-and-print
-  statement: 'secrecy of the phone setup QR for people''s own phones: it may be printed and pinned; whoever reads it learns
-    the Supabase URL and publishable key, the positions URL, the operator''s ID and name'
+  statement: 'secrecy of the phone setup QR for people''s own phones: it may be printed and pinned; whoever reads it learns the Supabase URL and publishable
+    key, the positions URL, the operator''s ID and name'
   conditions: 'qr-and-print; it lets nobody send positions without a staff sign-in. Basis: stated'
   tier: correctness-only
   false_friend: false
@@ -1969,9 +1956,9 @@ properties_disclaimed:
   components:
   - edge-assets
   - build-deploy
-  statement: 'private previews, in a deployment that has them (the README setup, which the hosted deployment uses; this repository
-    has none): every branch''s version gets a public workers.dev URL built with the production variables, so it talks to the
-    production Supabase project with whatever code the branch holds'
+  statement: 'private previews, in a deployment that has them (the README setup, which the hosted deployment uses; this repository has none): every branch''s
+    version gets a public workers.dev URL built with the production variables, so it talks
+    to the production Supabase project with whatever code the branch holds'
   conditions: 'edge-assets, build-deploy; a staff member must sign in on the preview''s own origin, and whoever does hands
     that session to the branch''s code (R-PREVIEW-ACCESS). Basis: stated'
   tier: security-critical
@@ -1984,8 +1971,8 @@ properties_disclaimed:
   - build-deploy
   statement: 'a gate between main and production other than the pin: whatever is on main reaches office.buspilot.org when
     the operator moves the hosting repository''s pin to it, and dependencies'' allowed build scripts (esbuild, workerd, per
-    pnpm-workspace.yaml allowBuilds) run in the build. main has no branch protection or ruleset, so this repository''s check
-    runs on pull requests but no merge waits for it; that is read from GitHub''s settings (2026-12-10), not stated'
+    pnpm-workspace.yaml allowBuilds) run in the build. main has no branch protection or ruleset, so this repository''s
+    check runs on pull requests but no merge waits for it; that is read from GitHub''s settings (2026-12-10), not stated'
   conditions: 'build-deploy. Basis: a maintainer ruling: a stated limit'
   tier: security-critical
   false_friend: false
@@ -2024,8 +2011,8 @@ downstream_responsibilities:
 - id: R-MAIN-IS-PRODUCTION
   component: build-deploy
   statement: treat a push to main as what the next pin deploys to every staff browser, and moving the pin (or, for a self-hosted
-    copy, a push to its production branch) as the deployment; who may push to main, move the pin and change the Worker's build
-    settings is operator configuration .
+    copy, a push to its production branch) as the deployment; who may push to main, move the pin and change the Worker's
+    build settings is operator configuration .
   enforces: []
   provenance:
     kind: documented
@@ -2086,8 +2073,8 @@ downstream_responsibilities:
     date: 2026-12
 - id: R-SIGNUP-SETUP
   component: staff-sign-up
-  statement: deploy Office with the Turnstile site key before turning sign-up on in the server's signup_setting, and give
-    the sign-up functions the same widget's secret; without it both forms answer "not set up" .
+  statement: deploy Office with the Turnstile site key before turning sign-up on in the server's signup_setting, and give the
+    sign-up functions the same widget's secret; without it both forms answer "not set up" .
   enforces: []
   provenance:
     kind: documented

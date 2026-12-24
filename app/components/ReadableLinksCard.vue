@@ -29,10 +29,14 @@ const isPublic = computed(() => props.visibility === 'public' && props.active)
 const base = computed(() => String(config.public.publicSiteUrl))
 const enabled = ref(false)
 const name = ref<string | null>(null)
+/** The team took the current name away and no earlier one works. */
+const refused = ref(false)
 const rows = shallowRef<Row[]>([])
 const loadError = ref<string | null>(null)
 // Each load() gets a number; an answer to an older load is dropped.
 let generation = 0
+/** The operator of the last load. */
+let id0: string | null = null
 
 const editing = ref<Row | null>(null)
 const typed = ref('')
@@ -42,7 +46,14 @@ const busy = ref(false)
 async function load() {
   const gen = ++generation
   loadError.value = null
+  // Another operator's name must not stand next to this route.
+  if (id0 !== op.currentId.value) {
+    enabled.value = false
+    name.value = null
+    rows.value = []
+  }
   const id = op.currentId.value
+  id0 = id
   if (!id || !isPublic.value) {
     enabled.value = false
     return
@@ -58,8 +69,8 @@ async function load() {
   const stopIds = props.stops.map(s => s.id)
   const [names, route, stops] = await Promise.all([
     supabase.from('readable_link_name').select('name, state, created_at').eq('operator_id', id),
-    supabase.from('route').select('slug').eq('id', props.routeId).maybeSingle(),
-    stopIds.length ? supabase.from('stop').select('id, slug').in('id', stopIds) : Promise.resolve({ data: [], error: null }),
+    supabase.from('route').select('slug').eq('operator_id', id).eq('id', props.routeId).maybeSingle(),
+    stopIds.length ? supabase.from('stop').select('id, slug').eq('operator_id', id).in('id', stopIds) : Promise.resolve({ data: [], error: null }),
   ])
   if (gen !== generation) return
   const error = names.error ?? route.error ?? stops.error
@@ -68,6 +79,7 @@ async function load() {
     return
   }
   name.value = workingName(link.data?.name ?? null, (names.data ?? []) as LinkNameRow[])
+  refused.value = names.data?.find(n => n.name === link.data?.name)?.state === 'refused'
   const slugs = new Map((stops.data ?? []).map(s => [s.id, s.slug]))
   rows.value = [
     ...(route.data ? [{ kind: 'route' as const, id: props.routeId, slug: route.data.slug, name: props.routeName }] : []),
@@ -100,6 +112,11 @@ function edit(row: Row) {
   problem.value = null
 }
 
+/** Not the Enter that ends a Japanese conversion. */
+function onEnter(e: KeyboardEvent) {
+  if (!e.isComposing) save()
+}
+
 async function save() {
   const row = editing.value
   if (!row || busy.value || !isLinkSlug(clean.value)) return
@@ -110,6 +127,8 @@ async function save() {
   busy.value = true
   const { data, error } = await supabase.from(row.kind).update({ slug: clean.value }).eq('id', row.id).select('id').maybeSingle()
   busy.value = false
+  // The person left this page or operator meanwhile.
+  if (editing.value !== row) return
   if (error?.code === '23505') {
     // Another route or stop of the same operator has it, or had it.
     problem.value = t('readableLinks.slugTaken')
@@ -127,7 +146,7 @@ async function save() {
     <v-card-title class="text-subtitle-1">{{ t('readableLinks.title') }}</v-card-title>
     <v-card-text>
       <v-alert v-if="loadError" type="error" variant="tonal" density="compact">{{ t('common.loadFailed', { message: loadError }) }}</v-alert>
-      <p v-else-if="!name" data-testid="readable-addresses-waiting">{{ t('readableLinks.noneYet') }}</p>
+      <p v-else-if="!name" data-testid="readable-addresses-waiting">{{ t(refused ? 'readableLinks.noneRefused' : 'readableLinks.noneYet') }}</p>
       <template v-else>
         <p class="mb-2">{{ t('readableLinks.cardIntro') }}</p>
         <v-list density="compact" class="py-0">
@@ -143,7 +162,7 @@ async function save() {
       </template>
     </v-card-text>
 
-    <v-dialog :model-value="!!editing" max-width="480" @update:model-value="editing = null">
+    <v-dialog :model-value="!!editing" max-width="480" :persistent="busy" @update:model-value="editing = null">
       <v-card v-if="editing" :title="t('readableLinks.changeTitle', { name: rowName(editing) })">
         <v-card-text>
           <v-text-field
@@ -157,15 +176,16 @@ async function save() {
             autocomplete="off"
             spellcheck="false"
             autofocus
+            :readonly="busy"
             data-testid="readable-slug"
-            @keydown.enter="save"
+            @keydown.enter="onEnter"
           />
           <p class="text-body-2 text-break mt-2">{{ address(editing, isLinkSlug(clean) ? clean : editing.slug) }}</p>
           <p class="text-body-2 mt-2">{{ t('readableLinks.changeKeeps') }}</p>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn variant="text" @click="editing = null">{{ t('common.cancel') }}</v-btn>
+          <v-btn variant="text" :disabled="busy" @click="editing = null">{{ t('common.cancel') }}</v-btn>
           <v-btn color="primary" variant="flat" :loading="busy" :disabled="!isLinkSlug(clean)" data-testid="readable-slug-save" @click="save">{{ t('common.save') }}</v-btn>
         </v-card-actions>
       </v-card>

@@ -18,7 +18,7 @@ if (!('visualViewport' in globalThis)) {
 const OP = 'd0000000-0000-4000-8000-000000000001'
 let rows: Record<string, unknown> = {}
 const errors: Record<string, { message: string, code?: string }> = {}
-const { client, calls } = fakeSupabase((table: string) => rows[table] ?? [], errors)
+const { client, calls } = fakeSupabase((table: string) => table in rows ? rows[table] : [], errors)
 const rpc = client.rpc as unknown as ReturnType<typeof vi.fn>
 mockNuxtImport('useSupabaseClient', () => () => client)
 
@@ -87,6 +87,11 @@ describe('settings', () => {
     expect(calls).toEqual([])
     await field().setValue('taken-name2')
     expect(w.text()).not.toContain('not available')
+    answer('no_public_route')
+    await save().trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('Make a route public first.')
+    await field().setValue('taken-name3')
     answer('too_many')
     await save().trigger('click')
     await flushPromises()
@@ -177,6 +182,33 @@ describe('a route\'s addresses', () => {
     await mount()
     expect(w.get('[data-testid="readable-addresses-waiting"]').text()).toContain('once your name has been checked')
     expect(w.find('[data-testid="readable-copy"]').exists()).toBe(false)
+  })
+
+  it('says so when the team took the only name away', async () => {
+    rows.readable_link_name = [name('hotel-sakura', 'refused')]
+    await mount()
+    expect(w.get('[data-testid="readable-addresses-waiting"]').text()).toContain('once an owner has chosen another name')
+  })
+
+  it('a change that was not saved is said, and the address stays', async () => {
+    await mount()
+    await w.get('[data-testid="readable-s1"] [data-testid="readable-edit"]').trigger('click')
+    await flushPromises()
+    const input = inBody('readable-slug')!.querySelector('input')!
+    input.value = 'main'
+    input.dispatchEvent(new Event('input'))
+    // Row-level security lets no row through: no error, no row.
+    rows.stop = null
+    // The Enter that ends a Japanese conversion saves nothing.
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', isComposing: true }))
+    await flushPromises()
+    expect(calls.some(c => c.op === 'update')).toBe(false)
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))
+    await flushPromises()
+    expect(calls.filter(c => c.op === 'update')).toHaveLength(1)
+    expect(notices().join()).toContain('This could not be saved')
+    expect(inBody('readable-slug')).not.toBeNull()
   })
 
   it('changes the last part, and explains one that is taken', async () => {

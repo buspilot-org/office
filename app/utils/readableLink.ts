@@ -5,8 +5,8 @@
 import type { SheetKind } from './printSheet'
 import { siteOrigin } from './printSheet'
 
-/** The answers of set_readable_links(). The last three change nothing. */
-export const LINK_ANSWERS = ['off', 'on', 'waiting', 'invalid', 'unavailable', 'too_many'] as const
+/** The answers of set_readable_links(). The last four change nothing. */
+export const LINK_ANSWERS = ['off', 'on', 'waiting', 'invalid', 'no_public_route', 'unavailable', 'too_many'] as const
 export type LinkAnswer = typeof LINK_ANSWERS[number]
 
 export interface LinkNameRow { name: string, state: string, created_at: string }

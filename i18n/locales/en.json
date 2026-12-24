@@ -2157,9 +2157,9 @@
     "earlier": "Addresses with earlier names ({names}) still open too.",
     "invalid": "Use 3 to 40 letters a to z, digits and hyphens, with at least one letter and single hyphens only between them.",
     "unavailable": "This name is not available. Please choose another one.",
-    "tooMany": "You cannot choose a new name at the moment. You can go back to one you used before. If it still does not work after some days, please contact Buspilot.",
+    "tooMany": "You cannot choose a new name at the moment. If it still does not work after some days, please contact Buspilot.",
     "offTitle": "Stop using readable addresses?",
-    "offText": "Addresses with your name in them will no longer open. QR codes for public places and the short addresses go on working. You can start again with the same name later.",
+    "offText": "Addresses with your name in them will no longer open. QR codes for public places and the short addresses go on working.",
     "offDone": "Readable addresses are off",
     "noneYet": "The addresses appear here once your name has been checked.",
     "cardIntro": "Addresses for your website or emails. They show when the next bus comes.",
@@ -2173,6 +2173,11 @@
     "slugInvalid": "Use only letters a to z, digits and single hyphens between them.",
     "slugTaken": "Another of your routes or stops uses this, or used it before.",
     "changeKeeps": "The current address still opens too.",
-    "notSaved": "This could not be saved. Reload the page."
+    "notSaved": "This could not be saved. Reload the page.",
+    "tooManyEarlier": "You can go back to one you used before.",
+    "offAgain": "You can start again with the same name later.",
+    "space": " ",
+    "noneRefused": "The current name can no longer be used. The addresses appear here once an owner has chosen another name in the settings.",
+    "noPublicRoute": "You have no public route yet. Make a route public first."
   }
 }

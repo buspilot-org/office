@@ -66,8 +66,14 @@ async function send(enabled: boolean) {
   if (id !== op.currentId.value) return
   if (error) return notify.error(error)
   const answer = data as LinkAnswer
+  if (answer === 'no_public_route') {
+    problem.value = t('readableLinks.noPublicRoute')
+    return
+  }
   if (answer === 'invalid' || answer === 'unavailable' || answer === 'too_many') {
-    problem.value = t(`readableLinks.${answer === 'too_many' ? 'tooMany' : answer}`)
+    problem.value = answer === 'too_many'
+      ? [t('readableLinks.tooMany'), ...(working.value ? [t('readableLinks.tooManyEarlier')] : [])].join(t('readableLinks.space'))
+      : t(`readableLinks.${answer}`)
     return
   }
   notify.success(t(answer === 'off' ? 'readableLinks.offDone' : answer === 'waiting' ? 'readableLinks.waitingDone' : 'common.saved'))
@@ -97,6 +103,7 @@ async function send(enabled: boolean) {
           persistent-hint
           :error-messages="errorText ? [errorText] : []"
           maxlength="60"
+          :readonly="busy"
           autocapitalize="none"
           autocomplete="off"
           spellcheck="false"
@@ -114,7 +121,7 @@ async function send(enabled: boolean) {
     <ConfirmDialog
       v-model="confirmOff"
       :title="t('readableLinks.offTitle')"
-      :text="t('readableLinks.offText')"
+      :text="[t('readableLinks.offText'), ...(state === 'refused' ? [] : [t('readableLinks.offAgain')])].join(t('readableLinks.space'))"
       :confirm-label="t('readableLinks.turnOff')"
       confirm-color="primary"
       :busy="busy"
