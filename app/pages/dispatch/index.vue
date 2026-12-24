@@ -3,8 +3,9 @@
 // when, and with which trips, with a warning for what clashes. Buspilot Crew
 // offers a driver their plan at check-in; what really happened is in the
 // shift log. Trips can be chosen once the engine has made them (today and
-// tomorrow; live trips earlier).
-import type { PlanContext, PlannedShift, PlanWarning } from '~/utils/dayPlan'
+// tomorrow; live trips earlier). Regular weeks come from the weekly plan
+// (dispatch/week.vue); "swap" gives one day's shifts to someone else.
+import type { PlanContext, PlannedShift, PlanWarning, SwapKind } from '~/utils/dayPlan'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -14,7 +15,7 @@ const op = useOperator()
 const todayNow = () => dateInTimeZone(new Date(), op.timezone.value)
 const today = ref(todayNow())
 const date = ref(today.value)
-const { loading, error, refresh, reload, loaded, vehicles, around, shifts, trips, bookings, inactiveVehicles, staffNames, mayDrive } = useDayPlan(date)
+const { loading, error, refresh, reload, loaded, vehicles, around, shifts, trips, laterTrips, bookings, inactiveVehicles, staffNames, mayDrive } = useDayPlan(date)
 
 // Left open overnight, or an operator in another time zone: what "today" is moves on.
 function updateToday() {
@@ -37,6 +38,7 @@ const context = computed<PlanContext>(() => ({ shifts: around.value, trips: trip
 const cards = computed(() => shifts.value.map(s => ({
   shift: s,
   trips: s.tripIds.flatMap(id => trips.value.get(id) ?? []).sort(byStart),
+  later: s.laterTripIds.flatMap(id => laterTrips.value.get(id) ?? []).sort((a, b) => a.start - b.start),
   // The past is not planned any more.
   warnings: past.value ? [] : planWarnings(s, context.value),
 })))
@@ -81,12 +83,21 @@ function edit(shift: PlannedShift | null) {
   selected.value = shift
   dialog.value = true
 }
+
+const swapDialog = ref(false)
+const swapStart = shallowRef<{ kind: SwapKind, from: string | null } | null>(null)
+function swap(start: { kind: SwapKind, from: string | null } | null) {
+  swapStart.value = start
+  swapDialog.value = true
+}
 </script>
 
 <template>
   <div>
     <PageHeader :title="t('dayPlan.title')" :subtitle="t('dayPlan.subtitle')">
       <v-btn variant="text" prepend-icon="mdi-refresh" :loading="loading" data-testid="plan-reload" @click="reload">{{ t('common.refresh') }}</v-btn>
+      <v-btn variant="text" prepend-icon="mdi-calendar-week" to="/dispatch/week" data-testid="plan-week">{{ t('weekPlan.title') }}</v-btn>
+      <v-btn variant="tonal" prepend-icon="mdi-swap-horizontal" :disabled="!loaded || past || shifts.length === 0" data-testid="plan-swap" @click="swap(null)">{{ t('dayPlan.swap.button') }}</v-btn>
       <v-btn color="primary" prepend-icon="mdi-plus" :disabled="!loaded || past" data-testid="plan-new" @click="edit(null)">{{ t('dayPlan.new') }}</v-btn>
     </PageHeader>
 
@@ -110,11 +121,25 @@ function edit(shift: PlannedShift | null) {
             <span class="tabular font-weight-bold">{{ time(c.shift.starts_at) }}–{{ time(c.shift.ends_at) }}</span>
             <span :class="{ 'text-medium-emphasis': !c.shift.user_id }"><v-icon icon="mdi-account" size="small" /> {{ personLabel(c.shift.user_id) }}</span>
             <span :class="{ 'text-medium-emphasis': !c.shift.vehicle_id }"><v-icon icon="mdi-bus" size="small" /> {{ vehicleName(c.shift.vehicle_id) }}</span>
+            <v-chip v-if="c.shift.weekly_shift_id" size="x-small" variant="tonal" data-testid="plan-from-week">{{ t(c.shift.changed_by_hand ? 'dayPlan.changedByHand' : 'dayPlan.fromWeek') }}</v-chip>
             <v-spacer />
+            <v-btn
+              v-if="!past && (c.shift.user_id || c.shift.vehicle_id)"
+              size="small"
+              variant="text"
+              icon="mdi-swap-horizontal"
+              :aria-label="`${t('dayPlan.swap.button')}: ${time(c.shift.starts_at)} ${personLabel(c.shift.user_id)}`"
+              data-testid="plan-swap-one"
+              @click="swap(c.shift.user_id ? { kind: 'person', from: c.shift.user_id } : { kind: 'vehicle', from: c.shift.vehicle_id })"
+            />
             <v-btn v-if="!past" size="small" variant="text" icon="mdi-pencil" :aria-label="`${t('common.edit')}: ${time(c.shift.starts_at)} ${personLabel(c.shift.user_id)}`" data-testid="plan-edit" @click="edit(c.shift)" />
           </div>
           <div v-if="c.trips.length > 0" class="d-flex flex-wrap ga-1 mt-2">
             <v-chip v-for="trip in c.trips" :key="trip.id" size="small" variant="tonal">{{ trip.label }}</v-chip>
+          </div>
+          <div v-if="c.later.length > 0" class="d-flex flex-wrap align-center ga-1 mt-2" data-testid="plan-later-trips">
+            <v-chip v-for="trip in c.later" :key="trip.label" size="small" variant="outlined">{{ trip.label }}</v-chip>
+            <span class="text-caption text-medium-emphasis">{{ t('dayPlan.laterTrips') }}</span>
           </div>
           <p v-if="c.shift.note" class="text-body-2 text-medium-emphasis mt-2" style="white-space: pre-line">{{ c.shift.note }}</p>
           <ul v-if="c.warnings.length > 0" class="mt-2 pl-0" style="list-style: none" data-testid="plan-warnings">
@@ -145,6 +170,20 @@ function edit(shift: PlannedShift | null) {
       :people="people"
       :person-label="personLabel"
       :warning-text="warningText"
+      @saved="refresh"
+    />
+    <SwapDialog
+      v-model="swapDialog"
+      :start="swapStart"
+      :date="date"
+      :context="context"
+      :day-shifts="shifts"
+      :vehicles="vehicles"
+      :people="people"
+      :person-label="personLabel"
+      :vehicle-label="vehicleName"
+      :warning-text="warningText"
+      :time="time"
       @saved="refresh"
     />
   </div>

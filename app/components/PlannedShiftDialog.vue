@@ -36,11 +36,13 @@ const busy = ref(false)
 const confirmDelete = ref(false)
 // The saved row; also set when a new shift was saved but its trips were not.
 const saved = shallowRef<{ id: string, updated_at: string, tripIds: string[] } | null>(null)
+const savedFields = shallowRef<Pick<PlannedShift, 'user_id' | 'vehicle_id' | 'starts_at' | 'ends_at' | 'note'> | null>(null)
 
 watch(open, (isOpen) => {
   if (!isOpen) return
   const s = props.shift
   saved.value = s ? { id: s.id, updated_at: s.updated_at, tripIds: s.tripIds } : null
+  savedFields.value = s
   userId.value = s?.user_id ?? null
   vehicleId.value = s?.vehicle_id ?? null
   starts.value = s ? plannedInput(s.starts_at, props.date, tz.value) : ''
@@ -90,7 +92,7 @@ const tooManyTrips = computed(() => tripIds.value.length > LIST_MAX.tripsPerPlan
 const valid = computed(() => !!startIso.value && !!endIso.value && !endError.value && !tooManyTrips.value && note.value.length <= TEXT_MAX.note)
 
 const warnings = computed(() => (startIso.value && endIso.value && !endError.value
-  ? planWarnings({ id: saved.value?.id ?? '', user_id: userId.value, vehicle_id: vehicleId.value, starts_at: startIso.value, ends_at: endIso.value, tripIds: tripIds.value }, props.context)
+  ? planWarnings({ id: saved.value?.id ?? '', user_id: userId.value, vehicle_id: vehicleId.value, starts_at: startIso.value, ends_at: endIso.value, tripIds: tripIds.value, savedVehicleId: savedFields.value?.vehicle_id, savedTripIds: saved.value?.tripIds }, props.context)
   : []))
 
 async function save() {
@@ -99,6 +101,13 @@ async function save() {
   busy.value = true
   const fields = { user_id: userId.value, vehicle_id: vehicleId.value, starts_at: startIso.value!, ends_at: endIso.value!, note: note.value.trim() || null }
   const changes = tripChanges(saved.value?.tripIds ?? [], tripIds.value)
+  // Nothing changed: a save would count as a change by hand, and the day
+  // would no longer follow the weekly plan.
+  if (savedFields.value && samePlan(fields, savedFields.value) && changes.add.length + changes.remove.length === 0) {
+    busy.value = false
+    open.value = false
+    return
+  }
   // Only the plan as it was opened: not when someone changed it meanwhile.
   const { data, error } = saved.value
     ? await supabase.from('planned_shift').update(fields).eq('id', saved.value.id).eq('updated_at', saved.value.updated_at).select('id, updated_at')
@@ -111,6 +120,7 @@ async function save() {
     return emit('saved')
   }
   const row = data[0]
+  savedFields.value = fields
   saved.value = { ...row, tripIds: saved.value?.tripIds ?? [] }
   let failed = await saveTrips(operatorId, row.id, changes)
   // Someone else planned some of these trips meanwhile: leave those out, save the rest.

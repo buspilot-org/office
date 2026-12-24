@@ -24,6 +24,7 @@ export const LIST_MAX = {
   itemsPerChecklist: 100,
   choicesPerItem: 50,
   tripsPerPlannedShift: 200,
+  tripsPerWeeklyShift: 200,
 } as const
 
 /** Things limited per operator (key `<thing>_per_operator`). */
@@ -31,12 +32,12 @@ export const PER_OPERATOR = [
   'routes', 'stops', 'patterns', 'trips', 'calendars', 'calendar_exceptions', 'shapes', 'audiences',
   'audience_routes', 'checklists', 'checklist_vehicles', 'vehicles', 'vehicle_credentials',
   'driver_vehicles', 'tags', 'links', 'print_sheets', 'vehicle_pauses',
-  'shared_phones', 'shared_phone_codes',
+  'shared_phones', 'shared_phone_codes', 'weekly_shifts',
 ] as const
 /** Things limited per operator and local day (key `<thing>_per_day`). */
 export const PER_DAY = ['posts', 'invite_codes', 'live_trips', 'route_recordings', 'planned_shifts', 'vehicle_bookings'] as const
 /** Rows per parent row, each with its own sentence. */
-export const PER_PARENT = ['stops_per_pattern', 'stops_per_live_trip', 'audiences_per_live_trip', 'items_per_checklist', 'trips_per_planned_shift'] as const
+export const PER_PARENT = ['stops_per_pattern', 'stops_per_live_trip', 'audiences_per_live_trip', 'items_per_checklist', 'trips_per_planned_shift', 'trips_per_weekly_shift'] as const
 
 /**
  * Plan limits the server checks (hint `plan:<key>:<limit>`). start_window and
@@ -86,6 +87,7 @@ const SIZE_CONSTRAINTS: Record<string, number> = {
   stop_notes_size: TEXT_MAX.note,
   checklist_item_help_size: TEXT_MAX.note,
   planned_shift_note_size: TEXT_MAX.note,
+  weekly_shift_note_size: TEXT_MAX.note,
   route_short_name_size: TEXT_MAX.shortName,
   vehicle_name_size: TEXT_MAX.shortName,
   operator_link_url_size: TEXT_MAX.url,

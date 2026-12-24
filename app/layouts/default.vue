@@ -84,6 +84,9 @@ function promptClosed(isOpen: boolean) {
 
 // Menu entries a layer adds (office#125); none in Office itself.
 const appConfig = useAppConfig()
+// Pages under a menu entry (/routes/…, /dispatch/week) belong to it.
+const { currentRoute } = useRouter()
+const path = computed(() => currentRoute.value.path)
 const nav = computed(() => navFor(op.role.value, !!op.supportUntil.value, appConfig.office.extraNav))
 
 // Support accounts: an owner may end or renew the grant while Office is open
@@ -140,6 +143,7 @@ async function signOut() {
         :prepend-icon="item.icon"
         :title="t(item.label)"
         :exact="item.to === '/'"
+        :active="item.to === '/' ? undefined : path === item.to || path.startsWith(`${item.to}/`)"
       />
     </v-list>
     <template #append>

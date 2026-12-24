@@ -329,9 +329,9 @@
     "past": "This day is over. The shift log shows what really happened.",
     "toCheck": "Planned shifts to check: {n}",
     "empty": "Nothing planned for this day",
-    "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it.",
+    "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it. Enter what repeats every week just once, under \"Weekly plan\".",
     "openTrips": "Trips not in a planned shift yet ({n})",
-    "tripsLater": "Timetable trips can be chosen from the day before. You can plan people and vehicles earlier.",
+    "tripsLater": "Timetable trips can be chosen from the day before. You can plan people and vehicles earlier. Trips in the weekly plan are added automatically.",
     "allPlanned": "Every trip has someone planned.",
     "warn": {
       "person": "This person has another planned shift at the same time: {vehicle}, {from}–{to}",
@@ -346,7 +346,69 @@
       "tripsOverlap": "\"{trip}\" and \"{other}\" are at the same time.",
       "vehicleInactive": "This vehicle is out of use, so nobody can start a shift on it. Please choose another one."
     },
-    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}"
+    "tripsNoPerson": "Trips in a planned shift with nobody chosen yet: {n}",
+    "swap": {
+      "button": "Swap",
+      "title": "Swap for this day only",
+      "person": "Person",
+      "vehicle": "Vehicle",
+      "from": {
+        "person": "Who needs a replacement?",
+        "vehicle": "Which vehicle needs a replacement?"
+      },
+      "to": {
+        "person": "Who takes over",
+        "vehicle": "Vehicle that takes over"
+      },
+      "shifts": "Planned shifts to hand over",
+      "free": "Free at that time",
+      "leaveOpen": "Decide later",
+      "nothing": "No planned shifts left to swap on this day",
+      "tripsMove": "Trips that have not left yet also run with the new vehicle.",
+      "onlyToday": "Only this day changes. The weekly plan stays as it is.",
+      "save": "Swap",
+      "saved": "Swapped",
+      "changedMeanwhile": "Someone else changed {n} of these planned shifts first, so they were left as they are. Please check the latest version."
+    },
+    "fromWeek": "From the weekly plan",
+    "changedByHand": "Changed for this day",
+    "laterTrips": "Added to this planned shift the day before"
+  },
+  "weekPlan": {
+    "title": "Weekly plan",
+    "subtitle": "Enter what repeats every week once, and it fills the day plan two weeks ahead",
+    "new": "Add a weekly shift",
+    "edit": "Edit weekly shift",
+    "weekdays": "Weekdays",
+    "from": "From this day (optional)",
+    "until": "Until this day (optional)",
+    "tripsDecide": "On days when the chosen trips do not run, such as holidays, nothing is planned.",
+    "skipHolidays": "Plan nothing on national holidays",
+    "saved": "Saved. The next two weeks are filled in.",
+    "deleted": "Deleted, also from the days ahead.",
+    "keptDays": "These days were changed on their own and stay as they are: {days}",
+    "comma": ", ",
+    "dayComma": " ",
+    "deleteTitle": "Delete this weekly shift?",
+    "deleteText": "It also goes from the days ahead. Days you changed on their own and shifts that have already begun stay.",
+    "howItFills": "A change here also changes the days ahead. Days you changed on their own in the day plan stay as they are.",
+    "empty": "No weekly plan yet",
+    "emptyText": "Enter weekdays, person, vehicle and trips once, and the next two weeks fill themselves. If someone is off, change just that day in the day plan.",
+    "over": "Ended",
+    "openTrips": "Trips not in the weekly plan ({n})",
+    "dates": {
+      "both": "From {from} until {until}",
+      "from": "From {from}",
+      "until": "Until {until}"
+    },
+    "warn": {
+      "person": "This person has another weekly shift at the same time ({days}): {vehicle}, {span}",
+      "vehicle": "This vehicle is in another weekly shift at the same time ({days}): {person}, {span}",
+      "tripTaken": "\"{trip}\" is also in another weekly shift ({days}): {person}, {span}. The one added first gets it.",
+      "tripOtherVehicle": "\"{trip}\" usually runs with {vehicle}. On these days it runs with the vehicle chosen here.",
+      "tripNotRunning": "\"{trip}\" does not run on the chosen weekdays.",
+      "tripsGone": "The chosen trips are no longer in the timetable, so nothing is planned. Please choose trips again."
+    }
   },
   "vehicles": {
     "title": "Vehicles",
@@ -1636,7 +1698,8 @@
       "stops_per_live_trip": "A live trip can have at most {n} stops.",
       "audiences_per_live_trip": "A live trip can have at most {n} audiences.",
       "items_per_checklist": "A checklist can have at most {n} questions.",
-      "trips_per_planned_shift": "A planned shift can have at most {n} trips."
+      "trips_per_planned_shift": "A planned shift can have at most {n} trips.",
+      "trips_per_weekly_shift": "A weekly shift can have at most {n} trips."
     },
     "choicesPerItem": "A question can have at most {n} choices.",
     "reduce": "{limit} Remove some, then save.",
@@ -1666,7 +1729,8 @@
       "vehicle_bookings": "vehicle bookings",
       "vehicle_pauses": "vehicle pauses",
       "shared_phones": "shared phones",
-      "shared_phone_codes": "codes for shared phones"
+      "shared_phone_codes": "codes for shared phones",
+      "weekly_shifts": "weekly shifts"
     },
     "plan": {
       "max_vehicles": "Your plan includes up to {n} vehicles. A vehicle an owner pauses from today with no end date is not included. For more vehicles, contact the Buspilot team.",
@@ -1786,7 +1850,9 @@
       "public_route_member": "Public route member",
       "shared_phone": "Shared phone",
       "shift_overlap": "Note about overlapping shifts",
-      "other": "Other settings"
+      "other": "Other settings",
+      "weekly_shift": "Weekly shift",
+      "weekly_shift_trip": "Trip in a weekly shift"
     },
     "banner": "The Buspilot team can edit your settings until {when}.",
     "bannerLink": "Go to support",
