@@ -4,7 +4,8 @@
 // shift as an assistant, so assistants need no vehicles. Below them, the
 // office staff (owners and editors). The list comes from list_staff
 // (server#32): owners see emails and who has not used it yet, editors names
-// only. Owners invite staff by email (InviteStaffDialog) and remove staff
+// only. Owners invite staff by email (InviteStaffDialog), add drivers who have
+// no email address by name (AddDriverDialog, server#393) and remove staff
 // (staff_role, RLS: owners only). Each person sets their own name
 // (server#202); rows show a short ID that never changes, to tell people
 // apart whatever their name. Drivers may get a staff card for shared phones
@@ -103,7 +104,7 @@ function openVehicles(userId: string) {
 // Staff cards: for the drivers the server lists.
 const cardDrivers = computed<CardDriver[]>(() => drivers.value.flatMap((d) => {
   const card = cards.value.get(d.user_id)
-  return card ? [{ userId: d.user_id, name: staffNames.label(d.user_id), named: !!d.display_name?.trim(), card, inShift: !!inShift(d.user_id) }] : []
+  return card ? [{ userId: d.user_id, name: staffNames.label(d.user_id), named: !!d.display_name?.trim(), card, inShift: !!inShift(d.user_id), cardOnly: d.card_only }] : []
 }))
 // Since the page was opened, a driver may have used the card or started a
 // shift, which the dialogs warn about. A failure keeps what is shown.
@@ -135,6 +136,17 @@ watch(op.currentId, () => { cardLogDialog.value = false })
 
 const phoneDialog = ref(false)
 const inviteDialog = ref(false)
+const addDriverDialog = ref(false)
+const driverNames = computed(() => drivers.value.flatMap(d => d.display_name ? [d.display_name] : []))
+// A driver without an email address needs a card to sign in, so making it
+// comes next.
+async function driverAdded(userId: string) {
+  const operatorId = op.currentId.value
+  await Promise.all([reload(), reloadCards()])
+  if (op.currentId.value !== operatorId) return
+  if (cardDrivers.value.some(d => d.userId === userId)) openMakeCards([userId])
+  else notify.problem(t('staff.addDriver.cardLater'))
+}
 
 // Names: each person sets their own (server#202); here only on one's own row.
 const nameDialog = ref(false)
@@ -219,6 +231,7 @@ async function remove() {
   <div>
     <PageHeader :title="t('staff.title')" :subtitle="t('staff.subtitle')">
       <v-btn variant="tonal" prepend-icon="mdi-cellphone-link" data-testid="connect-phone" @click="phoneDialog = true">{{ t('vehicles.connectPhone') }}</v-btn>
+      <v-btn v-if="op.isOwner.value && cardsState === 'ready'" variant="tonal" prepend-icon="mdi-card-account-details-outline" data-testid="add-driver" @click="addDriverDialog = true">{{ t('staff.addDriver.button') }}</v-btn>
       <v-btn v-if="op.isOwner.value" color="primary" variant="flat" prepend-icon="mdi-account-plus" data-testid="invite-staff" @click="inviteDialog = true">{{ t('staff.invite.button') }}</v-btn>
     </PageHeader>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
@@ -253,7 +266,7 @@ async function remove() {
               <span v-if="cards.get(d.user_id)!.last_used_at" class="text-caption text-medium-emphasis">{{ t('staffCards.lastUsed') }}: {{ formatDateTime(cards.get(d.user_id)!.last_used_at, op.timezone.value) }}</span>
             </div>
             <v-switch
-              v-if="op.isOwner.value"
+              v-if="op.isOwner.value && !d.card_only"
               :model-value="canBook.get(d.user_id) ?? false"
               :label="t('staff.canBook')"
               :aria-label="t('staff.canBookFor', { person: staffNames.label(d.user_id) })"
@@ -323,6 +336,7 @@ async function remove() {
 
     <PhoneSetupDialog v-model="phoneDialog" @changed="reloadSharedPhones" />
     <InviteStaffDialog v-model="inviteDialog" @invited="reload" />
+    <AddDriverDialog v-model="addDriverDialog" :names="driverNames" @added="driverAdded" @unknown="reload" />
     <StaffNameDialog v-model="nameDialog" :person="naming" @saved="reload" @refused="reload" />
     <StaffVehicleDialog v-model="vehicleDialog" :person="person" :vehicles="vehicles" :assigned="person ? vehiclesOf(person.userId) : []" @saved="reload" />
 
@@ -334,6 +348,7 @@ async function remove() {
       :busy="busy"
       @confirm="remove"
     >
+      <v-card-text v-if="removing && memberOf(removing)?.card_only" class="pt-0" data-testid="remove-card-only">{{ t('staff.removeCardOnly') }}</v-card-text>
       <v-card-text v-if="removing && inShift(removing)" class="pt-0">
         <v-alert type="warning" variant="tonal" density="compact" data-testid="remove-in-shift">{{ t('staff.removeInShift') }}</v-alert>
       </v-card-text>

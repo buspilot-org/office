@@ -313,6 +313,19 @@ entry_points:
       kind: documented
       source: README "Drivers and assistants"
     obligation_id: ob-none-server-p-invite-staff-owner-only
+- id: add-driver Edge Function
+  component: spa
+  parameters:
+  - name: operator_id, display_name
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: none — the server lets only owners of the operator add a driver by name, with a daily limit (server#393)
+    provenance:
+      kind: documented
+      source: app/components/AddDriverDialog.vue header; README "Drivers and assistants"
+    obligation_id: ob-none-the-server-lets-only-owners-of-the-operator
 - id: branding upload
   component: spa
   parameters:

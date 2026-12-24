@@ -129,6 +129,7 @@ function requestClose() {
             <dt>{{ t('staffCards.lastUsed') }}</dt><dd data-testid="staff-card-last-used">{{ card.last_used_at ? when(card.last_used_at) : t('staffCards.notUsed') }}</dd>
             <dt>{{ t('staffCards.wrongPins') }}</dt><dd data-testid="staff-card-wrong-pins">{{ t('staffCards.times', { n: card.wrong_pins_30_days }) }}</dd>
           </dl>
+          <p v-if="shown.cardOnly" class="text-body-2 mb-3" data-testid="staff-card-only">{{ t('staffCards.cardOnly') }}</p>
           <v-alert v-if="!card.can_make" type="info" variant="tonal" density="compact" class="mb-3" data-testid="staff-card-not-yet">{{ t('staffCards.notYet') }}</v-alert>
           <div class="d-flex flex-wrap ga-2">
             <v-btn color="primary" :variant="state === 'none' ? 'flat' : 'tonal'" prepend-icon="mdi-card-plus-outline" :disabled="!card.can_make || busy" data-testid="staff-card-make" @click="emit('make', shown.userId)">{{ hasCard ? t('staffCards.makeNew') : t('staffCards.make') }}</v-btn>
@@ -149,7 +150,7 @@ function requestClose() {
     <ConfirmDialog v-model="codeDialog" :title="t('staffCards.newCodeTitle', { person: shown?.name ?? '' })" :text="t('staffCards.newCodeText')" :confirm-label="t('staffCards.newCode')" confirm-color="primary" :busy="busy" @confirm="newCode">
       <v-card-text v-if="shown?.inShift" class="pt-0"><v-alert type="warning" variant="tonal" density="compact" data-testid="staff-card-in-shift">{{ t('staffCards.inShift') }}</v-alert></v-card-text>
     </ConfirmDialog>
-    <ConfirmDialog v-model="cancelDialog" :title="t('staffCards.cancelTitle', { person: shown?.name ?? '' })" :text="t('staffCards.cancelText')" :confirm-label="t('staffCards.cancelConfirm')" :cancel-label="t('staffCards.keep')" :busy="busy" @confirm="cancel">
+    <ConfirmDialog v-model="cancelDialog" :title="t('staffCards.cancelTitle', { person: shown?.name ?? '' })" :text="t(shown?.cardOnly ? 'staffCards.cancelTextCardOnly' : 'staffCards.cancelText')" :confirm-label="t('staffCards.cancelConfirm')" :cancel-label="t('staffCards.keep')" :busy="busy" @confirm="cancel">
       <v-card-text v-if="shown?.inShift" class="pt-0"><v-alert type="warning" variant="tonal" density="compact" data-testid="staff-card-in-shift">{{ t('staffCards.inShift') }}</v-alert></v-card-text>
     </ConfirmDialog>
     <ConfirmDialog v-model="closeDialog" :title="t('staffCards.closeTitle')" :text="t('staffCards.closeCodeText')" :confirm-label="t('staffCards.closeConfirm')" :cancel-label="t('staffCards.keep')" confirm-color="primary" @confirm="open = false" />

@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { h } from 'vue'
+import AddDriverDialog from '~/components/AddDriverDialog.vue'
 import InviteStaffDialog from '~/components/InviteStaffDialog.vue'
 import StaffNameDialog from '~/components/StaffNameDialog.vue'
 import StaffContact from '~/components/StaffContact.vue'
@@ -90,6 +91,90 @@ describe('InviteStaffDialog', () => {
   })
 })
 
+describe('AddDriverDialog', () => {
+  const refused = (error: string, status: number) => ({ data: null, error: new FunctionsHttpError(new Response(JSON.stringify({ error }), { status })) })
+
+  it('adds a driver by name, and says that they sign in only with the card', async () => {
+    owner()
+    invoke.mockResolvedValue({ data: { status: 'added', user_id: 'new' }, error: null })
+    const wrapper = await mountSuspended(AddDriverDialog, { props: { modelValue: true } })
+    await flushPromises()
+    expect(byTestId('add-driver-only')!.textContent).toContain('only with their staff card and PIN on a shared phone')
+    expect(byTestId('add-driver-save')!.hasAttribute('disabled')).toBe(true)
+    await type('add-driver-name', '   ')
+    expect(byTestId('add-driver-save')!.hasAttribute('disabled')).toBe(true)
+    await type('add-driver-name', '  佐藤   一郎 ')
+    await click('add-driver-save')
+    expect(invoke).toHaveBeenCalledWith('add-driver', { body: { operator_id: OP, display_name: '佐藤 一郎' } })
+    expect(wrapper.emitted('added')).toEqual([['new']])
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
+    expect(notices().at(-1)?.text).toBe('Added 佐藤 一郎.')
+  })
+
+  it.each([
+    ['not_allowed', 403, 'Only owners can add drivers', undefined],
+    ['rate_limited', 429, 'No more drivers can be added today', undefined],
+    ['failed', 500, 'could not be added', undefined],
+    // A gateway's answer: the driver may be there, so the list is read again.
+    ['something else', 502, 'not certain that this worked', [[]]],
+    ['invalid_request', 400, 'Please check the name', undefined],
+    ['not_signed_in', 401, 'sign-in has expired', undefined],
+    // The gateway's own words: nobody was added.
+    ['Invalid JWT', 401, 'sign-in has expired', undefined],
+    ['no such function', 404, 'could not be added', undefined],
+  ])('says why it did not work: %s', async (error, status, text, unknown) => {
+    owner()
+    invoke.mockResolvedValue(refused(error, status))
+    const wrapper = await mountSuspended(AddDriverDialog, { props: { modelValue: true } })
+    await flushPromises()
+    await type('add-driver-name', 'Ichiro')
+    await click('add-driver-save')
+    expect(byTestId('add-driver-problem')!.textContent).toContain(text)
+    expect(input('add-driver-name').value).toBe('Ichiro')
+    expect(wrapper.emitted('added')).toBeUndefined()
+    expect(wrapper.emitted('unknown')).toEqual(unknown)
+  })
+
+  it('a name that is in the list already: only as another person', async () => {
+    owner()
+    await mountSuspended(AddDriverDialog, { props: { modelValue: true, names: ['佐藤 一郎'] } })
+    await flushPromises()
+    await type('add-driver-name', '佐藤 二郎')
+    expect(byTestId('add-driver-known')).toBeNull()
+    await type('add-driver-name', '佐藤  一郎')
+    expect(byTestId('add-driver-known')!.textContent).toContain('already in the list')
+    expect(byTestId('add-driver-save')!.textContent).toContain('Add another person')
+  })
+
+  it('an answer for the operator chosen before says nothing in the new one\'s form', async () => {
+    owner()
+    let answer: (a: unknown) => void = () => {}
+    invoke.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const wrapper = await mountSuspended(AddDriverDialog, { props: { modelValue: true } })
+    await flushPromises()
+    await type('add-driver-name', 'Ichiro')
+    await click('add-driver-save')
+    useState<string | null>('operator-current').value = 'other'
+    await flushPromises()
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
+    answer(refused('not_allowed', 403))
+    await flushPromises()
+    expect(byTestId('add-driver-problem')).toBeNull()
+    expect(wrapper.emitted('added')).toBeUndefined()
+  })
+
+  it('no answer at all: not certain', async () => {
+    owner()
+    invoke.mockRejectedValue(new Error('network'))
+    const wrapper = await mountSuspended(AddDriverDialog, { props: { modelValue: true } })
+    await flushPromises()
+    await type('add-driver-name', 'Ichiro')
+    await click('add-driver-save')
+    expect(byTestId('add-driver-problem')!.textContent).toContain('not certain that this worked')
+    expect(wrapper.emitted('unknown')).toHaveLength(1)
+  })
+})
+
 describe('StaffNameDialog', () => {
   it('saves one\'s own name, the only name anyone sets (server#202)', async () => {
     owner()
@@ -144,7 +229,7 @@ describe('StaffContact', () => {
   const U = 'b1500000-0000-4000-8000-0000000000d1'
 
   it('shows the short ID, the email and that the person has not signed in yet', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: 'a@example.org', signed_in: false, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: 'a@example.org', signed_in: false, is_me: false, card_only: false } } })
     expect(wrapper.find('[data-testid="staff-id"]').text()).toBe('ID b1500000')
     expect(wrapper.find('[data-testid="staff-id"]').attributes('title')).toBe(U)
     expect(wrapper.text()).toContain('a@example.org')
@@ -152,14 +237,21 @@ describe('StaffContact', () => {
   })
 
   it('shows editors only the ID (no email, no sign-in state)', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: null, signed_in: null, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: null, signed_in: null, is_me: false, card_only: false } } })
     expect(wrapper.find('[data-testid="staff-id"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="staff-email"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="staff-not-signed-in"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="staff-no-email"]').exists()).toBe(false)
+  })
+
+  it.each([true, null])('says "no email" for a driver without one (signed_in: %s)', async (signed_in) => {
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: 'Aoki', email: null, signed_in, is_me: false, card_only: true } } })
+    expect(wrapper.find('[data-testid="staff-no-email"]').text()).toBe('No email')
+    expect(wrapper.find('[data-testid="staff-id"]').exists()).toBe(true)
   })
 
   it('no second ID for people without a name: their label already is the short ID', async () => {
-    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: null, email: 'a@example.org', signed_in: true, is_me: false } } })
+    const wrapper = await mountSuspended(StaffContact, { props: { member: { user_id: U, display_name: null, email: 'a@example.org', signed_in: true, is_me: false, card_only: false } } })
     expect(wrapper.find('[data-testid="staff-id"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('a@example.org')
   })

@@ -50,6 +50,8 @@ export interface CardDriver {
   named: boolean
   card: StaffCard
   inShift: boolean
+  /** No email address (server#393): the card is their only way in. */
+  cardOnly: boolean
 }
 
 /** What a sheet needs to draw one card. */

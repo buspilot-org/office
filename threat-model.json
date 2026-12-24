@@ -18,6 +18,7 @@
         "Data API answers",
         "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message)",
         "invite-staff Edge Function",
+        "add-driver Edge Function",
         "branding upload",
         "branding deletion after a save",
         "bus screen dialog",
@@ -295,6 +296,15 @@
       "caller_must_enforce": "none — server P-INVITE-STAFF-OWNER-ONLY",
       "provenance": "documented",
       "source": "README \"Drivers and assistants\""
+    },
+    {
+      "entry_point": "add-driver Edge Function",
+      "parameter": "operator_id, display_name",
+      "attacker_controllable": "yes",
+      "component": "spa",
+      "caller_must_enforce": "none — the server lets only owners of the operator add a driver by name, with a daily limit (server#393)",
+      "provenance": "documented",
+      "source": "app/components/AddDriverDialog.vue header; README \"Drivers and assistants\""
     },
     {
       "entry_point": "branding upload",

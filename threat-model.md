@@ -88,7 +88,7 @@
 - **Sibling models**: the server model in buspilot-org/server
   (`threat-model.md`, accepted 2026-12-02 in buspilot-org/server#83) covers
   everything Office reaches on the server: row-level security, the RPCs, the
-  `invite-staff`, `sign-up-account` and `create-operator` Edge Functions
+  `invite-staff`, `add-driver`, `sign-up-account` and `create-operator` Edge Functions
   (the last two as its components `edge-sign-up-account` and
   `edge-create-operator`), the Storage bucket policy, the Engine's staff
   endpoints. This model cites it by property ID (for example
@@ -158,8 +158,8 @@ data and runs no code on a server of its own: Cloudflare serves the files of
 Vue router shows the page *(documented, `wrangler.jsonc` header: "Static
 assets only: there is no Worker script"; README "Hosting")*. In the browser it
 talks to the Supabase project the build names (the Data API, Auth, Storage
-and the `invite-staff`, `sign-up-account` and `create-operator` Edge
-Functions), to the Engine's staff status endpoint
+and the `invite-staff`, `add-driver`, `sign-up-account` and
+`create-operator` Edge Functions), to the Engine's staff status endpoint
 on the Status page, and to the map style and tile hosts *(documented, README
 "Hosting", "Security headers")*.
 
@@ -185,7 +185,9 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
   `staff_role` (`owner`, `editor`, `driver`), signed in with an email code
   *(documented, README "A local staff account": "Sign-in uses an email
   one-time code; the console itself never creates accounts")*. Accounts are made by
-  the server: by an invitation, or, while self-service sign-up is open, by the
+  the server: by an invitation, by an owner who adds a driver by name only
+  (`add-driver`; such a driver never signs in to Office, only in Crew with a
+  staff card on a shared phone), or, while self-service sign-up is open, by the
   `sign-up-account` function *(documented, `app/pages/login.vue` header:
   "Staff get an account when invited")*. Trusted for their own
   operator within their role; untrusted towards every other operator and
@@ -233,7 +235,7 @@ Roles, as this model uses them *(maintainer, 2026-12)*:
   preview builds, so Office's properties and disclaimers apply to it
   *(documented, README "Hosting": "The setup below is what office.buspilot.org uses")*.
 - **The server.** Row-level security, grants, RPCs, the `invite-staff`,
-  `sign-up-account` and `create-operator` Edge Functions (whether sign-up is
+  `add-driver`, `sign-up-account` and `create-operator` Edge Functions (whether sign-up is
   open, its Turnstile check, caps and one operator per person: server
   `P-SIGNUP-GATED`), the Storage policy of the `operator-branding` bucket, Supabase
   Auth settings and the Engine are covered by the server model (§1.1). A
@@ -280,7 +282,7 @@ flowchart LR
     AU[Auth] 
     PR[Data API + RPCs\nRLS]
     ST[Storage\noperator-branding]
-    EF[invite-staff]
+    EF[invite-staff\nadd-driver]
     SU[sign-up-account\ncreate-operator]
   end
   TS[Cloudflare Turnstile]
@@ -498,6 +500,7 @@ build's inputs. The server's own inputs are in the server model.
 | Data API answers | follows, devices, members | no: staff get counts only (server `P-STAFF-NO-FOLLOWS`); Office asks for member counts with `head: true` | — | trusted | *(documented, README "Audiences and invite codes": "member counts (never who)")* |
 | table writes, RPCs (`save_live_trip`, `save_pattern_stops`, `save_weekly_shift`, `delete_weekly_shift`, `create_invite_code`, `revoke_invite_code`, `reissue_invite_code`, `issue_vehicle_phone_id`, `vehicle_trackers`, `issue_bus_screen_code`, `revoke_bus_screen`, `issue_shared_phone_code`, `remove_shared_phone`, `revoke_public_code`, `set_staff_display_name`, `create_alcohol_check_template`, `confirm_checklist_record`, `mark_operator_seen`, `mark_own_sign_in`, `list_staff`, `list_staff_cards`, `staff_card_log`, `cancel_staff_card`, `service_days`, `resolve_public_code`, `publish_post_now`, `withdraw_late_message`) | every argument | yes: the signed-in user can send any value, with or without Office | data, resource-name, size | none — the server decides (server model); Office's form checks are for the user (`D-CLIENT-CHECKS-ADVISORY`) | *(documented, README "What it does")* |
 | `invite-staff` Edge Function | `operator_id`, `email`, `role`, `display_name` | yes: any signed-in user | data, resource-name | none — server `P-INVITE-STAFF-OWNER-ONLY` | *(documented, README "Drivers and assistants")* |
+| `add-driver` Edge Function | `operator_id`, `display_name` | yes: any signed-in user | data, resource-name | none — the server lets only owners of the operator add a driver by name, with a daily limit (server#393) | *(documented, `app/components/AddDriverDialog.vue` header; README "Drivers and assistants")* |
 | `staff-card` Edge Function | `action`, `operator_id`, `user_id` | yes: any signed-in user | data, resource-name | none — the server lets only owners and editors of the operator make cards and start codes, at most 10 a day per person (server#391) | *(documented, `app/composables/useStaffCards.ts`; README "Drivers and assistants")* |
 | branding upload | the file (type, size, content) | yes: owners | data, size | none — `D-CLIENT-CHECKS-ADVISORY`; the bucket's policy decides (PNG, JPEG, WebP, ≤ 2 MiB, own folder) | *(documented, `app/components/BrandingImageUpload.vue` header: "checked here before the upload and again by Storage")* |
 | branding upload | object path `<operator id>/<kind>-<version>.<ext>` | yes: owners, by calling Storage directly | resource-name | none — the Storage policy (server) | *(documented, `app/utils/branding.ts` comment: "the first segment decides whose file it is (Storage policy)")* |
@@ -689,7 +692,7 @@ what voids it. The tier says whether a violation is a vulnerability
 (security-critical) or a bug (correctness-only). Symptoms outside the
 plugin's closed set use an `x-` value.
 
-- **`P-SESSION-OWN-RIGHTS`** — every request Office sends to Supabase carries only the publishable key and the signed-in staff member's own session, so Office can never read or change more than the server allows that user; Office holds no secret or service-role key, makes no account itself (`shouldCreateUser: false`; accounts and new operators come only from the server's `sign-up-account` and `create-operator` functions), and adds staff only through the `invite-staff` Edge Function; a new operator is opened only once the reloaded memberships hold it. Multi-row changes are single server calls (`save_live_trip`, `save_pattern_stops`, `revoke_invite_code`), never a sequence of client writes. Symptom: `integrity-bypass`, `info-leak`. Tier: security-critical. *(documented, `nuxt.config.ts` header: "every request to Supabase runs with the signed-in staff member's own session"; README "A local staff account": "the console never creates accounts"; README "Build variables")*. Voided by: a build whose `SUPABASE_KEY` is a secret or service-role key (§1.6, unsupported; nothing in the build refuses it, only the setup QR does). Search: `grep -rn "service_role\|sb_secret\|SECRET" app nuxt.config.ts` — only `isSecretKey` (`app/utils/phoneSetup.ts:51`) and its refusal (`app/utils/phoneSetup.ts:76`).
+- **`P-SESSION-OWN-RIGHTS`** — every request Office sends to Supabase carries only the publishable key and the signed-in staff member's own session, so Office can never read or change more than the server allows that user; Office holds no secret or service-role key, makes no account itself (`shouldCreateUser: false`; accounts and new operators come only from the server's `sign-up-account`, `create-operator`, `invite-staff` and `add-driver` functions), and adds staff only through the `invite-staff` and `add-driver` Edge Functions; a new operator is opened only once the reloaded memberships hold it. Multi-row changes are single server calls (`save_live_trip`, `save_pattern_stops`, `revoke_invite_code`), never a sequence of client writes. Symptom: `integrity-bypass`, `info-leak`. Tier: security-critical. *(documented, `nuxt.config.ts` header: "every request to Supabase runs with the signed-in staff member's own session"; README "A local staff account": "the console never creates accounts"; README "Build variables")*. Voided by: a build whose `SUPABASE_KEY` is a secret or service-role key (§1.6, unsupported; nothing in the build refuses it, only the setup QR does). Search: `grep -rn "service_role\|sb_secret\|SECRET" app nuxt.config.ts` — only `isSecretKey` (`app/utils/phoneSetup.ts:51`) and its refusal (`app/utils/phoneSetup.ts:76`).
 - **`P-NO-RAW-HTML`** — text that people wrote (staff names, route and stop names, posts, checklist answers, the operator's name and settings, link URLs) and values from the Engine are rendered only through Vue's escaped text and attribute bindings, never as markup; the one `v-html` renders the QR code SVG that Office builds itself from its own encoder output; links that staff enter are shown as text, not as clickable `href`s. Symptom: `x-script-injection`. Tier: security-critical. *(documented, `app/components/QrCode.vue` comment: "SVG generated locally from our own string")*. That link URLs stay plain text is the code's behaviour (`app/pages/news.vue:232`) rather than a stated rule *(maintainer, 2026-12)*. Voided by: nothing a user can switch. Search: `grep -rn 'v-html\|innerHTML\|insertAdjacentHTML' app` — one `v-html` at `app/components/QrCode.vue:10`, and `innerHTML` only in `nuxt.config.ts` for the build-time theme script.
 - **`P-CSV-DEFUSED`** — every CSV export quotes fields that need it and prefixes a string field that begins with `=`, `+`, `-`, `@`, a tab or a carriage return with `'`, so a name or note a staff member typed is not run as a formula when an owner opens the file in a spreadsheet. Symptom: `x-formula-injection`. Tier: security-critical. *(documented, `app/utils/shiftLog.ts` comment on `csvField`: "defuses values a spreadsheet would run as a formula … since names and notes are typed by staff")*. Voided by: a spreadsheet that runs formulas starting with other characters. Search: `grep -rn "text/csv" app` — one download, in `app/pages/shifts.vue`, whose two exports (`shiftsCsv`, `recordsCsv`) end in `toCsv` (`app/utils/shiftLog.ts:381`, `app/utils/shiftLog.ts:431`), which runs every field through `csvField` (`app/utils/shiftLog.ts:312`).
 - **`P-CSP-SCRIPTS`** — every response of the production Worker, including the SPA fallback for unknown paths, carries a Content Security Policy that allows scripts only from the site itself and the build's own inline scripts by their SHA-256 hashes (plus Cloudflare Turnstile's origin, the host of this site, when the build has a Turnstile site key), network requests only to the site, the Supabase project, the map hosts the build found and the Engine, images only from the site, `data:`, `blob:`, the Supabase project and the map hosts, no plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no frames except Turnstile's (`frame-src`), and `base-uri` and `form-action` limited to the site; plus `nosniff`, a referrer policy, a permissions policy that turns off camera, microphone and geolocation, and `noindex`. The build fails rather than ship a policy that does not match it. Symptom: `x-script-injection`. Tier: security-critical *(maintainer, 2026-12)*. *(documented, `scripts/write-headers.mjs` header; README "Security headers")*. Voided by: a deployment built with `pnpm build` instead of `pnpm generate` (§1.6), Cloudflare rules that change or drop the headers; inline styles stay allowed (`D-STYLE-INLINE`). Search: the policy is assembled at `scripts/write-headers.mjs:116`; `curl -sI https://office.buspilot.org/routes` shows it on an SPA route.

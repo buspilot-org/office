@@ -36,7 +36,7 @@ const made = (n = 1, secret = true) => ({ data: { card: { id: `c${n}`, card_numb
 const staffCard = (over: Partial<StaffCard> = {}): StaffCard => ({
   user_id: 'u', can_make: true, state: 'none', card_number: null, made_at: null, start_code_expires_at: null, wait_until: null, last_used_at: null, wrong_pins_30_days: 0, ...over,
 })
-const driver = (userId: string, name: string, card: Partial<StaffCard> = {}, inShift = false): CardDriver => ({ userId, name, named: true, card: staffCard({ user_id: userId, ...card }), inShift })
+const driver = (userId: string, name: string, card: Partial<StaffCard> = {}, inShift = false): CardDriver => ({ userId, name, named: true, card: staffCard({ user_id: userId, ...card }), inShift, cardOnly: false })
 const active = { state: 'active', card_number: 'NUM9', made_at: '2026-12-20T00:00:00Z', last_used_at: '2026-12-23T22:10:00Z', wrong_pins_30_days: 3 } as const
 
 beforeEach(async () => {
@@ -327,6 +327,25 @@ describe('the log', () => {
     await flushPromises()
     expect(w.findAll('[data-testid="staff-card-event"]')).toHaveLength(51)
     expect(w.find('[data-testid="staff-card-log-more"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('the card of a driver without an email address', () => {
+  it('says that it is their only way in, also before cancelling it', async () => {
+    const w = await mountCard({ ...driver('a', '青木', active), cardOnly: true })
+    expect(el('staff-card-only')!.textContent).toContain('ログインできるのは、共用のスマートフォンで')
+    await click(el('staff-card-cancel'))
+    expect(document.body.textContent).toContain('新しいカードを作るまでログインできません')
+    expect(document.body.textContent).not.toContain('メールでのログインは今までどおり')
+    w.unmount()
+  })
+
+  it('says nothing of it for the others', async () => {
+    const w = await mountCard(driver('a', '青木', active))
+    expect(el('staff-card-only')).toBeUndefined()
+    await click(el('staff-card-cancel'))
+    expect(document.body.textContent).toContain('メールでのログインは今までどおり')
     w.unmount()
   })
 })

@@ -15,8 +15,10 @@ let staff: () => Promise<Answer>
 let phones: (operatorId: string) => Promise<Answer>
 let cards: (operatorId: string) => Promise<Answer>
 const { client } = fakeSupabase([])
+const invoke = vi.fn()
 mockNuxtImport('useSupabaseClient', () => () => ({
   ...client,
+  functions: { invoke },
   rpc: (name: string, args: { p_operator_id: string }) => name === 'list_staff_cards' ? cards(args.p_operator_id) : staff(),
   from: (table: string) => table === 'shared_phone'
     ? { select: () => ({ eq: (_: string, id: string) => phones(id) }) }
@@ -35,9 +37,9 @@ beforeEach(() => {
   phones = async () => ok([])
   cards = async () => ok([])
 })
-async function mount() {
+async function mount(role = 'owner') {
   forgetReferences()
-  const operator = (id: string) => ({ role: 'owner', operator: { id, slug: id, name: { ja: 'デモ' }, timezone: 'Asia/Tokyo', languages: ['ja'], branding: {}, default_visibility: 'invited_eta', updated_at: '' } })
+  const operator = (id: string) => ({ role, operator: { id, slug: id, name: { ja: 'デモ' }, timezone: 'Asia/Tokyo', languages: ['ja'], branding: {}, default_visibility: 'invited_eta', updated_at: '' } })
   useState('operator-memberships').value = [operator(OP), operator(OTHER)]
   useState<string | null>('operator-current').value = OP
   const wrapper = await mountSuspended(DriversPage)
@@ -159,5 +161,81 @@ describe('the Drivers page', () => {
     expect(asked).toHaveBeenCalledWith('shift_crew')
     wrapper.unmount()
     vi.unstubAllGlobals()
+  })
+
+  it('adds a driver without an email address and goes on to their card', async () => {
+    vi.stubGlobal('visualViewport', new EventTarget())
+    staff = async () => ok([member])
+    const wrapper = await mount()
+    await wrapper.get('[data-testid="add-driver"]').trigger('click')
+    await flushPromises()
+    const field = document.body.querySelector<HTMLInputElement>('[data-testid="add-driver-name"] input')!
+    field.value = 'Jiro'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    invoke.mockResolvedValue({ data: { status: 'added', user_id: 'd2' }, error: null })
+    staff = async () => ok([member, driver, { ...driver, user_id: 'd2', display_name: 'Jiro', signed_in: false, card_only: true }])
+    cards = async () => ok([card('active'), card('none', 'd2')])
+    document.body.querySelector<HTMLElement>('[data-testid="add-driver-save"]')!.click()
+    await flushPromises()
+    expect(wrapper.get('[data-user-id="d2"]').text()).toContain('No email')
+    const boxes = [...document.body.querySelectorAll<HTMLElement>('[data-testid="staff-card-driver"]')]
+    expect(boxes.map(b => [b.textContent!.includes('Jiro'), b.querySelector('input')!.checked])).toEqual([[false, false], [true, true]])
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  async function addJiro(wrapper: Awaited<ReturnType<typeof mount>>) {
+    await wrapper.get('[data-testid="add-driver"]').trigger('click')
+    await flushPromises()
+    const field = document.body.querySelector<HTMLInputElement>('[data-testid="add-driver-name"] input')!
+    field.value = 'Jiro'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    document.body.querySelector<HTMLElement>('[data-testid="add-driver-save"]')!.click()
+    await flushPromises()
+  }
+  const jiro = { ...driver, user_id: 'd2', display_name: 'Jiro', signed_in: false, card_only: true }
+
+  it('no clear answer: reads the list again, and warns when the driver is there', async () => {
+    vi.stubGlobal('visualViewport', new EventTarget())
+    staff = async () => ok([member])
+    const wrapper = await mount()
+    invoke.mockImplementation(async () => {
+      staff = async () => ok([member, jiro])
+      throw new Error('network')
+    })
+    await addJiro(wrapper)
+    expect(wrapper.find('[data-user-id="d2"]').exists()).toBe(true)
+    expect(document.body.querySelector('[data-testid="add-driver-known"]')).not.toBeNull()
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it('says that the card is still to be made when the cards cannot be read', async () => {
+    vi.stubGlobal('visualViewport', new EventTarget())
+    staff = async () => ok([member])
+    const wrapper = await mount()
+    invoke.mockImplementation(async () => {
+      staff = async () => ok([member, jiro])
+      cards = async () => ({ data: null, error: { message: 'Failed to fetch' } })
+      return { data: { status: 'added', user_id: 'd2' }, error: null }
+    })
+    await addJiro(wrapper)
+    expect(document.body.querySelector('[data-testid="staff-card-choose"]')).toBeNull()
+    expect(useState<{ text: string }[]>('notices').value.at(-1)?.text).toContain('not made yet')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['to editors', 'editor', null],
+    ['without staff cards on the server', 'owner', { code: 'PGRST202', message: 'no function' }],
+  ])('does not offer it %s', async (_, role, error) => {
+    staff = async () => ok([{ ...member, role }])
+    if (error) cards = async () => ({ data: null, error })
+    const wrapper = await mount(role)
+    expect(has(wrapper, 'add-driver')).toBe(false)
+    wrapper.unmount()
   })
 })
