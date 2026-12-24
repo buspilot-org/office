@@ -59,6 +59,7 @@ function staffName(userId: string) {
 
 const reference = useReferenceData()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
+  if (staffFor.value !== operatorId) staffFor.value = null
   void loadSharedPhones(operatorId)
   const [, v, dv, crew, roles] = await Promise.all([
     staffNames.load(operatorId, isStale, { strict: true, pastStaff: false }),

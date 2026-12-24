@@ -68,6 +68,31 @@ describe('the Drivers page', () => {
     wrapper.unmount()
   })
 
+  it('calls nobody gone after a quick switch to another operator and back', async () => {
+    staff = async () => ok([{ ...member, user_id: 'someone', display_name: 'Taro', is_me: false }])
+    phones = async () => ok([phone('Office 1', 'someone')])
+    const wrapper = await mount()
+    expect(wrapper.text()).toContain('by Taro')
+    // The other operator's staff arrives, the rest of its data does not.
+    staff = async () => ok([member])
+    const from = vi.spyOn(client, 'from').mockImplementation(() => {
+      const chain: Record<string, unknown> = { then: () => new Promise(() => {}) }
+      for (const op of ['select', 'eq', 'is', 'order', 'limit']) chain[op] = () => chain
+      return chain
+    })
+    useState<string | null>('operator-current').value = OTHER
+    await flushPromises()
+    from.mockRestore()
+    // Back: this operator's staff list is read again and stays away.
+    forgetReferences()
+    staff = () => new Promise(() => {})
+    useState<string | null>('operator-current').value = OP
+    await flushPromises()
+    expect(wrapper.text()).toContain('Office 1')
+    expect(wrapper.text()).not.toContain('no longer on the staff')
+    wrapper.unmount()
+  })
+
   it('drops the phones of the operator chosen before', async () => {
     staff = async () => ok([member])
     let late: (a: Answer) => void = () => {}

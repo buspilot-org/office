@@ -30,6 +30,7 @@ const now = ref(new Date())
 // from when the code arrived.
 const endsAt = ref(0)
 const step = useTemplateRef<HTMLElement>('step')
+const done = useTemplateRef<HTMLElement>('done')
 
 const cleanName = computed(() => cleanDisplayName(name.value))
 const nameRules = [(v: string) => {
@@ -104,9 +105,14 @@ async function check() {
   if (!active || state.value !== 'code') return
   if (code.value?.id === c.id && data) {
     stopWatching()
+    const focused = step.value?.contains(document.activeElement)
     state.value = 'registered'
     code.value = null
     emit('changed')
+    if (focused) {
+      await nextTick()
+      done.value?.focus()
+    }
   }
   else if (!last || code.value?.id !== c.id || (error && ++failedAfterEnd < 10)) {
     watchForPhone()
@@ -152,13 +158,20 @@ function another() {
     <v-btn type="submit" color="primary" variant="flat" prepend-icon="mdi-qrcode" :loading="busy" :disabled="!valid" data-testid="shared-phone-make">{{ t('sharedPhones.makeCode') }}</v-btn>
   </v-form>
 
-  <div v-else-if="state === 'registered'" data-testid="shared-phone-registered">
+  <div v-else-if="state === 'registered'" ref="done" tabindex="-1" class="step" data-testid="shared-phone-registered">
     <v-alert type="success" variant="tonal" class="mb-3">{{ t('sharedPhones.registered', { name: cleanName }) }}</v-alert>
     <p class="text-body-2 mb-3">{{ t('sharedPhones.registeredCheck') }}</p>
     <v-btn variant="tonal" prepend-icon="mdi-plus" data-testid="shared-phone-another" @click="another">{{ t('sharedPhones.another') }}</v-btn>
   </div>
 
-  <div v-else ref="step" tabindex="-1" class="step">
+  <div
+    v-else
+    ref="step"
+    tabindex="-1"
+    role="group"
+    :aria-label="t('sharedPhones.qrLabel', { name: cleanName })"
+    class="step"
+  >
   <template v-if="left === 0">
     <v-alert type="info" variant="tonal" density="compact" class="mb-3" data-testid="shared-phone-expired">{{ t('sharedPhones.expired') }}</v-alert>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3" data-testid="shared-phone-problem">{{ problem }}</v-alert>

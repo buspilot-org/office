@@ -120,6 +120,10 @@ describe('connect a phone', () => {
     expect(rpc).toHaveBeenCalledWith('issue_shared_phone_code', { p_operator_id: OP, p_name: '営業所 1番' })
     expect(payloadOf('shared-phone-qr')).toMatchObject({ t: 'buspilot-setup', v: 1, phone: 'shelf', phoneCode: 'ABCD-EFGH-JK23' })
     expect(byTestId('shared-phone-expires')!.textContent).toContain('15:30')
+    // Keyboard users go on from the code, then from the result.
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement!.getAttribute('role')).toBe('group')
+    expect(document.activeElement!.contains(byTestId('shared-phone-qr'))).toBe(true)
     expect(byTestId('phone-setup-print')).toBeNull()
 
     await pass(4_000)
@@ -129,6 +133,7 @@ describe('connect a phone', () => {
     await pass(4_000)
     expect(byTestId('shared-phone-registered')!.textContent).toContain('営業所 1番')
     expect(byTestId('shared-phone-qr')).toBeNull()
+    expect(document.activeElement).toBe(byTestId('shared-phone-registered'))
     expect(wrapper.emitted('changed')).toHaveLength(1)
 
     // Nothing is asked any more.
