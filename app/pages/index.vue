@@ -55,6 +55,11 @@ const offDutyText = computed(() => {
 const liveTrips = computed(() => [...instances.value.filter(i => i.kind === 'live'), ...upcomingLive.value])
 const stopNameById = computed(() => new Map(stops.value.map(s => [s.id, s.name])))
 const plannedOf = (instanceId: string) => plannedStops.value.filter(p => p.trip_instance_id === instanceId)
+/** The sequences of a trip's stops in any order (server#120). */
+function anyOrderOf(instanceId: string) {
+  const planned = plannedOf(instanceId)
+  return new Set(planned.slice(anyOrderStart(planned)).map(p => p.stop_sequence))
+}
 
 function stopName(inst: InstanceRow, sequence: number | null) {
   if (sequence === null) return null
@@ -106,7 +111,7 @@ const chips = computed(() => {
   const map = new Map<string, { status: ChipStatus, label: string }>()
   for (const inst of [...instances.value, ...upcomingLive.value]) {
     const minutes = delay({ ...inst, start_time: inst.trip?.start_time ?? null })
-    const status = chipStatus(inst, minutes, unknown.has(inst.id))
+    const status = chipStatus(inst, minutes, unknown.has(inst.id), anyOrderOf(inst.id))
     const label = status === 'delayed'
       ? t('liveStatus.delayed', { n: minutes })
       : ['onTime', 'arriving', 'unknown'].includes(status) ? t(`liveStatus.${status}`) : t(`tripStatus.${status}`)
@@ -252,7 +257,7 @@ async function cancelLive() {
                     {{ inst.route ? text(inst.route.name) : '—' }}
                   </td>
                   <td><StatusChip :status="chip(inst).status">{{ chip(inst).label }}</StatusChip></td>
-                  <td>{{ stopName(inst, currentStopSequence(inst)) ?? '—' }}</td>
+                  <td>{{ stopName(inst, currentStopSequence(inst, anyOrderOf(inst.id))) ?? '—' }}</td>
                   <td class="tabular">
                     <template v-if="delay(inst) !== null">{{ t('today.minutes', { n: delay(inst) }) }}</template>
                     <template v-else>—</template>

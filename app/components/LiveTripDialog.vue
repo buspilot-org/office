@@ -94,6 +94,10 @@ const gone = ref<('vehicle' | 'route')[]>([])
 const activeVehicle = (id: string | null) => !!id && props.vehicles.some(v => v.id === id && v.active !== false)
 const activeRoute = (id: string) => props.routes.some(r => r.id === id && r.active !== false)
 let nextKey = 0
+// Whether the server knows stops in any order (server#120); without, they are not offered.
+const anyOrderKnown = ref(false)
+// The first of the stops in any order, as an index of the rows; null: all in order.
+const anyOrderFrom = ref<number | null>(null)
 // Counts openings, so an answer that comes late does not reach another trip's form.
 let opening = 0
 const placeOpen = ref(false)
@@ -156,8 +160,11 @@ watch(open, async (isOpen) => {
   savedAudiences.value = []
   planLoaded.value = false
   planFailed.value = false
+  anyOrderFrom.value = null
   if (tr) await loadPlan(tr)
   else stopRows.value = [newRow(), newRow()]
+  // No saved stop shows it: ask.
+  if (!anyOrderKnown.value && savedStops.value.length === 0) await askAnyOrder()
 }, { immediate: true })
 
 // Audiences can arrive or change after the form was filled (the page
@@ -175,7 +182,7 @@ async function loadPlan({ id, service_date }: LiveTripRow) {
   const mine = opening
   loadingPlan.value = true
   const [st, ev, au] = await Promise.all([
-    supabase.from('trip_instance_stop').select('stop_sequence, stop_id, planned_arrival, planned_departure').eq('trip_instance_id', id).order('stop_sequence'),
+    supabase.from('trip_instance_stop').select('*').eq('trip_instance_id', id).order('stop_sequence'),
     supabase.from('stop_event').select('stop_sequence, state').eq('trip_instance_id', id),
     props.audiences ? supabase.from('trip_instance_audience').select('audience_id, can_see_map').eq('trip_instance_id', id) : null,
   ])
@@ -192,8 +199,13 @@ async function loadPlan({ id, service_date }: LiveTripRow) {
   // Nothing of a copy is saved yet: its stops are new ones.
   savedStops.value = props.copy ? [] : plan
   savedAudiences.value = props.copy ? [] : chosen
-  planLoaded.value = true
   const reached = new Set((ev.data ?? []).filter(e => e.state !== 'upcoming' && e.state !== 'approaching').map(e => e.stop_sequence))
+  if (plan.length > 0) anyOrderKnown.value = 'any_order' in plan[0]!
+  const open = anyOrderStart(plan)
+  // The last one left of them, already reached: the server keeps its mark, so it is sent back as it is.
+  const kept = !props.copy && plan.at(-1)?.any_order && reached.has(plan.at(-1)!.stop_sequence) ? plan.length - 1 : null
+  anyOrderFrom.value = open < plan.length ? open : kept
+  planLoaded.value = true
   stopRows.value = plan.map(s => ({
     key: nextKey++,
     origin: props.copy ? null : s.stop_sequence,
@@ -206,6 +218,12 @@ async function loadPlan({ id, service_date }: LiveTripRow) {
   const form = emptyAudiences()
   for (const a of chosen) form[a.audience_id] = { on: true, map: a.can_see_map }
   audienceForm.value = form
+}
+
+/** Whether the server has the mark. Reads at most one row; an error means no. */
+async function askAnyOrder() {
+  const { error } = await supabase.from('trip_instance_stop').select('any_order').limit(1)
+  if (!error) anyOrderKnown.value = true
 }
 
 // Choices
@@ -301,6 +319,7 @@ function setKind(k: LiveTripKind | null) {
   if (!k || k === kind.value || kindDisabled(k)) return
   kind.value = k
   if (k !== 'ends') return
+  anyOrderFrom.value = null
   // Two rows; the first leaves, the last arrives. A time in the field that is hidden now moves over.
   const rows = stopRows.value.length > 2 ? stopRows.value.filter(r => r.stopId) : [...stopRows.value]
   while (rows.length < 2) rows.push(newRow())
@@ -321,9 +340,34 @@ function moveRow(index: number, delta: number) {
 }
 function removeRow(index: number) {
   stopRows.value = stopRows.value.filter((_, i) => i !== index)
+  const from = anyOrderFrom.value
+  if (from === null) return
+  if (index < from) anyOrderFrom.value = Math.max(1, from - 1)
+  // One stop alone has an order.
+  if (!anyOrderFixed.value && stopRows.value.length - anyOrderFrom.value! < 2) anyOrderFrom.value = null
 }
 
-const plannedRows = computed(() => (kind.value === 'route' ? [] : stopRows.value).map((r) => {
+// Stops in any order (server#120): the last ones, from `anyOrderFrom` on. A
+// row moved across that line, or added at the end, belongs to them.
+const inAnyOrder = (index: number) => anyOrderFrom.value !== null && index >= anyOrderFrom.value
+// Once the bus came to one of them, the server keeps the mark.
+const anyOrderFixed = computed(() => stopRows.value.some((r, i) => r.locked && inAnyOrder(i)))
+const anyOrderItems = computed(() => {
+  const n = stopRows.value.length
+  const first = Math.max(1, stopRows.value.findLastIndex((r, i) => r.locked && !inAnyOrder(i)) + 1)
+  return [
+    { value: null, title: t('live.inOrder') },
+    ...Array.from({ length: Math.max(0, n - 1 - first) }, (_, i) => ({ value: n - 2 - i, title: t('live.lastInAnyOrder', { n: i + 2 }) })),
+  ]
+})
+// One stop alone (the others were taken out on the way) has nothing to choose or say.
+const anyOrderSeveral = computed(() => anyOrderFrom.value !== null && stopRows.value.length - anyOrderFrom.value >= 2)
+const anyOrderOffered = computed(() => anyOrderKnown.value && kind.value === 'stops'
+  && (anyOrderFrom.value === null ? anyOrderItems.value.length > 1 : anyOrderSeveral.value))
+/** Moving this row up would change which stops are in any order, too late for that. */
+const lineFixed = (index: number) => anyOrderFixed.value && index === anyOrderFrom.value
+
+const plannedRows = computed(() => (kind.value === 'route' ? [] : stopRows.value).map((r, i) => {
   const arrival = plannedInstant(r.arrival, serviceDate.value, tz.value)
   const departure = plannedInstant(r.departure, serviceDate.value, tz.value)
   return {
@@ -331,6 +375,7 @@ const plannedRows = computed(() => (kind.value === 'route' ? [] : stopRows.value
     stop_id: r.stopId ?? '',
     planned_arrival: arrival ?? null,
     planned_departure: departure ?? null,
+    any_order: inAnyOrder(i),
     invalid: arrival === undefined || departure === undefined,
   }
 }))
@@ -427,6 +472,8 @@ const valid = computed(() =>
 // lose their alerts (subscriptions cascade). Staff cannot read subscriptions,
 // so the console warns whenever this happens.
 const stopPlan = computed(() => planStops(savedStops.value, plannedRows.value))
+// A server without the mark is not sent one.
+const stopsToSave = computed(() => stopPlan.value.stops.map((s, i) => (anyOrderKnown.value ? { ...s, any_order: inAnyOrder(i) } : s)))
 const lostStops = computed(() => stopPlan.value.remove.length)
 // Removing an audience or changing the route can also take the trip away from
 // riders who follow its stops (the server drops their subscriptions).
@@ -481,7 +528,7 @@ async function save(confirmed = false) {
           p_planned_start: timeParam(plannedStartIso.value ?? null, edited.value?.planned_start, plannedStartShown.value),
           ...(tripId.value ? {} : { p_pattern_id: patternId.value! }),
         }
-      : { p_stops: stopPlan.value.stops as unknown as Json }),
+      : { p_stops: stopsToSave.value as unknown as Json }),
   }
   // The way back is a trip of its own, so riders see each with its times.
   // Both are read from the form now: nothing typed while saving gets in.
@@ -624,14 +671,27 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
             data-testid="live-departure"
           />
           <div v-if="kind === 'stops'" class="d-flex">
-            <v-btn size="small" variant="text" icon="mdi-arrow-up" :aria-label="t('live.moveUp')" :disabled="index === 0 || row.locked || stopRows[index - 1]?.locked" @click="moveRow(index, -1)" />
-            <v-btn size="small" variant="text" icon="mdi-arrow-down" :aria-label="t('live.moveDown')" :disabled="index === stopRows.length - 1 || row.locked || stopRows[index + 1]?.locked" @click="moveRow(index, 1)" />
+            <v-btn size="small" variant="text" icon="mdi-arrow-up" :aria-label="t('live.moveUp')" :disabled="index === 0 || row.locked || stopRows[index - 1]?.locked || lineFixed(index)" @click="moveRow(index, -1)" />
+            <v-btn size="small" variant="text" icon="mdi-arrow-down" :aria-label="t('live.moveDown')" :disabled="index === stopRows.length - 1 || row.locked || stopRows[index + 1]?.locked || lineFixed(index + 1)" @click="moveRow(index, 1)" />
             <v-btn size="small" variant="text" icon="mdi-close" :aria-label="t('common.delete')" :disabled="row.locked" @click="removeRow(index)" />
           </div>
+          <span v-if="kind === 'stops' && anyOrderSeveral && inAnyOrder(index)" class="text-caption text-medium-emphasis w-100 ml-8" data-testid="live-any-order-row">{{ t('live.anyOrderRow') }}</span>
           <span v-if="row.locked" class="text-caption text-medium-emphasis w-100 ml-8">{{ t('live.reached') }}</span>
         </div>
         <v-btn v-if="kind === 'stops'" size="small" variant="tonal" prepend-icon="mdi-plus" :disabled="stopRows.length >= LIST_MAX.stopsPerLiveTrip" data-testid="live-add-stop" @click="stopRows.push(newRow())">{{ t('live.addStop') }}</v-btn>
         <p v-if="stopRows.length >= LIST_MAX.stopsPerLiveTrip" class="text-caption mt-2" :class="tooManyStops ? 'text-error' : 'text-medium-emphasis'" data-testid="live-stops-cap">{{ capText('stops_per_live_trip', LIST_MAX.stopsPerLiveTrip, tooManyStops) }}</p>
+        <v-select
+          v-if="anyOrderOffered"
+          v-model="anyOrderFrom"
+          :items="anyOrderItems"
+          :label="t('live.anyOrder')"
+          :hint="t(anyOrderFixed ? 'live.anyOrderFixed' : 'live.anyOrderHint')"
+          :disabled="anyOrderFixed"
+          persistent-hint
+          class="mt-4 mb-2"
+          style="max-width: 480px"
+          data-testid="live-any-order"
+        />
         <v-btn v-if="op.canEdit.value" size="small" variant="text" prepend-icon="mdi-map-marker-plus" :loading="placeBusy" data-testid="live-new-place" @click="newPlace">{{ t('live.newPlace') }}</v-btn>
         <p v-else class="text-caption text-medium-emphasis mt-2">{{ t('live.newPlaceAsk') }}</p>
         <template v-if="!tripId">

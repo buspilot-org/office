@@ -7,6 +7,7 @@ export interface StopEventLike {
   stop_sequence: number
   state: 'upcoming' | 'approaching' | 'arrived' | 'departed' | 'passed'
   eta: string | null
+  arrived_at?: string | null
 }
 
 export interface InstanceLike {
@@ -101,9 +102,16 @@ export function offDuty(
 }
 
 const REACHED = new Set(['arrived', 'departed', 'passed'])
+const NONE: ReadonlySet<number> = new Set()
 
-/** The stop_sequence the bus is at or last passed, or null before the first stop. */
-export function currentStopSequence(inst: Pick<InstanceLike, 'last_confirmed_stop_sequence' | 'stop_events'>): number | null {
+/**
+ * The stop_sequence the bus is at or last passed, or null before the first
+ * stop. Of the stops in any order (`anyOrder`, their sequences), the one the
+ * bus came to last, which need not be the highest.
+ */
+export function currentStopSequence(inst: Pick<InstanceLike, 'last_confirmed_stop_sequence' | 'stop_events'>, anyOrder: ReadonlySet<number> = NONE): number | null {
+  const served = inst.stop_events.filter(e => anyOrder.has(e.stop_sequence) && REACHED.has(e.state) && e.arrived_at)
+  if (served.length > 0) return served.reduce((a, b) => (new Date(b.arrived_at!).getTime() > new Date(a.arrived_at!).getTime() ? b : a)).stop_sequence
   if (inst.last_confirmed_stop_sequence !== null) return inst.last_confirmed_stop_sequence
   const reached = inst.stop_events.filter(e => REACHED.has(e.state)).map(e => e.stop_sequence)
   return reached.length > 0 ? Math.max(...reached) : null
@@ -165,19 +173,22 @@ export type ChipStatus = LiveStatus | 'active' | 'planned' | 'completed' | 'canc
  * position), まもなく到着 (approaching its next stop), 遅れ N分 (late by
  * DELAY_THRESHOLD_MINUTES or more) or 時刻どおり, in that order, the same
  * order as the rider app; 運行中 while the delay is not known. Otherwise the
- * trip status. [delay] is the trip's delay in minutes, if known.
+ * trip status. [delay] is the trip's delay in minutes, if known. The next
+ * stop is any of the stops in any order (`anyOrder`) once only those are left.
  */
 export function chipStatus(
   inst: Pick<InstanceLike, 'status' | 'stop_events'>,
   delay: number | null,
   positionUnknown: boolean,
+  anyOrder: ReadonlySet<number> = NONE,
 ): ChipStatus {
   if (inst.status !== 'active') return inst.status
   if (positionUnknown) return 'unknown'
-  const next = [...inst.stop_events]
+  const open = [...inst.stop_events]
     .sort((a, b) => a.stop_sequence - b.stop_sequence)
-    .find(e => e.state === 'upcoming' || e.state === 'approaching')
-  if (next?.state === 'approaching') return 'arriving'
+    .filter(e => e.state === 'upcoming' || e.state === 'approaching')
+  const next = open[0] && anyOrder.has(open[0].stop_sequence) ? open : open.slice(0, 1)
+  if (next.some(e => e.state === 'approaching')) return 'arriving'
   if (delay === null) return 'active'
   if (delay >= DELAY_THRESHOLD_MINUTES) return 'delayed'
   return 'onTime'

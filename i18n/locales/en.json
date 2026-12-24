@@ -661,6 +661,12 @@
     "routeHint": "With a route, the route's audiences see the trip too",
     "stops": "Planned stops",
     "stopsHint": "Pick existing stops in order, with arrival and departure times (e.g. 10:30; 25:10 after midnight).",
+    "anyOrder": "Order of the last stops",
+    "inOrder": "In the order above",
+    "lastInAnyOrder": "Last {n} stops in any order",
+    "anyOrderRow": "Any order",
+    "anyOrderHint": "For drop-offs whose order is decided on the day. The bus can go to these stops in any order, and the driver has nothing to set. Riders see an expected arrival time once it is clear which stop the bus is heading for.",
+    "anyOrderFixed": "The bus has already reached one of these stops, so this cannot be changed.",
     "stop": "Stop",
     "arrival": "Arrival",
     "departure": "Departure",
@@ -701,7 +707,8 @@
       "start_other_day": "Choose a time from 0:00 to 23:59 on the service date. For a trip after midnight, choose the next day as the service date.",
       "route_not_ready": "Not saved: this route cannot be used right now. On the Routes page, check that it is active and has its stops and its line on the map.",
       "return_before_arrival": "The return must leave after the trip there arrives",
-      "arrival_before_departure": "Arrival must be after departure"
+      "arrival_before_departure": "Arrival must be after departure",
+      "any_order_reached": "Not saved: the bus has already reached one of the stops in any order, so they stay in any order. Close this and open it again."
     },
     "today": "Today",
     "visibleUntilAuto": "Automatic (2 hours after the last stop)",

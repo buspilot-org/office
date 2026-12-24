@@ -8,6 +8,8 @@ export interface PlannedStop {
   stop_id: string
   planned_arrival: string | null
   planned_departure: string | null
+  /** One of the last stops, served in any order (server#120). Missing: a server without it. */
+  any_order?: boolean
 }
 
 /** A row of the edit form: `origin` is the stop_sequence it was loaded with, null for a new row. */
@@ -130,6 +132,25 @@ export function longestIncreasing(values: readonly (number | null)[]): number[] 
 }
 
 /**
+ * Where the stops in any order begin (server#120): the index of the first
+ * one, or the number of rows without such stops. As the engine reads the
+ * marks: only those at the end count, at least two, and never the first stop.
+ */
+export function anyOrderStart(rows: readonly { any_order?: boolean }[]): number {
+  let start = rows.length
+  while (start > 1 && rows[start - 1]!.any_order) start--
+  return rows.length - start >= 2 ? start : rows.length
+}
+
+/** The time a list of planned stops ends: the last stop's, or the latest of the stops in any order. */
+function lastPlannedTime(rows: readonly { planned_arrival: string | null, planned_departure: string | null, any_order?: boolean }[]): string | null {
+  const last = rows.slice(Math.min(anyOrderStart(rows), rows.length - 1))
+  return last
+    .flatMap(r => r.planned_arrival ?? r.planned_departure ?? [])
+    .reduce<string | null>((a, b) => (a === null || new Date(b).getTime() > new Date(a).getTime() ? b : a), null)
+}
+
+/**
  * How staff plan a live trip (office#18): along a route's pattern, with
  * planned stops, or only from a start to a destination (also saved as
  * planned stops, two of them).
@@ -152,12 +173,11 @@ export function riderTimesMissing(
   kind: LiveTripKind,
   shared: boolean,
   start: string | null | undefined,
-  rows: readonly { planned_arrival: string | null, planned_departure: string | null }[],
+  rows: readonly { planned_arrival: string | null, planned_departure: string | null, any_order?: boolean }[],
 ): boolean {
   if (!shared) return false
   if (kind === 'route') return !start
-  const timed = (row: (typeof rows)[number] | undefined) => !!(row?.planned_arrival ?? row?.planned_departure)
-  return rows.length < 2 || !timed(rows[0]) || !timed(rows.at(-1))
+  return rows.length < 2 || !(rows[0]!.planned_arrival ?? rows[0]!.planned_departure) || !lastPlannedTime(rows)
 }
 
 /**
@@ -206,19 +226,21 @@ export type StopTimeError = 'departure_before_arrival' | 'before_previous_stop' 
 
 /**
  * Checks the times of planned stops in order: departure not before arrival
- * (schema check), and no stop before the previous one. Times are ISO
- * timestamps; `invalid` marks rows whose input could not be read.
+ * (schema check), and no stop before the previous one; stops in any order
+ * only not before the last stop in order. Times are ISO timestamps;
+ * `invalid` marks rows whose input could not be read.
  */
-export function stopTimeErrors(rows: readonly { planned_arrival: string | null, planned_departure: string | null, invalid?: boolean }[]): (StopTimeError | null)[] {
+export function stopTimeErrors(rows: readonly { planned_arrival: string | null, planned_departure: string | null, invalid?: boolean, any_order?: boolean }[]): (StopTimeError | null)[] {
   let previous: number | null = null
-  return rows.map((row) => {
+  const open = anyOrderStart(rows)
+  return rows.map((row, i) => {
     if (row.invalid) return 'invalid_time'
     const arr = row.planned_arrival ? new Date(row.planned_arrival).getTime() : null
     const dep = row.planned_departure ? new Date(row.planned_departure).getTime() : null
     let error: StopTimeError | null = null
     if (arr !== null && dep !== null && dep < arr) error = 'departure_before_arrival'
     else if (previous !== null && (arr ?? dep) !== null && (arr ?? dep)! < previous) error = 'before_previous_stop'
-    previous = dep ?? arr ?? previous
+    if (i < open) previous = dep ?? arr ?? previous
     return error
   })
 }
@@ -234,18 +256,20 @@ export function effectiveMapPermission(canSeeMap: boolean, routeVisibility: stri
 
 /**
  * Delay of a live trip in whole minutes at the next planned stop with an ETA:
- * ETA minus planned arrival (or departure). Null without ETA or plan.
+ * ETA minus planned arrival (or departure). Among stops in any order nobody
+ * is late before the latest of their times. Null without ETA or plan.
  */
 export function liveDelayMinutes(
   stopEvents: readonly { stop_sequence: number, state: string, eta: string | null }[],
-  plannedStops: readonly Pick<PlannedStop, 'stop_sequence' | 'planned_arrival' | 'planned_departure'>[],
+  plannedStops: readonly Pick<PlannedStop, 'stop_sequence' | 'planned_arrival' | 'planned_departure' | 'any_order'>[],
 ): number | null {
   const next = [...stopEvents]
     .sort((a, b) => a.stop_sequence - b.stop_sequence)
     .find(e => (e.state === 'upcoming' || e.state === 'approaching') && e.eta)
   if (!next?.eta) return null
-  const plan = plannedStops.find(p => p.stop_sequence === next.stop_sequence)
-  const planned = plan?.planned_arrival ?? plan?.planned_departure
+  const index = plannedStops.findIndex(p => p.stop_sequence === next.stop_sequence)
+  const plan = plannedStops[index]
+  const planned = index >= anyOrderStart(plannedStops) ? lastPlannedTime(plannedStops) : plan?.planned_arrival ?? plan?.planned_departure
   if (!planned) return null
   return Math.round((new Date(next.eta).getTime() - new Date(planned).getTime()) / 60_000)
 }
@@ -307,7 +331,7 @@ export function liveRowSummary(
     ended_at: string | null
     stop_events: readonly { stop_sequence: number, state: string, eta: string | null }[]
   },
-  plannedStops: readonly Pick<PlannedStop, 'planned_arrival' | 'planned_departure'>[],
+  plannedStops: readonly Pick<PlannedStop, 'planned_arrival' | 'planned_departure' | 'any_order'>[],
   patternStopCount: number,
   timeZone: string,
 ): LiveRowSummary {
@@ -333,29 +357,27 @@ export function liveRowSummary(
     }
   }
   const first = plannedStops[0]
-  const last = plannedStops[plannedStops.length - 1]
   return {
     followsRoute: false,
     stops: plannedStops.length,
     from: clock(first?.planned_arrival ?? first?.planned_departure),
-    to: clock(last?.planned_arrival ?? last?.planned_departure),
+    to: clock(lastPlannedTime(plannedStops)),
   }
 }
 
 /**
  * When a live trip ends, as save_live_trip judges the earliest start
- * (server#121): the arrival (else departure) of its last planned stop, or
- * without one the end of its service day; never after visible_until.
+ * (server#121): the arrival (else departure) of its last planned stop (of
+ * stops in any order the latest), or without one the end of its service day; never after visible_until.
  */
 export function liveTripEnd(
-  rows: readonly { planned_arrival: string | null, planned_departure: string | null }[],
+  rows: readonly { planned_arrival: string | null, planned_departure: string | null, any_order?: boolean }[],
   serviceDate: string,
   timeZone: string,
   visibleUntil: string | null,
 ): string | null {
   if (!serviceDate) return null
-  const last = rows.at(-1)
-  const end = last?.planned_arrival ?? last?.planned_departure ?? zonedInstant(addDays(serviceDate, 1), 0, timeZone).toISOString()
+  const end = lastPlannedTime(rows) ?? zonedInstant(addDays(serviceDate, 1), 0, timeZone).toISOString()
   if (visibleUntil && new Date(visibleUntil).getTime() < new Date(end).getTime()) return visibleUntil
   return end
 }
@@ -391,11 +413,13 @@ export function timeParam(time: string | null, saved: string | null | undefined,
 }
 
 /** A save_live_trip refusal staff can act on, as a key under `live.errors`; null: show it as it is. */
-export function liveTripSaveError(err: unknown): 'not_before_refused' | 'route_not_ready' | null {
+export function liveTripSaveError(err: unknown): 'not_before_refused' | 'route_not_ready' | 'any_order_reached' | null {
   if (!err || typeof err !== 'object') return null
   const { code, message } = err as { code?: unknown, message?: unknown }
   if (typeof message !== 'string') return null
   if (code === '22023' && /earliest start is after the end of the trip/.test(message)) return 'not_before_refused'
+  // The bus came to one of these stops while the form was open.
+  if (code === '23514' && /already reached one of the stops in any order/.test(message)) return 'any_order_reached'
   // Changed meanwhile: archived, switched off, or without its line or stops.
   if (/^(pattern archived|the pattern needs at least two stops|the pattern has no shape|the route of the pattern is not active)$/.test(message)) return 'route_not_ready'
   return null
