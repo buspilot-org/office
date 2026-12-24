@@ -23,8 +23,8 @@ describe('parseSse', () => {
 
 describe('staffCounters', () => {
   it('reads format 1 only', () => {
-    expect(staffCounters({ name: 'staff', data: { v: 1, trips: 1, positions: 2, shifts: 3 } })).toEqual({ trips: 1, positions: 2, shifts: 3, feed: 0 })
-    expect(staffCounters({ name: 'staff', data: { v: 1, trips: 1, positions: 2, shifts: 3, feed: 4 } })).toEqual({ trips: 1, positions: 2, shifts: 3, feed: 4 })
+    expect(staffCounters({ name: 'staff', data: { v: 1, trips: 1, positions: 2, shifts: 3 } })).toEqual({ trips: 1, positions: 2, shifts: 3, feed: 0, messages: 0 })
+    expect(staffCounters({ name: 'staff', data: { v: 1, trips: 1, positions: 2, shifts: 3, feed: 4, messages: 5 } })).toEqual({ trips: 1, positions: 2, shifts: 3, feed: 4, messages: 5 })
     expect(staffCounters({ name: 'staff', data: { v: 2, trips: 1, positions: 2, shifts: 3 } })).toBe(null)
     expect(staffCounters({ name: 'staff', data: { v: 1, trips: 1 } })).toBe(null)
     expect(staffCounters({ name: 'me', data: { v: 1, trips: 1, positions: 2, shifts: 3 } })).toBe(null)
@@ -33,8 +33,8 @@ describe('staffCounters', () => {
 
 describe('changedParts', () => {
   it('names what moved, and everything at first', () => {
-    expect(changedParts(null, { trips: 0, positions: 0, shifts: 0, feed: 0 })).toEqual(['trips', 'positions', 'shifts', 'feed'])
-    expect(changedParts({ trips: 1, positions: 1, shifts: 1, feed: 1 }, { trips: 1, positions: 2, shifts: 1, feed: 1 })).toEqual(['positions'])
+    expect(changedParts(null, { trips: 0, positions: 0, shifts: 0, feed: 0, messages: 0 })).toEqual(['trips', 'positions', 'shifts', 'feed', 'messages'])
+    expect(changedParts({ trips: 1, positions: 1, shifts: 1, feed: 1, messages: 1 }, { trips: 1, positions: 2, shifts: 1, feed: 1, messages: 1 })).toEqual(['positions'])
   })
 })
 

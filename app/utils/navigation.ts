@@ -29,6 +29,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/dispatch', icon: 'mdi-clipboard-account-outline', label: 'nav.dispatch', roles: EDITORS, notForSupport: true },
   { to: '/vehicles', icon: 'mdi-bus', label: 'nav.vehicles', roles: EDITORS },
   { to: '/drivers', icon: 'mdi-card-account-details-outline', label: 'nav.drivers', roles: EDITORS, notForSupport: true },
+  // Notices to the crew (office#200); needs the staff list, and the server keeps them closed to support.
+  { to: '/notices', icon: 'mdi-email-outline', label: 'nav.notices', roles: EDITORS, notForSupport: true },
   { to: '/checklists', icon: 'mdi-clipboard-check-outline', label: 'nav.checklists', roles: EDITORS },
   // When finished trips were at their stops (office#17); no names.
   { to: '/history', icon: 'mdi-history', label: 'nav.history', roles: EDITORS },

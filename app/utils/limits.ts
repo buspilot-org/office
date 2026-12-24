@@ -34,7 +34,7 @@ export const PER_OPERATOR = [
   'shared_phones', 'shared_phone_codes',
 ] as const
 /** Things limited per operator and local day (key `<thing>_per_day`). */
-export const PER_DAY = ['posts', 'invite_codes', 'live_trips', 'route_recordings', 'planned_shifts', 'vehicle_bookings'] as const
+export const PER_DAY = ['posts', 'invite_codes', 'live_trips', 'route_recordings', 'planned_shifts', 'vehicle_bookings', 'crew_notices'] as const
 /** Rows per parent row, each with its own sentence. */
 export const PER_PARENT = ['stops_per_pattern', 'stops_per_live_trip', 'audiences_per_live_trip', 'items_per_checklist', 'trips_per_planned_shift'] as const
 
