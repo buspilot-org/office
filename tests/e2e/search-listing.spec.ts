@@ -22,6 +22,7 @@ async function patch(path: string, body: object) {
 
 test('an owner lists the operator and leaves one route out', async ({ page }) => {
   const [route] = await api(`/rest/v1/route?operator_id=eq.${OPERATOR_ID}&select=id,visibility,hide_from_search&order=sort_order&limit=1`)
+  const before = await listed()
   await patch(`operator?id=eq.${OPERATOR_ID}`, { listed_in_search: false })
   await patch(`route?id=eq.${route.id}`, { visibility: 'public', hide_from_search: false })
   try {
@@ -30,18 +31,18 @@ test('an owner lists the operator and leaves one route out', async ({ page }) =>
     await expect(card).toContainText('リンクを知らない人も')
     await card.getByRole('switch').or(card.getByRole('checkbox')).first().check()
     await expect.poll(listed).toBe(true)
-    if (shots) await card.screenshot({ path: 'docs/screenshots/search-listing.png' })
+    if (shots) await card.screenshot({ path: 'docs/screenshots/search-listing.png', animations: 'disabled' })
 
     await page.goto(`/routes/${route.id}`)
     await page.getByRole('button', { name: '編集' }).first().click()
     const dialog = page.getByRole('dialog')
     await dialog.getByTestId('route-hide-from-search').locator('input').check()
-    if (shots) await dialog.screenshot({ path: 'docs/screenshots/route-hide-from-search.png' })
+    if (shots) await dialog.screenshot({ path: 'docs/screenshots/route-hide-from-search.png', animations: 'disabled' })
     await dialog.getByRole('button', { name: '保存' }).click()
     await expect.poll(async () => (await api(`/rest/v1/route?id=eq.${route.id}&select=hide_from_search`))[0].hide_from_search).toBe(true)
   }
   finally {
     await patch(`route?id=eq.${route.id}`, { visibility: route.visibility, hide_from_search: route.hide_from_search })
-    await patch(`operator?id=eq.${OPERATOR_ID}`, { listed_in_search: false })
+    await patch(`operator?id=eq.${OPERATOR_ID}`, { listed_in_search: before })
   }
 })

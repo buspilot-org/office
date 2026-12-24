@@ -221,7 +221,7 @@
     "inactive": "Inactive",
     "audiences": "Audiences",
     "hideFromSearch": "Leave this route out of the app's search",
-    "hideFromSearchHint": "Anyone with the link can still see it. You choose in \"Operator settings\" whether your routes are in search.",
+    "hideFromSearchHint": "Anyone with the link can still see it. The owner chooses in \"Operator settings\" whether your routes are in search.",
     "patterns": "Patterns",
     "empty": "No routes yet",
     "emptyText": "Create a route here. Recording a route with Buspilot Crew (stops and times from one drive) comes in a later version.",
@@ -2128,7 +2128,7 @@
   "searchListing": {
     "title": "Search in the app",
     "show": "Show public routes in the app's search",
-    "hint": "When this is on, people who don't have your link can also find your public routes and timetables by searching in the Buspilot app.",
+    "hint": "When this is on, people who don't have your link can also find your public routes by searching in the Buspilot app, and see their timetables and where the bus is.",
     "loadFailed": "This setting could not be loaded. Reload the page."
   },
   "crewMessageSettings": {
