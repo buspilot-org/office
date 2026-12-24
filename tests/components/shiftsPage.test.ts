@@ -16,12 +16,14 @@ const note = { id: 'n1', vehicle_name: 'Bus 1', overlap_from: '2026-12-24T00:00:
 const staff = [['u1', 'Sato'], ['u2', 'Tanaka']].map(([user_id, display_name]) => ({ user_id, display_name, role: 'driver', email: null, is_me: false, signed_in: true }))
 
 let notes: unknown[]
+let crewNotes: unknown[] = []
 let resolved: { error: unknown }
 let shifts: unknown[]
 let periodHasShifts: boolean
 const { client, calls } = fakeSupabase((table: string, ops) => {
   // The period's shifts, or the noted ones by ID.
   if (table === 'shift') return periodHasShifts || ops.some(o => o.op === 'in') ? shifts : []
+  if (table === 'shift_note') return crewNotes
   return table === 'shift_overlap_note' ? notes : []
 })
 const rpc = vi.fn(async (name: string, _args?: object) => name === 'resolve_shift_overlap' ? { data: null, ...resolved } : { data: name === 'list_staff' ? staff : null, error: null })
@@ -168,6 +170,25 @@ describe('overlapping shifts in the shift log', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(all(w, 'shift-overlap')).toHaveLength(1)
     expect(all(w, 'shift-overlap-riders')).toHaveLength(0)
+    w.unmount()
+  })
+})
+
+describe('notes from the crew in the shift log', () => {
+  const written = { id: 'c1', shift_id: 'a', user_id: 'u1', body: 'Picked up at school', written_at: '2026-12-24T00:30:00Z' }
+  afterEach(() => { crewNotes = [] })
+
+  it('shows them with their shift, and reads only them when the crew writes one', async () => {
+    const w = await mount()
+    expect(all(w, 'shift-note')).toHaveLength(0)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    crewNotes = [written]
+    const before = reads('shift')
+    onChange(['messages'], false)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(reads('shift')).toBe(before)
+    expect(w.get('[data-shift-id="a"]').findAll('[data-testid="shift-note"]').map(x => x.text())).toEqual([expect.stringContaining('Picked up at school')])
+    expect(w.get('[data-shift-id="b"]').findAll('[data-testid="shift-note"]')).toHaveLength(0)
     w.unmount()
   })
 })

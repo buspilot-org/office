@@ -6,6 +6,8 @@ definePageMeta({ roles: ['owner', 'editor'] })
 
 type T = Database['public']['Tables']
 type PostRow = T['post']['Row']
+// What the crew told a trip's riders about a delay is a post too
+// (trip_instance_id, server#426); it is on Today, not here.
 // The list shows no bodies: it reads these columns only, and the editor
 // reads the whole post when it opens (office#118).
 const POST_LIST_COLUMNS = 'id, title, category, audience_id, route_id, published_at, expires_at, send_push, created_at'
@@ -54,7 +56,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
 // page starts after the last post shown, by created_at and then id (posts
 // saved in one transaction share created_at).
 function postPage(operatorId: string, after: PostListRow | null, size = POST_PAGE) {
-  let q = supabase.from('post').select(POST_LIST_COLUMNS).eq('operator_id', operatorId)
+  let q = supabase.from('post').select(POST_LIST_COLUMNS).eq('operator_id', operatorId).is('trip_instance_id', null)
   if (after) q = q.or(`created_at.lt."${after.created_at}",and(created_at.eq."${after.created_at}",id.gt.${after.id})`)
   return q.order('created_at', { ascending: false }).order('id').limit(size + 1)
 }

@@ -39,7 +39,8 @@
     "plan": "Plan",
     "support": "Support",
     "history": "Trip history",
-    "gtfs": "Timetable data"
+    "gtfs": "Timetable data",
+    "notices": "Notices to the crew"
   },
   "roles": {
     "owner": "Owner",
@@ -689,7 +690,7 @@
     "title": "How long records are kept",
     "text": "Records older than this are deleted automatically. You can choose from {min} to {max} days.",
     "shiftLog": "Shift records",
-    "shiftLogHint": "Covers: shift records, checklist records, planned shifts, and the link to phones not used for this long (made again automatically at the next shift). Alcohol check records stay for one year whatever you choose here. If you do not change it: {days} days.",
+    "shiftLogHint": "Covers: shift records, checklist records, planned shifts, notices to the crew, the crew's notes and their messages to riders, and the link to phones not used for this long (made again automatically at the next shift). Alcohol check records stay for one year whatever you choose here. If you do not change it: {days} days.",
     "tripTracks": "Trip tracks",
     "tripTracksHint": "Covers: the way each trip actually drove and the time at each stop. If you do not change it: {days} days.",
     "days": "days",
@@ -1731,7 +1732,8 @@
       "vehicle_pauses": "vehicle pauses",
       "shared_phones": "shared phones",
       "shared_phone_codes": "codes for shared phones",
-      "weekly_shifts": "weekly shifts"
+      "weekly_shifts": "weekly shifts",
+      "crew_notices": "notices to the crew"
     },
     "plan": {
       "max_vehicles": "Your plan includes up to {n} vehicles. A vehicle an owner pauses from today with no end date is not included. For more vehicles, contact the Buspilot team.",
@@ -2035,5 +2037,72 @@
       "checkedAgain": "After your changes, the file is checked again automatically within about 5 minutes.",
       "otherHint": "There is one point this page cannot explain. It does not keep the file from being published."
     }
+  },
+  "notices": {
+    "title": "Notices to the crew",
+    "subtitle": "What drivers and assistants read in Buspilot Crew",
+    "new": "New notice",
+    "to": "To",
+    "everyone": "All crew",
+    "body": "Notice",
+    "hint": "The notification on the phone only says that a notice came, not what it says. The crew read it in Buspilot Crew, at check-in or after stopping.",
+    "send": "Send",
+    "sent": "Notice sent",
+    "sentTitle": "Sent notices",
+    "toLine": "To: {name}",
+    "fromLine": "From: {name}",
+    "read": "Read",
+    "readBy": "Read by {names}",
+    "readByNone": "Not read yet",
+    "nameSeparator": ", ",
+    "withdraw": "Withdraw",
+    "withdrawTitle": "Withdraw this notice?",
+    "withdrawText": "The crew no longer see it. People who have read it already know what it said.",
+    "withdrawn": "Withdrawn",
+    "withdrawnNotice": "Notice withdrawn",
+    "empty": "No notices yet",
+    "older": "Older notices"
+  },
+  "lateMessages": {
+    "title": "What the crew told riders",
+    "about": "about {n} min late",
+    "reasons": {
+      "traffic": "Heavy traffic",
+      "weather": "Weather",
+      "road_closed": "Road closed",
+      "many_riders": "Many riders"
+    },
+    "states": {
+      "waiting": "Not sent yet, due at {time}",
+      "sent": "Sent to riders at {time}",
+      "notSent": "Not sent to riders",
+      "withdrawn": "Withdrawn at {time}",
+      "replaced": "Sent at {time}, then replaced by a newer message",
+      "tripOver": "Sent at {time}; the trip is over"
+    },
+    "withdraw": "Withdraw",
+    "withdrawTitle": "Withdraw this message?",
+    "withdrawText": "Riders no longer see it in the app. They get no second notification.",
+    "stopText": "It has not been sent yet. Riders will not get it.",
+    "answers": {
+      "notSent": "It was not sent to riders.",
+      "withdrawn": "Riders no longer see the message.",
+      "alreadyOver": "Riders were no longer seeing this message."
+    }
+  },
+  "crewNotes": {
+    "title": "Notes from the crew",
+    "new": "New notes from the crew",
+    "newHint": "From the last 3 days. Older ones are in the",
+    "delete": "Delete this note",
+    "deleteTitle": "Delete this note?",
+    "deleteText": "It is deleted for the crew too and cannot be brought back.",
+    "loadFailed": "The crew's notes and messages could not be loaded. Please press \"Refresh\"."
+  },
+  "crewMessageSettings": {
+    "title": "Messages from the crew to riders",
+    "allow": "Crew may tell riders about a delay",
+    "hint": "In Buspilot Crew, drivers and assistants choose how late the trip is and why. The riders of that trip get a fixed text; nobody can type their own. Switched off, only the office writes to riders.",
+    "loadFailed": "Could not load this setting. Reload the page."
   }
 }

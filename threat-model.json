@@ -16,7 +16,7 @@
         "any page",
         "Data API and RPC answers",
         "Data API answers",
-        "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now)",
+        "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message)",
         "invite-staff Edge Function",
         "branding upload",
         "branding deletion after a save",
@@ -244,7 +244,7 @@
     },
     {
       "entry_point": "Data API and RPC answers",
-      "parameter": "text written by staff of the same operator (route, stop, vehicle, audience names, posts, checklist answers and notes, display names, live trip titles)",
+      "parameter": "text written by staff of the same operator (route, stop, vehicle, audience names, posts, checklist answers and notes, display names, live trip titles, notices to the crew, notes from the crew)",
       "attacker_controllable": "yes",
       "component": "spa",
       "caller_must_enforce": "none — P-NO-RAW-HTML, P-CSV-DEFUSED",
@@ -279,7 +279,7 @@
       "source": "README \"Audiences and invite codes\": \"member counts (never who"
     },
     {
-      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now)",
+      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message)",
       "parameter": "every argument",
       "attacker_controllable": "yes",
       "component": "spa",

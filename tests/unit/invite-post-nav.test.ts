@@ -113,7 +113,8 @@ describe('navigation by role', () => {
   it('hides the staff list from Buspilot support (office#96)', () => {
     expect(navFor('editor', true).map(i => i.to)).not.toContain('/drivers')
     expect(navFor('editor', true).map(i => i.to)).not.toContain('/dispatch')
-    expect(navFor('editor', true)).toHaveLength(NAV_ITEMS.length - 5)
+    expect(navFor('editor', true).map(i => i.to)).not.toContain('/notices')
+    expect(navFor('editor', true)).toHaveLength(NAV_ITEMS.length - 6)
   })
 
   it('shows owners everything, nobody without a role anything', () => {
