@@ -42,7 +42,6 @@ const notes = shallowRef<OverlapNote[]>([])
 // The shifts in those notes that the period leaves out.
 const notedShifts = shallowRef<ShiftRow[]>([])
 const knownShifts = computed(() => [...shifts.value, ...notedShifts.value])
-const overlaps = computed(() => notes.value.flatMap(n => onSharedBus(n, knownShifts.value, changes.value) ?? []))
 const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 // The first day whose driven routes the plan covers (server#365); null without a limit.
@@ -121,10 +120,10 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   let tripsTruncated = false
 
   // "Change bus" during a shift (office#39): only the changes of the shifts
-  // shown or noted, by shift ID (indexed), in a few requests for a long period.
+  // shown, by shift ID (indexed), in a few requests for a long period.
   const changeRows: VehicleChangeRow[] = []
   let changesTruncated = false
-  for (const ids of chunked([...shiftRows, ...notedRows].map(x => x.id), CHANGE_ID_CHUNK)) {
+  for (const ids of chunked(shiftRows.map(x => x.id), CHANGE_ID_CHUNK)) {
     const c = await fetchAllPages((a, b) => supabase
       .from('shift_vehicle_change')
       .select(CHANGE_SELECT)
@@ -184,7 +183,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
 
 // The engine says when shifts change (server#286). Only the notes are read
 // then; the log follows when they are different, or while an overlap goes on
-// (a "Change bus" ends it and the server's note stays the same).
+// (whether riders miss the position also depends on the phones of the shifts).
 let soon: ReturnType<typeof setTimeout> | undefined
 let lastReadAt = 0
 watch(loading, () => {
@@ -386,7 +385,7 @@ function exportChecks(onlyAlcohol: boolean) {
       </v-card>
     </section>
 
-    <ShiftOverlapNotes :notes="overlaps" :shifts="knownShifts" :listed="shifts" :name="name" :busy-id="resolvingId" @resolve="resolveOverlap" @show-day="showDay" />
+    <ShiftOverlapNotes :notes="notes" :shifts="knownShifts" :listed="shifts" :name="name" :busy-id="resolvingId" @resolve="resolveOverlap" @show-day="showDay" />
 
     <v-tabs v-model="tab" class="mb-3">
       <v-tab value="shifts" data-testid="tab-shifts">{{ t('shifts.tabShifts', { n: shifts.length }) }}</v-tab>
@@ -421,7 +420,7 @@ function exportChecks(onlyAlcohol: boolean) {
               <v-icon icon="mdi-signal-off" size="small" />
               {{ t('shifts.startedOffline') }}
             </div>
-            <div v-for="o in overlapsOf(s.id, overlaps)" :key="o.note.id" class="text-body-2 mb-2" data-testid="shift-overlap-mark">
+            <div v-for="o in overlapsOf(s.id, notes)" :key="o.note.id" class="text-body-2 mb-2" data-testid="shift-overlap-mark">
               <v-icon icon="mdi-account-multiple-outline" size="small" />
               {{ overlapLine(o.note, o.otherUserId) }}
             </div>
