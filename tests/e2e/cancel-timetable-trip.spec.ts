@@ -16,6 +16,8 @@ async function insert(table: string, rows: unknown) {
   const res = await asUser(await tokenOf(EDITOR_STATE), `/rest/v1/${table}`, { method: 'POST', body: JSON.stringify(rows) })
   expect(res.ok, await res.clone().text()).toBe(true)
 }
+/** The signed-in user's id, from the token. */
+const userOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()) as { sub: string }).sub
 const statusOf = async (id: string) => (await select<{ status: string }>('trip_instance', `id=eq.${id}&select=status`))[0]?.status
 let assigned = false
 
@@ -75,6 +77,10 @@ test.describe('as an editor', () => {
     await expect(early).toContainText('運休')
     await expect(early.getByTestId('cancel-trip')).toHaveCount(0)
     expect(await statusOf(ids.earlyRun)).toBe('cancelled')
+    // Who cancelled it, and when, is recorded (office#227).
+    const [ended] = await select<{ ended_by: string | null, ended_at: string | null }>('trip_instance', `id=eq.${ids.earlyRun}&select=ended_by,ended_at`)
+    expect(ended!.ended_by).toBe(userOf(await tokenOf(EDITOR_STATE)))
+    expect(Math.abs(Date.now() - Date.parse(ended!.ended_at!))).toBeLessThan(60_000)
 
     // Past midnight the clock time is said too, and riders hear of it later.
     await late.getByTestId('cancel-trip').click()

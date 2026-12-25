@@ -2534,7 +2534,7 @@ isOneToOne: false
 { Args: { "p_operator_id": string }; Returns: number
                            },
 "end_trip_early":
-{ Args: { "p_reason"?: Database["public"]['Enums']["trip_end_reason"],"p_trip_instance_id": string }; Returns: Json
+{ Args: { "p_only_planned"?: boolean,"p_reason"?: Database["public"]['Enums']["trip_end_reason"],"p_trip_instance_id": string }; Returns: Json
                            },
 "end_vehicle_pause":
 { Args: { "p_last_day": string,"p_pause_id": string }; Returns: undefined
