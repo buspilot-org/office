@@ -395,6 +395,26 @@ isOneToOne: false
       referencedColumns: ["operator_id","id"]
     }
                   ]
+                },"crew_push_setting": {
+                  Row: {
+                    "operator_id": string,"plan_changes": boolean,"shift_reminder": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "operator_id": string,"plan_changes"?: boolean,"shift_reminder"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "operator_id"?: string,"plan_changes"?: boolean,"shift_reminder"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "crew_push_setting_operator_id_user_id_fkey"
+      columns: ["operator_id","user_id"]
+isOneToOne: true
+      referencedRelation: "staff_role"
+      referencedColumns: ["operator_id","user_id"]
+    }
+                  ]
                 },"device": {
                   Row: {
                     "created_at": string,"id": string,"language": string | null,"last_seen_at": string,"platform": Database["public"]['Enums']["device_platform"] | null,"push_token": string | null,"retention_warned_at": string | null
@@ -655,14 +675,14 @@ isOneToOne: false
                   ]
                 },"operator": {
                   Row: {
-                    "alcohol_check_hours": number,"alcohol_check_kind": string,"boarding_check_enabled": boolean,"branding": NonNullable<Json>,"created_at": string,"crew_rider_messages": boolean,"default_visibility": Database["public"]['Enums']["route_visibility"],"id": string,"languages": (string)[],"listed_in_search": boolean,"name": NonNullable<Json>,"plan": string,"shift_end_margin_minutes": number,"shift_idle_end_minutes": number,"shift_log_retention_days": number,"slug": string,"source": string,"timezone": string,"trip_track_retention_days": number,"updated_at": string
+                    "alcohol_check_hours": number,"alcohol_check_kind": string,"boarding_check_enabled": boolean,"branding": NonNullable<Json>,"created_at": string,"crew_quiet_from": string | null,"crew_quiet_to": string | null,"crew_reminder_minutes": number | null,"crew_rider_messages": boolean,"default_visibility": Database["public"]['Enums']["route_visibility"],"id": string,"languages": (string)[],"listed_in_search": boolean,"name": NonNullable<Json>,"plan": string,"shift_end_margin_minutes": number,"shift_idle_end_minutes": number,"shift_log_retention_days": number,"slug": string,"source": string,"timezone": string,"trip_track_retention_days": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"listed_in_search"?: boolean,"name": NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug": string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
+                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_quiet_from"?: string | null,"crew_quiet_to"?: string | null,"crew_reminder_minutes"?: number | null,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"listed_in_search"?: boolean,"name": NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug": string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"listed_in_search"?: boolean,"name"?: NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug"?: string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
+                    "alcohol_check_hours"?: number,"alcohol_check_kind"?: string,"boarding_check_enabled"?: boolean,"branding"?: NonNullable<Json>,"created_at"?: string,"crew_quiet_from"?: string | null,"crew_quiet_to"?: string | null,"crew_reminder_minutes"?: number | null,"crew_rider_messages"?: boolean,"default_visibility"?: Database["public"]['Enums']["route_visibility"],"id"?: string,"languages"?: (string)[],"listed_in_search"?: boolean,"name"?: NonNullable<Json>,"plan"?: string,"shift_end_margin_minutes"?: number,"shift_idle_end_minutes"?: number,"shift_log_retention_days"?: number,"slug"?: string,"source"?: string,"timezone"?: string,"trip_track_retention_days"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -801,14 +821,14 @@ isOneToOne: false
                   ]
                 },"planned_shift": {
                   Row: {
-                    "changed_by_hand": boolean,"created_at": string,"created_by": string | null,"ends_at": string,"id": string,"note": string | null,"operator_id": string,"service_date": string,"starts_at": string,"updated_at": string,"user_id": string | null,"vehicle_id": string | null,"weekly_shift_id": string | null
+                    "changed_by_hand": boolean,"created_at": string,"created_by": string | null,"ends_at": string,"id": string,"note": string | null,"operator_id": string,"service_date": string,"start_set_at": string,"starts_at": string,"updated_at": string,"user_id": string | null,"vehicle_id": string | null,"weekly_shift_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "changed_by_hand"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"note"?: string | null,"operator_id": string,"service_date": string,"starts_at": string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekly_shift_id"?: string | null
+                    "changed_by_hand"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"note"?: string | null,"operator_id": string,"service_date": string,"start_set_at"?: string,"starts_at": string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekly_shift_id"?: string | null
                   }
                   Update: {
-                    "changed_by_hand"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"note"?: string | null,"operator_id"?: string,"service_date"?: string,"starts_at"?: string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekly_shift_id"?: string | null
+                    "changed_by_hand"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"note"?: string | null,"operator_id"?: string,"service_date"?: string,"start_set_at"?: string,"starts_at"?: string,"updated_at"?: string,"user_id"?: string | null,"vehicle_id"?: string | null,"weekly_shift_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2538,8 +2558,14 @@ isOneToOne: false
 "mark_own_sign_in":
 { Args: { "p_operator_id": string }; Returns: boolean
                            },
+"mark_plan_seen":
+{ Args: { "p_change_ids": (string)[],"p_operator_id": string }; Returns: undefined
+                           },
 "may_add_card_only_driver":
 { Args: { "p_by": string,"p_display_name": string,"p_operator_id": string }; Returns: undefined
+                           },
+"my_planned_shifts":
+{ Args: { "p_operator_id": string }; Returns: Json
                            },
 "my_routes":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -2678,6 +2704,9 @@ isOneToOne: false
 { Args: { "p_from": string,"p_operator_id"?: string,"p_to": string }; Returns: {
               "calendar_id": string,"national_holiday": Json,"operator_id": string,"service_date": string
             }[]
+                           },
+"set_crew_push_kinds":
+{ Args: { "p_operator_id": string,"p_plan_changes"?: boolean,"p_shift_reminder"?: boolean }; Returns: undefined
                            },
 "set_declared_buses":
 { Args: { "p_declared_buses": number,"p_operator_id": string }; Returns: undefined

@@ -81,7 +81,7 @@ function edit(shift: WeeklyShift | null) {
     <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-2" />
 
     <template v-if="loaded">
-      <p v-if="cards.length > 0" class="text-body-2 text-medium-emphasis mb-4">{{ t('weekPlan.howItFills') }}</p>
+      <p v-if="cards.length > 0" class="text-body-2 text-medium-emphasis mb-4">{{ t('weekPlan.howItFills') }} {{ t('dayPlan.crewIsTold') }}</p>
       <v-card v-for="c in cards" :key="c.shift.id" border flat class="mb-3" :class="{ 'text-medium-emphasis': c.over }" data-testid="weekly-shift">
         <v-card-text>
           <div class="d-flex flex-wrap align-center ga-3">
