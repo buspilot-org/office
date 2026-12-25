@@ -317,7 +317,7 @@ function passing(item: ItemForAnswer): unknown {
       return e.min ?? e.max ?? 0
     }
     case 'choice': return Array.isArray(item.expected) ? item.expected[0] : item.options?.[0]?.value
-    case 'photo': return 'e2e/photo.jpg'
+    case 'photo': return []
     default: return 'e2e'
   }
 }
@@ -440,6 +440,49 @@ test('shift log: crew, handover, failed checks to confirm, CSV export', async ({
     await setDisplayName(driverId, E2E_LIVE_DRIVER_NAME)
     await setDisplayName(editorId, E2E_EDITOR_NAME)
   }
+})
+
+test('shift log: photos of a check (server#32)', async ({ page }) => {
+  const driverId = await ensureStaff(E2E_LIVE_DRIVER_EMAIL, 'driver')
+  const driver = await tokenOf(DRIVER_STATE)
+  const name = label('写真')
+  const [vehicle] = await api('/rest/v1/vehicle', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ operator_id: OPERATOR_ID, name, sign_in_required: true }),
+  }) as { id: string }[]
+  await api('/rest/v1/driver_vehicle', { method: 'POST', body: JSON.stringify({ operator_id: OPERATOR_ID, user_id: driverId, vehicle_id: vehicle!.id }) })
+  const checklistId = crypto.randomUUID()
+  const itemId = crypto.randomUUID()
+  await rpc(await tokenOf(OWNER_STATE), 'save_checklist', {
+    p_operator_id: OPERATOR_ID,
+    p_id: checklistId,
+    p_updated_at: null,
+    p_name: { ja: name },
+    p_moment: 'shift_start',
+    p_active: true,
+    p_items: [{ id: itemId, key: null, label: { ja: '車体のきず' }, help: null, kind: 'photo', required: true, expected: null, options: null, blocks_start: false }],
+    p_vehicle_ids: [vehicle!.id],
+  })
+  // Two photos in the answer, one has arrived.
+  const [here, waiting] = [crypto.randomUUID(), crypto.randomUUID()]
+  await rpc(driver, 'submit_checklist', { p_checklist_id: checklistId, p_vehicle_id: vehicle!.id, p_answers: { [itemId]: [here, waiting] } })
+  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z', 'base64')
+  const upload = await asUser(driver, `/storage/v1/object/checklist-photos/${here}.jpg`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg })
+  expect(upload.status, await upload.text()).toBe(200)
+
+  await open(page, '/shifts', '乗務記録')
+  await page.getByTestId('tab-checks').click()
+  const row = page.getByTestId('check-record').filter({ hasText: name }).first()
+  await row.getByTestId('toggle-answers').click()
+  await expect(row.getByTestId('answer-photo')).toHaveCount(1)
+  await expect(row.getByTestId('answer-photo-note')).toContainText('まだ届いていません')
+  // The picture really loads (the page's security rules let it).
+  const loaded = (selector: string) => page.locator(selector).first().evaluate(el => (el as HTMLImageElement).decode().then(() => (el as HTMLImageElement).naturalWidth))
+  expect(await loaded('[data-testid="answer-photo"] img')).toBe(1)
+  await row.getByTestId('answer-photo').click()
+  await expect(page.getByTestId('photo-dialog').locator('img')).toBeVisible()
+  expect(await loaded('[data-testid="photo-dialog"] img')).toBe(1)
 })
 
 test('shift log: two drivers on one bus, one started without signal (office#189)', async ({ page }) => {

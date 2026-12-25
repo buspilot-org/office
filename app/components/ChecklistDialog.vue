@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Create or edit one checklist: name, moment, vehicles, items. Items are
-// drafts (utils/checklist.ts) until saved. Saving writes the checklist, then
-// its items (one upsert, removed items deleted), then its vehicles. Records
-// keep a copy of questions and answers, so editing never changes the log.
+// drafts (utils/checklist.ts) until saved, all in one step (save_checklist,
+// server#32), which refuses when someone else changed the checklist
+// meanwhile. Records keep a copy of questions and answers, so editing never
+// changes the log.
 import { useDisplay } from 'vuetify'
 import type { Database } from '~/types/database.types'
 import type { ChecklistItemRow, ChecklistMoment, ItemDraft, ItemKind } from '~/utils/checklist'
@@ -16,6 +17,8 @@ export interface ChecklistFull {
   template_kind: string | null
   active: boolean
   sort_order: number
+  /** As the server wrote it, for save_checklist. */
+  updated_at: string
   checklist_item: ChecklistItemRow[]
   checklist_vehicle: { vehicle_id: string }[]
 }
@@ -41,15 +44,13 @@ const appliesTo = ref<'all' | 'some'>('all')
 const vehicleIds = ref<string[]>([])
 const items = ref<ItemDraft[]>([])
 const busy = ref(false)
-// What the database holds for this dialog's checklist, updated after each
-// step that succeeded. A save that failed halfway can then be retried: it
-// continues from what was written instead of inserting a second checklist
-// or duplicate items.
-const savedId = ref<string | null>(null)
-const pendingId = ref('')
-const savedItemIds = ref<Set<string>>(new Set())
-const savedVehicleIds = ref<string[]>([])
-
+// Fixed per opening, so that a retry after a lost answer is the same save.
+const checklistId = ref('')
+/** The version the next save builds on; null = not saved yet. */
+let version: string | null = null
+type SaveArgs = Database['public']['Functions']['save_checklist']['Args']
+/** A save without an answer: the server may have it or not. */
+let unanswered: SaveArgs | null = null
 
 const isTemplate = computed(() => !!props.checklist?.template)
 
@@ -63,11 +64,9 @@ watch(open, (isOpen) => {
   vehicleIds.value = c?.checklist_vehicle.map(v => v.vehicle_id) ?? []
   appliesTo.value = vehicleIds.value.length > 0 ? 'some' : 'all'
   items.value = [...(c?.checklist_item ?? [])].sort((a, b) => a.position - b.position).map(row => draftFromRow(row, langs))
-  savedId.value = c?.id ?? null
-  // Fixed per opening, so a retry after a lost response finds the same row.
-  pendingId.value = crypto.randomUUID()
-  savedItemIds.value = new Set(c?.checklist_item.map(i => i.id) ?? [])
-  savedVehicleIds.value = [...vehicleIds.value]
+  checklistId.value = c?.id ?? crypto.randomUUID()
+  version = c?.updated_at ?? null
+  unanswered = null
 }, { immediate: true })
 
 const KIND_ICONS: Record<ItemKind, string> = {
@@ -113,85 +112,55 @@ const valid = computed(() =>
   && (appliesTo.value === 'all' || vehicleIds.value.length > 0),
 )
 
+async function send(args: SaveArgs) {
+  const { data, error } = await supabase.rpc('save_checklist', args)
+  // An error without a code did not come from the database: no answer.
+  unanswered = error && !error.code ? args : null
+  if (!error) version = (data as { updated_at: string }).updated_at
+  return error
+}
+
 async function save() {
   const operatorId = op.currentId.value
   if (!valid.value || !operatorId) return
   busy.value = true
-  try {
-    // 1. The checklist (template: the moment stays, its unique index needs
-    // it). A new checklist starts inactive, so staff never get a half-saved
-    // one; it is switched on at the end.
-    const values = { name: cleanI18nText(name.value)!, ...(isTemplate.value ? {} : { moment: moment.value }) }
-    let checklistId = savedId.value
-    if (checklistId) {
-      const { error } = await supabase.from('checklist').update(values).eq('id', checklistId)
-      if (error) throw error
-    }
-    else {
-      checklistId = pendingId.value
-      // Upsert: a retry after a lost response finds the row it already wrote.
-      const { error } = await supabase.from('checklist').upsert(
-        { ...values, id: checklistId, operator_id: operatorId, moment: moment.value, active: false },
-        { onConflict: 'id', ignoreDuplicates: true },
-      )
-      if (error) throw error
-      savedId.value = checklistId
-    }
-
-    // 2. Items: delete the removed ones first (the server counts at most 100
-    // per checklist after each statement, so swapping one at the limit must
-    // not pass 101), then write all in their order (new ones get their id
-    // now, kept in the draft).
-    for (const d of items.value) d.id ??= crypto.randomUUID()
-    const keep = new Set(items.value.map(d => d.id!))
-    const removed = [...savedItemIds.value].filter(id => !keep.has(id))
-    if (removed.length > 0) {
-      const { error } = await supabase.from('checklist_item').delete().in('id', removed)
-      if (error) throw error
-      savedItemIds.value = new Set([...savedItemIds.value].filter(id => keep.has(id)))
-    }
-    const startCheck = moment.value === 'shift_start'
-    const rows = items.value.map((d, i) => {
-      const row = rowFromDraft(d, (i + 1) * 10)
+  for (const d of items.value) d.id ??= crypto.randomUUID()
+  const startCheck = moment.value === 'shift_start'
+  const args: SaveArgs = {
+    p_operator_id: operatorId,
+    p_id: checklistId.value,
+    p_updated_at: version,
+    p_name: cleanI18nText(name.value)!,
+    p_moment: moment.value,
+    p_active: active.value,
+    p_items: items.value.map((d) => {
+      const { position: _, ...row } = rowFromDraft(d, 0)
       // Regulated template items keep what the server set (the alcohol check
       // blocks at both moments: a failed end check needs someone else to confirm it).
-      const blocks = lockedItem(d) ? d.blocksStart : row.blocks_start && startCheck
-      return { ...row, blocks_start: blocks, id: d.id!, operator_id: operatorId, checklist_id: checklistId! }
-    })
-    const { error: itemsError } = await supabase.from('checklist_item').upsert(rows, { onConflict: 'id' })
-    if (itemsError) throw itemsError
-    savedItemIds.value = keep
-
-    // 3. Vehicles (none = all vehicles).
-    const desired = appliesTo.value === 'all' ? [] : vehicleIds.value
-    const { add, remove } = diffIds(savedVehicleIds.value, desired)
-    if (remove.length > 0) {
-      const { error } = await supabase.from('checklist_vehicle').delete().eq('checklist_id', checklistId).in('vehicle_id', remove)
-      if (error) throw error
-      savedVehicleIds.value = savedVehicleIds.value.filter(id => !remove.includes(id))
-    }
-    if (add.length > 0) {
-      const { error } = await supabase.from('checklist_vehicle').upsert(
-        add.map(vehicleId => ({ operator_id: operatorId, checklist_id: checklistId!, vehicle_id: vehicleId })),
-        { onConflict: 'checklist_id,vehicle_id', ignoreDuplicates: true },
-      )
-      if (error) throw error
-      savedVehicleIds.value = [...savedVehicleIds.value, ...add]
-    }
-
-    // 4. On or off, last.
-    const { error: activeError } = await supabase.from('checklist').update({ active: active.value }).eq('id', checklistId)
-    if (activeError) throw activeError
-    notify.success(t('common.saved'))
-    open.value = false
+      return { ...row, id: d.id!, blocks_start: lockedItem(d) ? d.blocksStart : row.blocks_start && startCheck }
+    }),
+    // None = all vehicles.
+    p_vehicle_ids: appliesTo.value === 'all' ? [] : [...vehicleIds.value],
   }
-  catch (err) {
-    notify.error(err)
+  // Settle a save without an answer first: sent again as it was, it is no
+  // conflict with itself, and gives the version these changes build on.
+  let error = null
+  if (unanswered && JSON.stringify(unanswered) !== JSON.stringify(args)) {
+    error = await send(unanswered)
+    // Refused for another reason than a conflict: it was never saved.
+    if (error?.code && error.code !== 'BP409') error = null
   }
-  finally {
-    busy.value = false
-    emit('saved')
+  if (!error) error = await send({ ...args, p_updated_at: version })
+  busy.value = false
+  if (error) {
+    if (error.code === 'BP409') notify.problem(t('checklists.changedMeanwhile'))
+    else notify.error(error)
+    // The page shows what is saved now; what was typed here stays until closed.
+    return emit('saved')
   }
+  notify.success(t('common.saved'))
+  open.value = false
+  emit('saved')
 }
 </script>
 
@@ -274,6 +243,8 @@ async function save() {
               <v-btn size="small" variant="text" prepend-icon="mdi-plus" :disabled="optionsFull(d)" @click="addOption(d)">{{ t('checklists.addOption') }}</v-btn>
               <div v-if="optionsFull(d)" class="text-caption" :class="d.options.length > LIST_MAX.choicesPerItem ? 'text-error' : 'text-medium-emphasis'">{{ d.options.length > LIST_MAX.choicesPerItem ? t('limits.reduce', { limit: t('limits.choicesPerItem', { n: LIST_MAX.choicesPerItem }) }) : t('limits.choicesPerItem', { n: LIST_MAX.choicesPerItem }) }}</div>
             </div>
+
+            <p v-if="d.kind === 'photo'" class="text-body-2 text-medium-emphasis mb-2" data-testid="photo-hint">{{ t('checklists.photoHint') }}</p>
 
             <div class="d-flex flex-wrap ga-x-6">
               <v-switch v-model="d.required" color="primary" :label="t('checklists.required')" :disabled="lockedItem(d)" density="compact" hide-details />

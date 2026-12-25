@@ -28,7 +28,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   const [c, v, o] = await Promise.all([
     supabase
       .from('checklist')
-      .select('id, name, moment, template, template_kind, active, sort_order, checklist_item(id, key, label, help, kind, required, expected, options, blocks_start, position), checklist_vehicle(vehicle_id)')
+      .select('id, name, moment, template, template_kind, active, sort_order, updated_at, checklist_item(id, key, label, help, kind, required, expected, options, blocks_start, position), checklist_vehicle(vehicle_id)')
       .eq('operator_id', operatorId)
       .order('sort_order')
       .order('created_at'),
@@ -109,7 +109,7 @@ async function remove() {
                 </span>
               </div>
               <template #append>
-                <v-btn size="small" variant="text" icon="mdi-pencil" :aria-label="`${t('common.edit')}: ${text(c.name)}`" data-testid="edit-checklist" @click="openDialog(c)" />
+                <v-btn size="small" variant="text" icon="mdi-pencil" :disabled="loading" :aria-label="`${t('common.edit')}: ${text(c.name)}`" data-testid="edit-checklist" @click="openDialog(c)" />
                 <v-btn size="small" variant="text" icon="mdi-delete-outline" :aria-label="`${t('common.delete')}: ${text(c.name)}`" data-testid="delete-checklist" @click="askDelete(c)" />
               </template>
             </v-list-item>

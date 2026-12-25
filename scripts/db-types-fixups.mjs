@@ -44,5 +44,7 @@ for (const column of ['by_name', 'by_user_id']) fix('"api_key_log":', `"${column
 fix('"api_key_log":', '"changes": (string)[],', '"changes": (string)[] | null,')
 fix('"api_key_log":', '"notice_id": string\n', '"notice_id": string | null\n')
 fix('"update_api_key":', '"p_expires_at": string,', '"p_expires_at": string | null,')
+// save_checklist takes null for a new checklist.
+fix('"save_checklist":', '"p_updated_at": string,', '"p_updated_at": string | null,')
 
 writeFileSync(file, text)

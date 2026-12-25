@@ -2460,6 +2460,14 @@ isOneToOne: false
 "change_shift_vehicle":
 { Args: { "p_device_id"?: string,"p_shift_id": string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json
                            },
+"checklist_photos":
+{ Args: { "p_record_id": string }; Returns: {
+              "item_id": string,"path": string,"photo_id": string,"state": string
+            }[]
+                           },
+"checklist_photos_to_delete":
+{ Args: { "p_limit"?: number }; Returns: string[]
+                           },
 "checklist_prefill":
 { Args: { "p_checklist_id": string }; Returns: Json
                            },
@@ -2800,6 +2808,9 @@ isOneToOne: false
                            },
 "revoke_public_code":
 { Args: { "p_code": string }; Returns: string
+                           },
+"save_checklist":
+{ Args: { "p_active": boolean,"p_id": string,"p_items": Json,"p_moment": Database["public"]['Enums']["checklist_moment"],"p_name": Json,"p_operator_id": string,"p_updated_at": string | null,"p_vehicle_ids"?: (string)[] }; Returns: Json
                            },
 "save_live_trip":
 { Args: { "p_audiences"?: Json,"p_not_before"?: string,"p_operator_id"?: string,"p_pattern_id"?: string,"p_planned_start"?: string,"p_route_id"?: string,"p_service_date"?: string,"p_stops"?: Json,"p_title"?: Json,"p_trip_id"?: string,"p_vehicle_id"?: string,"p_visible_until"?: string }; Returns: Json

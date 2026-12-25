@@ -16,7 +16,7 @@
         "any page",
         "Data API and RPC answers",
         "Data API answers",
-        "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links, create_api_key, update_api_key, replace_api_key, end_api_key, list_api_keys, api_key_log, api_key_usage)",
+        "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, save_checklist, confirm_checklist_record, checklist_photos, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links, create_api_key, update_api_key, replace_api_key, end_api_key, list_api_keys, api_key_log, api_key_usage)",
         "invite-staff Edge Function",
         "add-driver Edge Function",
         "branding upload",
@@ -290,7 +290,7 @@
       "source": "README \"Audiences and invite codes\": \"member counts (never who"
     },
     {
-      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links, create_api_key, update_api_key, replace_api_key, end_api_key, list_api_keys, api_key_log, api_key_usage)",
+      "entry_point": "table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code, issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, save_checklist, confirm_checklist_record, checklist_photos, mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links, create_api_key, update_api_key, replace_api_key, end_api_key, list_api_keys, api_key_log, api_key_usage)",
       "parameter": "every argument",
       "attacker_controllable": "yes",
       "component": "spa",
@@ -502,10 +502,11 @@
       "**Transport**: HTTPS to Supabase, the Engine and the map hosts; the phone setup and bus phone codes refuse non-HTTPS URLs except `http` on this computer. The production host itself is HTTPS-only when read on 2026-12-02: it answers a plain `http://` request with a `301` to the same `https://` URL, and its HTTPS responses carry `Strict-Transport-Security: max-age=2592000` (one month, without `includeSubDomains` or preload); both are Cloudflare zone settings outside this repository.",
       "**Session**: `@nuxtjs/supabase` with `useSsrCookies: false`: \"the session lives in the browser only\", which with `supabase-js` means `localStorage` of the site's origin. The page to open after sign-in is kept in the `next` parameter of the sign-in address.",
       "**Build-time configuration**: `NUXT_PUBLIC_*` values, `SUPABASE_URL` and `SUPABASE_KEY` are read at build time and embedded in the static files; the CSP is computed from the same build.",
-      "**Concurrency**: several staff can edit the same operator at once; races are settled by the server (an optimistic lock on `save_pattern_stops`, one transaction per `save_live_trip`).",
+      "**Concurrency**: several staff can edit the same operator at once; races are settled by the server (an optimistic lock on `save_pattern_stops` and `save_checklist`, one transaction per `save_live_trip`).",
       "**Outbound network, at build time**: the npm registry (install), and the map style URL in its four variants plus the TileJSON documents they name, each with a 20-second timeout.",
       "**Browser storage**: `localStorage` holds the Supabase session, the selected operator ID (`buspilot_operator`), the screen colour choice (`buspilot_theme`) and the IDs of the operators whose first steps an owner hid (`buspilot_first_steps_hidden`, at most 20); a cookie holds the locale (`buspilot_locale`). The stored operator ID is used only when it is one of the user's own memberships (`app/composables/useOperator.ts:116`).",
       "**Storage writes**: branding images under `<operator id>/` in the `operator-branding` bucket, and deletion of the operator's replaced images after a save.",
+      "**Storage reads**: the photos of a checklist record, when its answers are opened, through links that end after 60 seconds; the server decides who gets one.",
       "**Logs**: Office logs nothing of its own; Cloudflare keeps request metadata for the site by its own rules (§1.8)."
     ],
     "does_not": [

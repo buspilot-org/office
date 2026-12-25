@@ -40,6 +40,8 @@ export interface Answer {
   kind: string
   value: unknown
   ok: boolean
+  /** choice: the chosen option's label when it was answered (server#32). */
+  value_label?: unknown
 }
 
 export interface RecordRow {
@@ -118,25 +120,36 @@ export function readAnswers(value: unknown): Answer[] {
       kind: typeof a.kind === 'string' ? a.kind : 'text',
       value: a.value,
       ok: a.ok !== false,
+      ...(a.value_label ? { value_label: a.value_label } : {}),
     }))
 }
+
+export type OptionLabel = (value: string, key: string | null) => string | null
 
 export interface AnswerLabels {
   yes: string
   no: string
-  photo: string
+  /** How many photos were taken (server#32). */
+  photos: (n: number) => string
+  /** Translatable text in the reader's language. */
+  pick: (text: unknown) => string
+}
+
+/** The photo IDs of a photo answer (none: the person said there is no photo). */
+export function photoIds(a: Answer): string[] {
+  return a.kind === 'photo' && Array.isArray(a.value) ? a.value.filter((v): v is string => typeof v === 'string') : []
 }
 
 /**
- * An answer as text. Choice answers hold the option value; `optionLabel`
- * turns it into the option's label while the checklist still has it.
+ * An answer as text. A choice answer has its option's label with it; for an
+ * old record whose checklist was gone `optionLabel` may know the value.
  */
-export function formatAnswer(a: Answer, labels: AnswerLabels, optionLabel?: (itemId: string | null, value: string, key: string | null) => string | null): string {
+export function formatAnswer(a: Answer, labels: AnswerLabels, optionLabel?: OptionLabel): string {
   const v = a.value
   if (v === null || v === undefined) return ''
   if (a.kind === 'yes_no' && typeof v === 'boolean') return v ? labels.yes : labels.no
-  if (a.kind === 'choice' && typeof v === 'string') return optionLabel?.(a.item_id, v, a.key) ?? v
-  if (a.kind === 'photo') return typeof v === 'string' && v ? labels.photo : ''
+  if (a.kind === 'choice' && typeof v === 'string') return labels.pick(a.value_label) || (optionLabel?.(v, a.key) ?? v)
+  if (a.kind === 'photo') return Array.isArray(v) ? labels.photos(photoIds(a).length) : ''
   if (typeof v === 'string' || typeof v === 'number') return String(v)
   return JSON.stringify(v)
 }
@@ -343,7 +356,7 @@ export interface CsvContext {
   /** Header and value labels in the UI language. */
   t: (key: string) => string
   answer: AnswerLabels
-  optionLabel?: (itemId: string | null, value: string, key: string | null) => string | null
+  optionLabel?: OptionLabel
 }
 
 const TIME_COLUMNS = new Set(['startedAt', 'endedAt', 'checkedAt', 'confirmedAt'])

@@ -45,7 +45,6 @@ const notedShifts = shallowRef<ShiftRow[]>([])
 const knownShifts = computed(() => [...shifts.value, ...notedShifts.value])
 // What the crew wrote to the office (office#201). Not in the exports: a note may name a child.
 const crewNotes = shallowRef<ShiftNote[]>([])
-const options = shallowRef<Map<string, { value: string, label: unknown }[]>>(new Map())
 const now = ref(new Date())
 // The first day whose driven routes the plan covers (server#365); null without a limit.
 const routePlan = shallowRef<{ operatorId: string, firstDay: string | null } | null>(null)
@@ -108,7 +107,7 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   const range = asked.value
   const { start, end } = dateRange(range.from, range.to, op.timezone.value)
   // Complete lists, read page by page (the API returns at most 1000 rows).
-  const [s, r, items, usage, noteRows] = await Promise.all([
+  const [s, r, usage, noteRows] = await Promise.all([
     fetchAllPages((a, b) => supabase
       .from('shift')
       .select(SHIFT_SELECT)
@@ -127,12 +126,10 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
       .order('checked_at', { ascending: false })
       .order('id')
       .range(a, b)),
-    supabase.from('checklist_item').select('id, options').eq('operator_id', operatorId).eq('kind', 'choice'),
     supabase.rpc('operator_plan_usage', { p_operator_id: operatorId }),
     readOverlaps(operatorId),
   ])
   if (isStale()) return
-  if (items.error) throw items.error
   // New rows arriving between page requests can repeat a row: keep the first.
   const shiftRows = uniqueById(s.rows as unknown as ShiftRow[])
   const missing = missingIds(noteRows.flatMap(n => [n.shift_id, n.other_shift_id]), new Set(shiftRows.map(x => x.id)))
@@ -204,7 +201,6 @@ const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale
   // When only the plan could not be read, what is known of it stays; the server applies the limit anyway.
   if (!usage.error) routePlan.value = { operatorId, firstDay: historyFirstDay(parsePlanUsage(usage.data)) }
   changes.value = uniqueById(changeRows)
-  options.value = new Map((items.data ?? []).map(i => [i.id, Array.isArray(i.options) ? i.options as { value: string, label: unknown }[] : []]))
   truncated.value = s.truncated || r.truncated || tripsTruncated || changesTruncated || written.truncated
   applied.value = range
   await staffNames.load(operatorId, isStale)
@@ -304,12 +300,10 @@ function showDay(iso: string) {
 const rangeChanged = computed(() => !!applied.value && (applied.value.from !== from.value || applied.value.to !== to.value))
 
 const name = (userId: string | null) => staffNames.label(userId)
-// Records keep the option value only; the label comes from the checklist
-// while it exists, else (alcohol check) from the template's known options.
+// Records have the chosen option's label (server#32). Only an old alcohol
+// check whose checklist was gone by then lacks it: the template's options.
 const ALCOHOL_METHODS = ['face_to_face', 'video', 'phone']
-function optionLabel(itemId: string | null, value: string, key?: string | null): string | null {
-  const opt = itemId ? options.value.get(itemId)?.find(o => o.value === value) : undefined
-  if (opt) return text(opt.label) || null
+function optionLabel(value: string, key: string | null): string | null {
   return key === 'method' && ALCOHOL_METHODS.includes(value) ? t(`alcoholMethod.${value}`) : null
 }
 function tripLabel(trip: TripRow): string {
@@ -395,7 +389,7 @@ function csvContext(): CsvContext {
     languages: op.languages.value,
     name,
     t: (key: string) => t(key),
-    answer: { yes: t('common.yes'), no: t('common.no'), photo: t('checks.photo') },
+    answer: { yes: t('common.yes'), no: t('common.no'), photos: (n: number) => t('checks.photoCount', { n }, n), pick: text },
     optionLabel,
   }
 }

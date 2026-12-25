@@ -7,13 +7,13 @@
 // (server#38): both records stay, the failed one says so. A record answered
 // on a bus screen says so too (office#134): the name was picked there
 // without a PIN.
-import type { RecordRow } from '~/utils/shiftLog'
+import type { OptionLabel, RecordRow } from '~/utils/shiftLog'
 
 const props = defineProps<{
   record: RecordRow
   /** A person's label for a user id. */
   name: (userId: string | null) => string
-  optionLabel: (itemId: string | null, value: string, key: string | null) => string | null
+  optionLabel: OptionLabel
   confirming?: boolean
 }>()
 const emit = defineEmits<{ confirm: [id: string] }>()
@@ -27,8 +27,14 @@ const text = useText()
 const expanded = ref(false)
 
 const answers = computed(() => readAnswers(props.record.answers))
-const answerLabels = computed(() => ({ yes: t('common.yes'), no: t('common.no'), photo: t('checks.photo') }))
+const answerLabels = computed(() => ({ yes: t('common.yes'), no: t('common.no'), photos: (n: number) => t('checks.photoCount', { n }, n), pick: text }))
 const failed = computed(() => !props.record.passed)
+
+// Photos are read when the answers are opened, not for the whole list.
+const photos = useChecklistPhotos(() => props.record.id)
+watch(expanded, (isOpen) => {
+  if (isOpen && answers.value.some(a => photoIds(a).length > 0)) photos.load()
+})
 </script>
 
 <template>
@@ -65,7 +71,8 @@ const failed = computed(() => !props.record.passed)
           <td>{{ text(a.label) }}</td>
           <td class="text-right">
             <v-icon v-if="!a.ok" icon="mdi-alert-circle" color="error" size="small" :aria-label="t('checks.failed')" />
-            {{ formatAnswer(a, answerLabels, optionLabel) || '—' }}
+            <ChecklistAnswerPhotos v-if="photoIds(a).length > 0" :ids="photoIds(a)" :label="text(a.label)" :source="photos" />
+            <template v-else>{{ formatAnswer(a, answerLabels, optionLabel) || '—' }}</template>
           </td>
         </tr>
       </tbody>

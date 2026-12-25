@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:ab83af38d9c3df47230da477f5929ee7c0f330d01866d48ab95d77f3396306fc
+prose_version: threat-model.md@sha256:919bf1f0d3958bfb94cae20da4c78612604af48ed407d69dc7dd4404f9a9679b
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -293,7 +293,7 @@ entry_points:
       source: 'README "Audiences and invite codes": "member counts (never who'
     obligation_id: ob-trusted
 - id: table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code,
-    issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
+    issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, save_checklist, confirm_checklist_record, checklist_photos,
     mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links,
     create_api_key, update_api_key, replace_api_key, end_api_key, list_api_keys, api_key_log, api_key_usage)
   component: spa
@@ -583,7 +583,7 @@ contract_dimensions:
 - component: spa
   dimension: failure-atomicity
   status: claimed
-  conditions: multi-row saves are one server call each (save_live_trip, save_pattern_stops, revoke_invite_code with memberships);
+  conditions: multi-row saves are one server call each (save_live_trip, save_pattern_stops, save_checklist, revoke_invite_code with memberships);
     Office does not split them
   property_id: P-SESSION-OWN-RIGHTS
   provenance:
@@ -2041,7 +2041,7 @@ properties_disclaimed:
   - spa
   - qr-and-print
   statement: 'protection of files and paper once made: shift-log and checklist CSVs (names, alcohol-check results), invite
-    sheets and bus phone codes are as sensitive as their content after the browser saves or prints them'
+    sheets, bus phone codes and a checklist photo that someone saves from the page are as sensitive as their content after the browser saves or prints them'
   conditions: 'spa, qr-and-print. Basis: a maintainer ruling: a stated limit'
   tier: security-critical
   false_friend: false

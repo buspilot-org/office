@@ -23,7 +23,7 @@ import type { CsvContext, RecordRow, ShiftRow, VehicleChangeRow } from '../../ap
 import { personLabel } from '../../app/utils/drivers'
 
 const TZ = 'Asia/Tokyo'
-const LABELS = { yes: 'Yes', no: 'No', photo: 'Photo' }
+const LABELS = { yes: 'Yes', no: 'No', photos: (n: number) => `${n} photos`, pick: (v: unknown) => (v as { en?: string } | null)?.en ?? '' }
 
 const ctx: CsvContext = {
   timeZone: TZ,
@@ -32,7 +32,7 @@ const ctx: CsvContext = {
   name: id => (id ? `N:${id}` : ''),
   t: key => key,
   answer: LABELS,
-  optionLabel: (itemId, value) => (itemId === 'm' && value === 'video' ? 'Video call' : null),
+  optionLabel: (value, key) => (key === 'method' && value === 'video' ? 'Video call' : null),
 }
 
 function record(over: Partial<RecordRow> = {}): RecordRow {
@@ -97,7 +97,13 @@ describe('answers', () => {
     expect(formatAnswer(method!, LABELS)).toBe('video')
     expect(formatAnswer(reading!, LABELS)).toBe('-0.5')
     expect(formatAnswer(detected!, LABELS)).toBe('No')
-    expect(formatAnswer({ item_id: null, key: null, label: {}, kind: 'photo', value: 'op/1.jpg', ok: true }, LABELS)).toBe('Photo')
+    const photo = (value: unknown) => formatAnswer({ item_id: null, key: null, label: {}, kind: 'photo', value, ok: true }, LABELS)
+    expect(photo(['p1', 'p2'])).toBe('2 photos')
+    expect(photo([])).toBe('0 photos')
+    expect(photo(null)).toBe('')
+    // The label the option had when it was answered wins (server#32).
+    const [choice] = readAnswers([{ key: 'method', label: {}, kind: 'choice', value: 'video', value_label: { en: 'By video' } }])
+    expect(formatAnswer(choice!, LABELS, ctx.optionLabel)).toBe('By video')
     expect(formatAnswer({ item_id: null, key: null, label: {}, kind: 'text', value: null, ok: true }, LABELS)).toBe('')
   })
 })
@@ -259,6 +265,16 @@ describe('CSV', () => {
     expect(recordOnBusScreen({ device_id: screen })).toBe(true)
     expect(recordOnBusScreen({ device_id: 'phone-123' })).toBe(false)
     expect(recordOnBusScreen({ device_id: null })).toBe(false)
+  })
+
+  it('names a choice by the label kept with the answer, and counts photos (server#32)', () => {
+    const [, line] = recordsCsv([record({ answers: [
+      { item_id: 'i1', key: null, label: { en: 'Fuel' }, kind: 'choice', value: 'opt1', value_label: { en: 'Half full' }, ok: true },
+      { item_id: 'i2', key: null, label: { en: 'Marks' }, kind: 'photo', value: [], ok: true },
+    ] })], ctx).trim().split('\r\n')
+    expect(line).toContain('Half full')
+    expect(line).not.toContain('opt1')
+    expect(line).toMatch(/,0 photos$/)
   })
 
   it('says a short check was answered again, not confirmed by someone', () => {
