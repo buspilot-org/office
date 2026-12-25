@@ -128,7 +128,7 @@ describe('the route page', () => {
     expect(byId('line-plan-again')).toHaveLength(0)
   })
 
-  it('shows a planned drive and calls it off; one that started meanwhile has ended', async () => {
+  it('shows a planned drive and calls it off, only while it has not started', async () => {
     rows.route_recording = [recording()]
     answers.end_trip_early = { data: { status: 'cancelled' } }
     await mount()
@@ -136,12 +136,69 @@ describe('the route page', () => {
     expect(byId('line-drive')[0]!.textContent).toContain('Planned')
     await click('line-drive-end')
     await confirm('Call off the drive')
-    expect(rpcs('end_trip_early')).toEqual([{ p_trip_instance_id: 't1' }])
+    expect(rpcs('end_trip_early')).toEqual([{ p_trip_instance_id: 't1', p_only_planned: true }])
     expect(notices()).toEqual(['The drive was called off.'])
-    answers.end_trip_early = { data: { status: 'ended' } }
+  })
+
+  it('a planned drive whose bus left meanwhile goes on, and is shown as it is now', async () => {
+    rows.route_recording = [recording()]
+    answers.end_trip_early = { data: { status: 'already_started' } }
+    await mount()
+    await click('line-drive-end')
+    rows.route_recording = [recording({}, { status: 'active' })]
+    await confirm('Call off the drive')
+    expect(notices()).toEqual([expect.stringContaining('nothing was done')])
+    expect(byId('line-drive')[0]!.textContent).toContain('On the way')
+    expect(byId('line-drive-end')[0]!.textContent).toContain('End the drive')
+  })
+
+  it.each([
+    [{ data: { status: 'ended' } }, 'The drive has ended'],
+    [{ data: { status: 'completed' } }, 'The drive has ended'],
+    [{ data: { status: 'already_ended', trip_status: 'completed' } }, 'This drive had already ended'],
+    [{ data: { status: 'already_ended', trip_status: 'cancelled' } }, 'This drive had already ended'],
+    [{ error: { code: '42501', message: 'not allowed to end this trip' } }, 'nothing was done'],
+  ])('ends a running drive: %j', async (answer, notice) => {
+    rows.route_recording = [recording({}, { status: 'active' })]
+    answers.end_trip_early = answer
+    await mount()
+    await click('line-drive-end')
+    await confirm('End the drive')
+    expect(rpcs('end_trip_early')).toEqual([{ p_trip_instance_id: 't1' }])
+    expect(notices()).toEqual([expect.stringContaining(notice)])
+  })
+
+  it.each([
+    [{ data: { status: 'already_ended', trip_status: 'cancelled' } }, 'This drive had already been called off'],
+    [{ data: { status: 'already_ended', trip_status: 'completed' } }, 'This drive had already ended'],
+    [{ error: { code: '42501', message: 'not allowed to end this trip' } }, 'nothing was done'],
+  ])('calls off a drive never driven that changed meanwhile: %j', async (answer, notice) => {
+    rows.route_recording = [recording({}, { service_date: '2026-01-01' })]
+    answers.end_trip_early = answer
+    await mount()
     await click('line-drive-end')
     await confirm('Call off the drive')
-    expect(notices().at(-1)).toBe('The drive has ended. Please check the line on the map.')
+    expect(rpcs('end_trip_early')).toEqual([{ p_trip_instance_id: 't1', p_only_planned: true }])
+    expect(notices()).toEqual([expect.stringContaining(notice)])
+  })
+
+  it('does what the question said, also when the list is read again while it is open; an error keeps it open', async () => {
+    rows.route_recording = [recording()]
+    answers.end_trip_early = { error: { code: '08006', message: 'connection lost' } }
+    await mount()
+    await click('line-drive-end')
+    rows.route_recording = [recording({}, { status: 'active' })]
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    onChange(['trips'], false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    vi.useRealTimers()
+    await flushPromises()
+    expect(byId('line-drive')[0]!.textContent).toContain('On the way')
+    await confirm('Call off the drive')
+    expect(notices()).toEqual([expect.stringContaining('connection lost')])
+    answers.end_trip_early = { data: { status: 'already_started' } }
+    await confirm('Call off the drive')
+    expect(rpcs('end_trip_early')).toEqual(Array(2).fill({ p_trip_instance_id: 't1', p_only_planned: true }))
   })
 
   it('shows a running drive and one that was never driven, not those of other patterns', async () => {

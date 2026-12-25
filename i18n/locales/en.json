@@ -1745,6 +1745,8 @@
     "callOffTitle": "Call off this drive?",
     "callOffText": "It is taken off the plan. You can plan it again later.",
     "calledOff": "The drive was called off.",
+    "alreadyCalledOff": "This drive had already been called off.",
+    "driveChanged": "This drive has changed in the meantime, so nothing was done. Please check it on this page.",
     "ready": "A drive of \"{name}\" was recorded. Please check its line on the map.",
     "check": "Check the line",
     "reviewTitle": "Check the line of \"{name}\"",
