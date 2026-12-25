@@ -322,7 +322,8 @@ describe('PatternDelete', () => {
     const runFilters = fake.calls.filter(c => c.table === 'trip_instance' && c.op === 'eq').map(c => c.args)
     expect(runFilters.length).toBeGreaterThan(0)
     expect(runFilters.every(a => a[0] === 'pattern_id' && a[1] === 'p1')).toBe(true)
-    expect(fake.calls).toContainEqual({ table: 'route_recording', op: 'eq', args: ['status', 'converted'] })
+    // Decided recordings of its line are deleted with it (office#219): only open drives count.
+    expect(fake.calls).toContainEqual({ table: 'route_recording', op: 'eq', args: ['status', 'recording'] })
     expect(fake.calls.find(c => c.table === 'trip_pattern' && c.op === 'delete')).toBeDefined()
     expect(fake.calls).toContainEqual({ table: 'trip_pattern', op: 'eq', args: ['id', 'p1'] })
     expect(wrapper.emitted('deleted')).toHaveLength(1)
@@ -343,17 +344,27 @@ describe('PatternDelete', () => {
     expect(wrapper.emitted('deleted')).toBeUndefined()
   })
 
-  it('keeps a pattern with recorded runs or made from a recording', async () => {
+  it('keeps a pattern with recorded runs', async () => {
     operatorState()
-    fake = fakeSupabase(data({ trip_instance: 1, route_recording: 1 }))
+    fake = fakeSupabase(data({ trip_instance: 1 }))
     await mount()
     await press('pattern-delete')
     const box = byTestId('pattern-in-use')[0]!
     expect(box.textContent).toContain('1 run (such as an extra trip) is recorded on this pattern')
-    expect(box.textContent).toContain('made from a recorded drive')
     expect(box.textContent).not.toContain('Open the schedule')
     // office#55: stop using it instead.
     expect(box.querySelector('[data-testid="pattern-archive"]')).not.toBeNull()
+    expect(fake.calls.some(c => c.table === 'trip_pattern')).toBe(false)
+  })
+
+  it('a planned drive for its line is called off first', async () => {
+    operatorState()
+    fake = fakeSupabase(data({ route_recording: 1 }))
+    await mount()
+    await press('pattern-delete')
+    const box = byTestId('pattern-in-use')[0]!
+    expect(box.textContent).toContain('A drive that records the line of this pattern is planned or running')
+    expect(box.querySelector('[data-testid="pattern-archive"]')).toBeNull()
     expect(fake.calls.some(c => c.table === 'trip_pattern')).toBe(false)
   })
 
@@ -412,6 +423,16 @@ describe('PatternArchive', () => {
     expect(fake.calls).toContainEqual({ table: 'trip_pattern', op: 'is', args: ['archived_at', null] })
     expect(wrapper.emitted('archived')).toHaveLength(1)
     expect(lastNotice()).toBe('This pattern is no longer used.')
+  })
+
+  it('a planned drive for its line is called off first', async () => {
+    operatorState()
+    fake = fakeSupabase(table => (table === 'route_recording' ? { __count: 1 } : []))
+    const wrapper = await mount()
+    await archiveAndConfirm()
+    expect(byTestId('pattern-archive-refused')[0]!.textContent).toContain('A drive that records the line of this pattern is planned or running')
+    expect(fake.calls.some(c => c.table === 'trip_pattern')).toBe(false)
+    expect(wrapper.emitted('archived')).toBeUndefined()
   })
 
   it('refused while timetable trips use it: links to the schedule', async () => {

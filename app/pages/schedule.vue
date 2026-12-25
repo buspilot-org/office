@@ -54,6 +54,8 @@ const patternItems = computed(() => pickable.value.map(p => ({
   value: p.id,
   title: `${p.route ? text(p.route.name) : ''} · ${p.name}`,
 })))
+// Times without a live bus (office#219): the route's page says what to do.
+const withoutLine = computed(() => pickable.value.find(p => p.id === patternId.value && !p.shape_id) ?? null)
 const calendarName = (id: string) => calendars.value.find(c => c.id === id)?.name ?? '—'
 const patternTrips = computed(() => trips.value.filter(tr => tr.pattern_id === patternId.value))
 
@@ -194,6 +196,10 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
             <v-btn color="primary" prepend-icon="mdi-plus" :disabled="!patternId || calendars.length === 0" @click="openTrip('new')">{{ t('schedule.trip.new') }}</v-btn>
           </div>
           <v-alert v-if="calendars.length === 0" type="info" variant="tonal" density="compact" class="mb-2">{{ t('schedule.needCalendar') }}</v-alert>
+          <v-alert v-if="withoutLine" type="info" variant="tonal" density="compact" icon="mdi-map-marker-path" class="mb-2" data-testid="schedule-line-missing">
+            {{ t('routeLine.missing') }}
+            <NuxtLink :to="{ path: `/routes/${withoutLine.route_id}`, query: { pattern: withoutLine.id } }" class="ms-1">{{ t('routeLine.openRoute') }}</NuxtLink>
+          </v-alert>
           <v-card border flat>
             <v-table density="comfortable" data-testid="trips-table">
               <thead>

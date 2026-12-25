@@ -25,7 +25,9 @@ const props = withDefaults(defineProps<{
   /** The route's own colour (hex without #); without one, the theme's primary. */
   color?: string | null
   height?: string
-}>(), { color: null, height: '420px' })
+  /** Free pixels left and right of the route, for labels that must be readable. */
+  sideRoom?: number
+}>(), { color: null, height: '420px', sideRoom: 48 })
 
 const { t, locale } = useI18n()
 const config = useRuntimeConfig()
@@ -75,7 +77,7 @@ function lineFeature() {
 function fit() {
   if (!map) return
   const box = bbox([...(props.line ?? []), ...props.stops.flatMap(s => s.coordinates ? [s.coordinates] : [])])
-  if (box) map.fitBounds(box, { padding: 48, maxZoom: 16, duration: 0 })
+  if (box) map.fitBounds(box, { padding: { top: 48, bottom: 48, left: props.sideRoom, right: props.sideRoom }, maxZoom: 16, duration: 0 })
 }
 
 function render() {
