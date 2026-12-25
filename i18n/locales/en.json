@@ -40,7 +40,8 @@
     "support": "Support",
     "history": "Trip history",
     "gtfs": "Timetable data",
-    "notices": "Notices to the crew"
+    "notices": "Notices to the crew",
+    "apiKeys": "Connect other systems"
   },
   "roles": {
     "owner": "Owner",
@@ -1767,7 +1768,8 @@
       "scheduled_routes": "Your plan does not include trips with a timetable. One-off trips are included. To change your plan, contact the Buspilot team.",
       "active_days_per_month": "This month’s days with trips have reached your plan’s limit ({n} days). Days that already had trips can still have more.",
       "start_window": "With your plan, only trips dated today, yesterday or tomorrow can start. Please check the trip’s date.",
-      "started_trip": "With your plan, a trip that has started can’t be moved to another day, and the start of a past day’s trip can’t be undone. If it needs fixing, contact the Buspilot team."
+      "started_trip": "With your plan, a trip that has started can’t be moved to another day, and the start of a past day’s trip can’t be undone. If it needs fixing, contact the Buspilot team.",
+      "public_api": "Your plan does not include connecting other systems (API). To change your plan, contact the Buspilot team."
     }
   },
   "offline": {
@@ -2193,5 +2195,153 @@
     "space": " ",
     "noneRefused": "The current name can no longer be used. The addresses appear here once an owner has chosen another name in the settings.",
     "noPublicRoute": "You have no public route yet. Make a route public first."
+  },
+  "apiKeys": {
+    "title": "Connect other systems",
+    "intro": "Let your own systems, or those of a company that works for you, read today’s trips or send notices. For this they need an “API key”. Make one for each system that connects.",
+    "address": "Address to connect to:",
+    "notOpen": "This is not open yet. You can make API keys, but systems cannot connect with them for now.",
+    "noPlan": "Your plan does not include connecting other systems (API).",
+    "empty": "No API keys yet",
+    "past": "Keys that no longer work ({n})",
+    "comma": ", ",
+    "by": "By {person}",
+    "name": "Who uses this key, and for what?",
+    "nameHint": "A name you will recognise later, e.g. Lobby screen, or the company’s name",
+    "user": "Used by",
+    "userOwn": "Our own system",
+    "userOther": "Another company’s system",
+    "otherHint": "For another company, choose only the routes and rights it needs. Agree with the company on how it handles the data.",
+    "routes": "Routes",
+    "allRoutes": "All routes (also later ones)",
+    "someRoutes": "Only the chosen ones",
+    "chooseRoutes": "Choose routes",
+    "noRoutesLeft": "None (the chosen routes were deleted)",
+    "unnamedRoute": "(route without a name)",
+    "can": "It can",
+    "permissions": {
+      "trips_read": "Read trips, stops, times and delays",
+      "positions_read": "Read where buses are during a trip",
+      "vehicles_read": "Read vehicle names",
+      "notices_read": "Read notices",
+      "notices_draft": "Write drafts of notices",
+      "notices_publish": "Publish notices"
+    },
+    "permissionHints": {
+      "positions_read": "Not on routes that show riders only arrival times.",
+      "vehicles_read": "The other system can tell the same bus apart for weeks. Keep drivers’ names and licence plates out of vehicle names.",
+      "notices_draft": "Riders get them only after someone has checked and published them in Office.",
+      "notices_publish": "They reach riders at once, without a check in Office."
+    },
+    "end": "Ends",
+    "endNew": "The new key ends",
+    "endHint": "It works until the end of this day.",
+    "endHintMail": "It works until the end of this day. All owners get an email 14 days before.",
+    "endNone": "Never",
+    "noEnd": "No end date",
+    "endProblems": {
+      "missing": "Enter the day it ends.",
+      "past": "Choose today or a later day.",
+      "tooFar": "The day must be within 10 years."
+    },
+    "lastUsed": "Last used",
+    "neverUsed": "Not used yet",
+    "endedAt": "Ended",
+    "madeAt": "Made",
+    "prefix": "Starts with",
+    "states": {
+      "active": "Works",
+      "soon": "Ends soon",
+      "replaced": "Replaced by a new key",
+      "expired": "Past its end date",
+      "ended": "Ended",
+      "noPlan": "Not in your plan, so it does not work"
+    },
+    "mail": {
+      "made": "When you make the key, all owners get an email.",
+      "replaced": "When you replace the key, all owners get an email.",
+      "more": "This lets the key do more. When you save, all owners get an email."
+    },
+    "make": {
+      "button": "New key",
+      "title": "New API key",
+      "confirm": "Make the key"
+    },
+    "change": {
+      "button": "Change",
+      "title": "Change “{name}”",
+      "confirm": "Save"
+    },
+    "replace": {
+      "button": "Replace",
+      "title": "Replace “{name}” with a new key",
+      "text": "This makes a new key with the same name, rights and routes.",
+      "old": "The current key",
+      "oldLater": "Works until {when}, so there is time to switch",
+      "oldNow": "Ends at once (if someone else may know it)",
+      "confirm": "Make the new key"
+    },
+    "endNow": {
+      "button": "End",
+      "title": "End “{name}”?",
+      "text": "Systems that use this key can no longer connect. This cannot be undone. Notices sent with this key stay.",
+      "confirm": "End the key",
+      "done": "The key has ended"
+    },
+    "secret": {
+      "title": "Your new API key",
+      "once": "This is the only time the key is shown. Copy it now and pass it on to whoever needs it.",
+      "copy": "Copy key",
+      "copied": "Key copied",
+      "copyFailed": "Copying did not work. Select the key and copy it.",
+      "care": "This key is like the key to a door: anyone who has it can use it. Do not send it by email or chat. Hand it over in a way others cannot see, for example by sharing it in a password manager. Never put it in a website or an app.",
+      "closeTitle": "Close without copying the key?",
+      "closeText": "The key cannot be shown again. If it is lost, replace it with a new one."
+    },
+    "usage": {
+      "title": "Times used per day (last {n} days)",
+      "none": "Not used in this time.",
+      "times": "{n}"
+    },
+    "log": {
+      "button": "Log",
+      "all": "Log of all keys",
+      "title": "Log of “{name}”",
+      "what": "Changes and notices",
+      "empty": "Nothing yet.",
+      "failed": "The log could not be loaded.",
+      "more": "Show more"
+    },
+    "events": {
+      "made": "Key made",
+      "changed": "Key changed",
+      "replaced": "Replaced by a new key",
+      "ended": "Key ended",
+      "notice_created": "Notice made with this key",
+      "notice_changed": "Notice changed with this key",
+      "notice_withdrawn": "Notice withdrawn with this key",
+      "other": "Something else"
+    },
+    "changes": {
+      "name": "name",
+      "permissions": "what it can do",
+      "routes": "routes",
+      "expires_at": "end"
+    },
+    "problems": {
+      "changedMeanwhile": "Someone else changed this key first, so nothing was saved. Check how it is now and make your change again.",
+      "notAllowed": "Only owners can work with API keys.",
+      "over": "This key has already ended or been replaced.",
+      "tooManyToday": "You can make 30 keys a day. You can make more tomorrow.",
+      "moreTooOften": "Keys cannot be given more today. Please try again tomorrow. You can still take rights away or end a key.",
+      "tooManyKeys": "You can have 10 working keys. End one you do not use, then you can make a new one.",
+      "badName": "The key’s name can have up to 60 characters.",
+      "badRoutes": "A chosen route was not found. Reload the page and choose again.",
+      "badPermissions": "Please choose again what the key can do.",
+      "badEnd": "Choose an end from today up to 10 years ahead.",
+      "unknown": "We could not confirm whether the key was made. If the list shows a new key, end it and make another one.",
+      "unknownChange": "We could not confirm whether this was saved. Check the list to see how the key is now.",
+      "unknownEnd": "We could not confirm whether the key has ended. Check the list, and end it again if it still works."
+    }
   }
 }

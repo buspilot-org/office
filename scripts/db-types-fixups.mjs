@@ -8,8 +8,8 @@
 //   out. The same goes for gtfs_publication.feed_code, which staff cannot set.
 // - Functions: set_staff_display_name takes and returns null (clears the
 //   name), and list_staff returns null for people without a name, an email
-//   or a sign-in yet. The generator types plain SQL function values as
-//   non-null.
+//   or a sign-in yet. The same for API keys (server#451): no end, no maker,
+//   never used. The generator types plain SQL function values as non-null.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const file = process.argv[2] ?? 'app/types/database.types.ts'
@@ -37,5 +37,12 @@ fix('"set_staff_display_name":', 'Returns: string\n', 'Returns: string | null\n'
 fix('"list_staff":', '"display_name": string,', '"display_name": string | null,')
 fix('"list_staff":', '"email": string,', '"email": string | null,')
 fix('"list_staff":', '"signed_in": boolean,', '"signed_in": boolean | null,')
+for (const column of ['created_by', 'created_by_name', 'ended_at', 'expires_at', 'last_used_on', 'replaced_by']) {
+  fix('"list_api_keys":', `"${column}": string,`, `"${column}": string | null,`)
+}
+for (const column of ['by_name', 'by_user_id']) fix('"api_key_log":', `"${column}": string,`, `"${column}": string | null,`)
+fix('"api_key_log":', '"changes": (string)[],', '"changes": (string)[] | null,')
+fix('"api_key_log":', '"notice_id": string\n', '"notice_id": string | null\n')
+fix('"update_api_key":', '"p_expires_at": string,', '"p_expires_at": string | null,')
 
 writeFileSync(file, text)

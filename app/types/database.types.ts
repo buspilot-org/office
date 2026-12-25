@@ -49,6 +49,32 @@ isOneToOne: false
       referencedColumns: ["operator_id","id"]
     }
                   ]
+                },"api_notice": {
+                  Row: {
+                    "created_at": string,"key_family": string,"key_name": string,"operator_id": string,"person_at": string | null,"post_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"key_family": string,"key_name": string,"operator_id": string,"person_at"?: string | null,"post_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"key_family"?: string,"key_name"?: string,"operator_id"?: string,"person_at"?: string | null,"post_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "api_notice_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: false
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "api_notice_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: true
+      referencedRelation: "post"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"app_version_policy": {
                   Row: {
                     "app": string,"latest_build": number,"min_build": number,"note": string | null,"platform": string
@@ -2382,6 +2408,16 @@ isOneToOne: false
 "add_staff_by_email":
 { Args: { "p_after_invite"?: boolean,"p_display_name"?: string,"p_email": string,"p_invited_by": string,"p_operator_id": string,"p_role": Database["public"]['Enums']["staff_role_kind"] }; Returns: string
                            },
+"api_key_log":
+{ Args: { "p_before"?: number,"p_key_id"?: string,"p_limit"?: number,"p_operator_id": string }; Returns: {
+              "at": string,"by_name": string | null,"by_user_id": string | null,"changes": (string)[] | null,"id": number,"key_id": string,"key_name": string,"kind": string,"notice_id": string | null
+            }[]
+                           },
+"api_key_usage":
+{ Args: { "p_days"?: number,"p_operator_id": string }; Returns: {
+              "day": string,"key_id": string,"requests": number
+            }[]
+                           },
 "attach_bus_screen":
 { Args: { "p_created_by": string,"p_user_id": string,"p_vehicle_id": string }; Returns: Json
                            },
@@ -2439,6 +2475,9 @@ isOneToOne: false
 "create_alcohol_check_template":
 { Args: { "p_hours"?: number,"p_kind"?: string,"p_operator_id": string }; Returns: (string)[]
                            },
+"create_api_key":
+{ Args: { "p_all_routes": boolean,"p_expires_at"?: string,"p_name": string,"p_operator_id": string,"p_permissions"?: (string)[],"p_route_ids"?: (string)[] }; Returns: Json
+                           },
 "create_invite_code":
 { Args: { "p_audience_id": string,"p_expires_at"?: string,"p_label"?: string,"p_max_uses"?: number }; Returns: {
               "code": string,"invite_code_id": string
@@ -2455,6 +2494,9 @@ isOneToOne: false
                            },
 "delete_weekly_shift":
 { Args: { "p_id": string,"p_updated_at": string }; Returns: Json
+                           },
+"end_api_key":
+{ Args: { "p_key_id": string }; Returns: boolean
                            },
 "end_card_session":
 { Args: { "p_session_id": string }; Returns: undefined
@@ -2579,6 +2621,11 @@ isOneToOne: false
 "lend_card_only_address":
 { Args: { "p_card_id": string,"p_pin_version": string,"p_user_id": string }; Returns: string
                            },
+"list_api_keys":
+{ Args: { "p_operator_id": string }; Returns: {
+              "all_routes": boolean,"created_at": string,"created_by": string | null,"created_by_name": string | null,"ended_at": string | null,"expires_at": string | null,"id": string,"last_used_on": string | null,"name": string,"permissions": (string)[],"prefix": string,"replaced_by": string | null,"route_ids": (string)[],"state": string,"updated_at": string
+            }[]
+                           },
 "list_staff":
 { Args: { "p_operator_id": string }; Returns: {
               "added_at": string,"card_only": boolean,"display_name": string | null,"email": string | null,"is_me": boolean,"role": Database["public"]['Enums']["staff_role_kind"],"signed_in": boolean | null,"user_id": string
@@ -2675,6 +2722,28 @@ isOneToOne: false
         to: "post"
         isOneToOne: true
         isSetofReturn: false
+      } } |
+{ Args: { "p_post": string,"p_updated_at": string }; Returns: {
+              "audience_id": string | null,
+"body": NonNullable<Json>,
+"category": Database["public"]['Enums']["post_category"],
+"created_at": string,
+"created_by": string | null,
+"expires_at": string | null,
+"id": string,
+"operator_id": string,
+"published_at": string | null,
+"route_id": string | null,
+"send_push": boolean,
+"title": NonNullable<Json>,
+"trip_instance_id": string | null,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "post"
+        isOneToOne: true
+        isSetofReturn: false
       } },
 "record_card_session":
 { Args: { "p_card_id": string,"p_phone_id": string,"p_pin_version": string,"p_session_id": string,"p_user_id": string }; Returns: boolean
@@ -2703,6 +2772,9 @@ isOneToOne: false
                            },
 "remove_shared_phone":
 { Args: { "p_id": string }; Returns: Json
+                           },
+"replace_api_key":
+{ Args: { "p_end_old_now": boolean,"p_expires_at"?: string,"p_key_id": string }; Returns: Json
                            },
 "resolve_public_code":
 { Args: { "p_code": string }; Returns: {
@@ -2777,6 +2849,9 @@ isOneToOne: false
                            },
 "tracking_shift_open":
 { Args: { "p_device_id": string }; Returns: boolean
+                           },
+"update_api_key":
+{ Args: { "p_all_routes": boolean,"p_expires_at": string | null,"p_key_id": string,"p_name": string,"p_permissions": (string)[],"p_route_ids": (string)[],"p_updated_at": string }; Returns: string
                            },
 "vehicle_month_usage":
 { Args: { "p_month": string,"p_operator_id": string }; Returns: {

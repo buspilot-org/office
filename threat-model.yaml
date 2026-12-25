@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:a3ca42f5ab34bff4c4cb6afc88ad5c2bad367448de310839b2659d7ef083e599
+prose_version: threat-model.md@sha256:f9c469081e14090ffa2589dd7fb7d3c14d78491d3b98ebf421908c8873287e16
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 195
+  documented: 198
   maintainer: 51
   inferred: 0
   assumption: 0
@@ -286,7 +286,8 @@ entry_points:
     obligation_id: ob-trusted
 - id: table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code,
     issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
-    mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links)
+    mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links,
+    create_api_key, update_api_key, replace_api_key, end_api_key, list_api_keys, api_key_log, api_key_usage)
   component: spa
   parameters:
   - name: every argument
@@ -430,6 +431,18 @@ entry_points:
       kind: documented
       source: app/utils/busScreen.ts header; app/components/BusScreenDialog.vue header
     obligation_id: ob-trusted-the-code-is-a-credential-d-bus-screen-code
+- id: API key dialog
+  component: spa
+  parameters:
+  - name: the key from create_api_key / replace_api_key
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: trusted; the key is a credential until it ends (D-API-KEY-IS-CREDENTIAL)
+    provenance:
+      kind: documented
+      source: app/components/ApiKeySecret.vue header; app/components/ApiKeyDialog.vue header
+    obligation_id: ob-trusted-the-key-is-a-credential-d-api-key
 - id: public stop and route sheet
   component: qr-and-print
   parameters:
@@ -1079,6 +1092,19 @@ outputs:
     provenance:
       kind: documented
       source: 'app/components/ReadableLinksCard.vue header: "Switching on and the name are in the settings"'
+- component: spa
+  channel: a new API key (shown once, copied to the clipboard)
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: 'app/components/ApiKeyDialog.vue header: "gone when the dialog closes"'
+  invariants: []
+  downstream_must_not_assume:
+  - id: nma-a-new-api-key
+    statement: that it is still secret once it has left the dialog (D-API-KEY-IS-CREDENTIAL)
+    provenance:
+      kind: documented
+      source: 'app/components/ApiKeyDialog.vue header: "gone when the dialog closes"'
 - component: qr-and-print
   channel: phone setup QR (buspilot-setup, v1)
   taint: constrained
@@ -1864,6 +1890,17 @@ properties_disclaimed:
     kind: documented
     source: 'app/utils/busPhone.ts header: "holds the vehicle''s phone ID, which is the credential for that bus''s location:
       only owners and editors see it"'
+- id: D-API-KEY-IS-CREDENTIAL
+  components:
+  - spa
+  statement: 'an API key that is safe to share: whoever has it can use the public API with that key''s rights and routes until it ends;
+    Office shows it only to owners, once, keeps it only in the open dialog and asks before closing when it was not copied'
+  conditions: 'spa; server P-API-KEY-HASH-ONLY, D-API-KEY-BEARER. Basis: stated'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: i18n/locales/en.json apiKeys.secret; app/components/ApiKeyDialog.vue header
 - id: D-BUS-SCREEN-CODE-IS-CREDENTIAL
   components:
   - spa
@@ -2122,6 +2159,14 @@ known_misuses:
   provenance:
     kind: documented
     source: threat-model.md §1.14, from i18n/locales/en.json busScreen.keepPrivate
+- id: mu-send-api-key
+  components:
+  - spa
+  pattern: sending an API key by email or chat
+  safer_alternative: hand it over through a password manager; replace it at once if it leaked
+  provenance:
+    kind: documented
+    source: threat-model.md §1.14, from i18n/locales/en.json apiKeys.secret
 - id: mu-school-route-public
   components:
   - qr-and-print

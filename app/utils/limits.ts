@@ -44,9 +44,9 @@ export const PER_PARENT = ['stops_per_pattern', 'stops_per_live_trip', 'audience
  * started_trip are not entitlements but rules that come with a limited
  * number of days (server#185).
  */
-export const PLAN_LIMITS = ['max_vehicles', 'scheduled_routes', 'active_days_per_month', 'start_window', 'started_trip'] as const
+export const PLAN_LIMITS = ['max_vehicles', 'scheduled_routes', 'active_days_per_month', 'start_window', 'started_trip', 'public_api'] as const
 /** Plan hints that are a yes/no switch: the server sends `false`. */
-const PLAN_SWITCHES: readonly PlanLimitKey[] = ['scheduled_routes', 'started_trip']
+const PLAN_SWITCHES: readonly PlanLimitKey[] = ['scheduled_routes', 'started_trip', 'public_api']
 export type PlanLimitKey = typeof PLAN_LIMITS[number]
 
 export type LimitThing = typeof PER_OPERATOR[number] | typeof PER_DAY[number]
