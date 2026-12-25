@@ -56,7 +56,9 @@ const holiday = computed(() => (today.value && op.timezone.value === 'Asia/Tokyo
 const vehicleName = (id: string | null) => (id ? vehicles.value.find(v => v.id === id)?.name ?? '—' : t('today.noVehicle'))
 
 /** Its own bus for the day, else the one that usually drives the trip. */
-const tripVehicle = (i: TomorrowTripRow) => vehicleName(i.vehicle_id ?? i.usual?.vehicle_id ?? null)
+const tripVehicle = (i: TomorrowTripRow) => (!i.vehicle_id && i.usual?.vehicle_id
+  ? t('today.usualVehicle', { vehicle: vehicleName(i.usual.vehicle_id) })
+  : vehicleName(i.vehicle_id))
 const dayLabel = (key: 'today.dayToday' | 'today.dayTomorrow', days: number) =>
   today.value ? t(key, { date: formatServiceDay(addDays(today.value, days), locale.value) }) : ''
 
@@ -324,7 +326,7 @@ async function cancelLive() {
         </v-table>
       </template>
 
-      <template v-if="today">
+      <template v-if="tomorrowTrips">
         <h3 class="text-subtitle-2 mt-6 mb-2" data-testid="day-tomorrow">{{ dayLabel('today.dayTomorrow', 1) }}</h3>
         <TomorrowTrips :trips="tomorrowTrips" :vehicle-name="tripVehicle" :can-cancel="op.canEdit.value" @cancel="trip => cancellingTrip = trip" />
       </template>

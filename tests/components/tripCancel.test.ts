@@ -80,7 +80,7 @@ describe('TripCancel', () => {
       { table: 'trip_instance', op: 'eq', args: ['status', 'planned'] },
       { table: 'trip_instance', op: 'select', args: ['id'] },
     ])
-    expect(notices()).toEqual(['Trip cancelled'])
+    expect(notices()).toEqual(['The 07:30 trip is cancelled'])
     expect(w.emitted('changed')).toHaveLength(1)
     expect(w.emitted('update:modelValue')).toEqual([[null]])
   })
@@ -95,6 +95,26 @@ describe('TripCancel', () => {
     expect(w.emitted('changed')).toHaveLength(1)
   })
 
+  it('cannot be left while the request runs, as that would not stop it', async () => {
+    const w = await ask(trip(7.5))
+    let answer!: () => void
+    const from = fake.client.from
+    fake.client.from = ((table: string) => {
+      const b = from(table) as Record<string, unknown>
+      b.then = (resolve: (v: unknown) => unknown) => new Promise<void>((r) => { answer = r }).then(() => resolve({ data: [{ id: 't7.5' }], error: null }))
+      return b
+    }) as typeof fake.client.from
+    button('Cancel trip').click()
+    await flushPromises()
+    expect(button('Go back').disabled).toBe(true)
+    // Another trip asked about meanwhile keeps its question.
+    await w.setProps({ modelValue: trip(9) })
+    answer()
+    await flushPromises()
+    expect(notices()).toEqual(['The 07:30 trip is cancelled'])
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+  })
+
   it('stays open when it fails', async () => {
     fake = fakeSupabase([], { trip_instance: { message: 'boom' } })
     const w = await ask(trip(7.5))
@@ -107,7 +127,7 @@ describe('TripCancel', () => {
 })
 
 describe('TomorrowTrips', () => {
-  const mount = (canCancel: boolean, trips = [trip(7.5), trip(8, 'cancelled'), trip(9, 'active')]) =>
+  const mount = (canCancel: boolean, trips: ReturnType<typeof trip>[] | null = [trip(7.5), trip(8, 'cancelled'), trip(9, 'active')]) =>
     mountSuspended(TomorrowTrips, { props: { trips, vehicleName: () => 'Bus 1', canCancel } })
 
   it('keeps a cancelled trip in the list, and offers the action only for one not started', async () => {
@@ -123,6 +143,8 @@ describe('TomorrowTrips', () => {
     const w = await mount(false)
     expect(w.findAll('[data-testid="tomorrow-trip"]')).toHaveLength(3)
     expect(w.find('[data-testid="cancel-trip"]').exists()).toBe(false)
-    expect((await mount(true, [])).text()).toContain('no trips tomorrow')
+    expect((await mount(true, [])).text()).toContain('no trips for tomorrow at the moment')
+    // Not known: nothing is said.
+    expect((await mount(true, null)).text()).toBe('')
   })
 })

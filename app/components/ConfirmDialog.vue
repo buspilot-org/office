@@ -7,7 +7,8 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="440">
+  <!-- While it works, it stays: going back then would not stop it. -->
+  <v-dialog v-model="open" max-width="440" :persistent="busy">
     <v-card>
       <!-- Long titles (a pattern's name in it) wrap instead of being cut off. -->
       <v-card-title class="text-wrap">{{ title }}</v-card-title>
@@ -15,7 +16,7 @@ const { t } = useI18n()
       <slot />
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="open = false">{{ cancelLabel ?? t('common.cancel') }}</v-btn>
+        <v-btn variant="text" :disabled="busy" @click="open = false">{{ cancelLabel ?? t('common.cancel') }}</v-btn>
         <v-btn :color="confirmColor ?? 'error'" variant="flat" :loading="busy" @click="emit('confirm')">{{ confirmLabel }}</v-btn>
       </v-card-actions>
     </v-card>

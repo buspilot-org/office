@@ -211,7 +211,8 @@
     "offDutySince": "Off duty · previous trip ended {time}",
     "dayToday": "Today, {date}",
     "dayTomorrow": "Tomorrow, {date}",
-    "tomorrowNone": "There are no trips tomorrow.",
+    "tomorrowNone": "There are no trips for tomorrow at the moment. After a change to the timetable, it can take about an hour until they show here.",
+    "usualVehicle": "{vehicle} (usual vehicle)",
     "cancelTrip": "Cancel trip",
     "cancelTripOf": "Cancel the {time} trip",
     "cancelTitle": "Cancel this trip?",
@@ -226,7 +227,7 @@
     "crewNotTold": "The driver is not told automatically. Please let them know.",
     "cancelFinal": "A cancelled trip can't be brought back.",
     "goBack": "Go back",
-    "cancelDone": "Trip cancelled",
+    "cancelDone": "The {time} trip is cancelled",
     "cancelAlready": "This trip is already cancelled.",
     "cancelChanged": "This trip has changed in the meantime, so it was not cancelled. Please check the list."
   },

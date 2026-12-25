@@ -44,6 +44,7 @@ watch(trip, (i) => {
 
 async function confirm() {
   const id = trip.value?.id
+  const time = formatTimeOfDay(trip.value?.trip?.start_time ?? 0)
   if (!id || busy.value) return
   busy.value = true
   try {
@@ -53,13 +54,13 @@ async function confirm() {
     const { data, error } = await supabase.from('trip_instance').update({ status: 'cancelled' }).eq('id', id).eq('status', 'planned').select('id')
     if (error) return notify.error(error)
     if (data.length > 0) {
-      notify.success(t('today.cancelDone'))
+      notify.success(t('today.cancelDone', { time }))
     }
     else {
       const { data: rows } = await supabase.from('trip_instance').select('status').eq('id', id)
       notify.info(t(rows?.[0]?.status === 'cancelled' ? 'today.cancelAlready' : 'today.cancelChanged'))
     }
-    trip.value = null
+    if (trip.value?.id === id) trip.value = null
     emit('changed')
   }
   finally {

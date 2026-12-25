@@ -59,6 +59,8 @@ function reads() {
 }
 
 const POLL = { staff_trip_instance: 2, vehicle_state: 1 }
+// Only buses moved: tomorrow's trips are not read again.
+const MOVED = { staff_trip_instance: 1, vehicle_state: 1 }
 const FIRST = {
   'staff_trip_instance': 3, 'vehicle_state': 1, 'trip_pattern': 1, 'staff_trip': 1, 'service_calendar': 1, 'rpc:service_days': 1,
   'vehicle': 1, 'route': 1, 'stop': 1, 'audience': 1,
@@ -166,7 +168,7 @@ describe('useTodayData', () => {
     await after(29_000)
     expect(reads()).toEqual({})
     await after(1_000)
-    expect(reads()).toEqual(POLL)
+    expect(reads()).toEqual(MOVED)
     // Shifts are not on this page.
     streamChange(['shifts'], false)
     await after(10_000)
@@ -318,7 +320,7 @@ describe('useTodayData', () => {
     const trip = (id: string, hour: number, status = 'planned') => ({ ...instance(id, 'p1', 'scheduled', '2026-12-11'), status, trip: { start_time: hour * 3600 } })
     tomorrowRows = [trip('night', 24.5), trip('morning', 7.5)]
     const data = await mountToday()
-    const listed = () => data.tomorrowTrips.value.map(i => `${i.id} ${i.status}`)
+    const listed = () => data.tomorrowTrips.value?.map(i => `${i.id} ${i.status}`)
     expect(listed()).toEqual(['morning planned', 'night planned'])
     expect(fake.calls.filter(c => c.op === 'eq' && c.args[0] === 'service_date').map(c => c.args[1])).toEqual(['2026-12-11'])
 
@@ -346,7 +348,7 @@ describe('useTodayData', () => {
     // On the next day they are not tomorrow's any more.
     vi.setSystemTime(new Date('2026-12-10T15:00:30Z'))
     await data.refresh()
-    expect(listed()).toEqual([])
+    expect(listed()).toBeUndefined()
   })
 
   it('polls again when a request hangs', async () => {

@@ -3,7 +3,8 @@
 // and editors can cancel one. A cancelled trip stays in the list.
 import type { TomorrowTripRow } from '~/composables/useTodayData'
 
-defineProps<{ trips: readonly TomorrowTripRow[], vehicleName: (trip: TomorrowTripRow) => string, canCancel: boolean }>()
+/** `trips` null: not known (yet), so nothing is said about them. */
+defineProps<{ trips: readonly TomorrowTripRow[] | null, vehicleName: (trip: TomorrowTripRow) => string, canCancel: boolean }>()
 const emit = defineEmits<{ cancel: [trip: TomorrowTripRow] }>()
 const { t } = useI18n()
 const text = useText()
@@ -11,7 +12,7 @@ const startOf = (trip: TomorrowTripRow) => (trip.trip ? formatTimeOfDay(trip.tri
 </script>
 
 <template>
-  <v-card border flat>
+  <v-card v-if="trips" border flat>
     <v-table v-if="trips.length > 0" density="compact" data-testid="tomorrow-trips">
       <thead>
         <tr>
