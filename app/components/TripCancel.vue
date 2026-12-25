@@ -49,17 +49,17 @@ async function confirm() {
   busy.value = true
   try {
     // Only while it has not started: the bus may have left while this was
-    // open, and end_trip_early() would then end the running trip. The database
-    // decides in one step, so of two people only one cancels.
-    const { data, error } = await supabase.from('trip_instance').update({ status: 'cancelled' }).eq('id', id).eq('status', 'planned').select('id')
-    if (error) return notify.error(error)
-    if (data.length > 0) {
-      notify.success(t('today.cancelDone', { time }))
-    }
-    else {
-      const { data: rows } = await supabase.from('trip_instance').select('status').eq('id', id)
-      notify.info(t(rows?.[0]?.status === 'cancelled' ? 'today.cancelAlready' : 'today.cancelChanged'))
-    }
+    // open. The server decides in one step and records who cancelled
+    // (server#512).
+    const { data, error } = await supabase.rpc('end_trip_early', { p_trip_instance_id: id, p_only_planned: true })
+    // Gone meanwhile, or no longer theirs to cancel: nothing was changed.
+    const refused = error?.code === '42501' && error.message.includes('not allowed to end this trip')
+    if (error && !refused) return notify.error(error)
+    const answer = data as { status?: string, trip_status?: string } | null
+    if (answer?.status === 'cancelled') notify.success(t('today.cancelDone', { time }))
+    else if (answer?.status === 'already_ended' && answer.trip_status === 'cancelled') notify.info(t('today.cancelAlready'))
+    // Started or finished.
+    else notify.info(t('today.cancelChanged'))
     if (trip.value?.id === id) trip.value = null
     emit('changed')
   }

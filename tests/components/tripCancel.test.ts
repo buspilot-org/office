@@ -4,7 +4,6 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import TomorrowTrips from '~/components/TomorrowTrips.vue'
 import TripCancel from '~/components/TripCancel.vue'
-import type { Call } from './fakeSupabase'
 import { fakeSupabase } from './fakeSupabase'
 
 let fake = fakeSupabase([])
@@ -27,6 +26,7 @@ async function ask(t: ReturnType<typeof trip>) {
 
 describe('TripCancel', () => {
   beforeEach(() => {
+    fake = fakeSupabase([])
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-10T09:00:00Z')) // 18:00 JST
     useState<string | null>('operator-current').value = 'op1'
@@ -69,41 +69,46 @@ describe('TripCancel', () => {
 
   const notices = () => useState<{ text: string }[]>('notices').value.map(n => n.text)
 
-  it('cancels only while the trip has not started', async () => {
-    fake = fakeSupabase([{ id: 't7.5' }])
+  /** The next answer of end_trip_early. */
+  const answers = (answer: { data?: unknown, error?: { message: string, code?: string } }) => {
+    fake.client.rpc.mockResolvedValue({ data: null, error: null, ...answer } as never)
+  }
+
+  // Every answer of the server (server#512); an unknown one must not say "cancelled".
+  it.each([
+    [{ status: 'cancelled' }, 'The 07:30 trip is cancelled'],
+    [{ status: 'already_ended', trip_status: 'cancelled' }, 'This trip is already cancelled.'],
+    [{ status: 'already_ended', trip_status: 'completed' }, 'was not cancelled'],
+    [{ status: 'already_started', trip_status: 'active' }, 'was not cancelled'],
+    [{ status: 'something_new' }, 'was not cancelled'],
+  ])('asks the server to cancel only a trip that has not started: %o', async (data, said) => {
+    answers({ data })
     const w = await ask(trip(7.5))
     button('Cancel trip').click()
     await flushPromises()
-    expect(fake.calls).toEqual([
-      { table: 'trip_instance', op: 'update', args: [{ status: 'cancelled' }] },
-      { table: 'trip_instance', op: 'eq', args: ['id', 't7.5'] },
-      { table: 'trip_instance', op: 'eq', args: ['status', 'planned'] },
-      { table: 'trip_instance', op: 'select', args: ['id'] },
-    ])
-    expect(notices()).toEqual(['The 07:30 trip is cancelled'])
+    expect(fake.client.rpc.mock.calls).toEqual([['end_trip_early', { p_trip_instance_id: 't7.5', p_only_planned: true }]])
+    // Nothing is written past the function: it records who cancelled.
+    expect(fake.calls).toEqual([])
+    expect(notices()).toHaveLength(1)
+    expect(notices()[0]).toContain(said)
     expect(w.emitted('changed')).toHaveLength(1)
     expect(w.emitted('update:modelValue')).toEqual([[null]])
   })
 
-  it.each([['cancelled', 'already cancelled'], ['active', 'was not cancelled']])('found %s meanwhile: says so and reads again', async (status, said) => {
-    fake = fakeSupabase((_: string, ops: Call[]) => (ops.some(o => o.op === 'update') ? [] : [{ status }]))
+  it('a trip that is gone was not cancelled: says so in plain words and reads again', async () => {
+    answers({ error: { code: '42501', message: 'not allowed to end this trip' } })
     const w = await ask(trip(7.5))
     button('Cancel trip').click()
     await flushPromises()
-    expect(notices()).toHaveLength(1)
-    expect(notices()[0]).toContain(said)
+    expect(notices()).toEqual(['This trip has changed in the meantime, so it was not cancelled. Please check the list.'])
     expect(w.emitted('changed')).toHaveLength(1)
+    expect(w.emitted('update:modelValue')).toEqual([[null]])
   })
 
   it('cannot be left while the request runs, as that would not stop it', async () => {
     const w = await ask(trip(7.5))
     let answer!: () => void
-    const from = fake.client.from
-    fake.client.from = ((table: string) => {
-      const b = from(table) as Record<string, unknown>
-      b.then = (resolve: (v: unknown) => unknown) => new Promise<void>((r) => { answer = r }).then(() => resolve({ data: [{ id: 't7.5' }], error: null }))
-      return b
-    }) as typeof fake.client.from
+    fake.client.rpc.mockImplementation((() => new Promise<void>((r) => { answer = r }).then(() => ({ data: { status: 'cancelled' }, error: null }))) as never)
     button('Cancel trip').click()
     await flushPromises()
     expect(button('Go back').disabled).toBe(true)
@@ -115,8 +120,8 @@ describe('TripCancel', () => {
     expect(w.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('stays open when it fails', async () => {
-    fake = fakeSupabase([], { trip_instance: { message: 'boom' } })
+  it.each([{ message: 'boom' }, { code: '42501', message: 'permission denied: boom' }])('stays open when it fails: %o', async (error) => {
+    answers({ error })
     const w = await ask(trip(7.5))
     button('Cancel trip').click()
     await flushPromises()
