@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:f9c469081e14090ffa2589dd7fb7d3c14d78491d3b98ebf421908c8873287e16
+prose_version: threat-model.md@sha256:ab83af38d9c3df47230da477f5929ee7c0f330d01866d48ab95d77f3396306fc
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 198
+  documented: 200
   maintainer: 51
   inferred: 0
   assumption: 0
@@ -255,6 +255,14 @@ entry_points:
     provenance:
       kind: documented
       source: 'app/utils/shiftLog.ts comment on csvField: "names and notes are typed by staff"'
+  - name: notices written with an API key (title, body, end, push), and the key's name
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: none — P-NO-RAW-HTML, P-POST-AS-READ
+    provenance:
+      kind: documented
+      source: 'README "News": "Posts that came through the public API name the key that sent them"'
 - id: Data API answers
   component: spa
   parameters:
@@ -1681,6 +1689,18 @@ properties_claimed:
   provenance:
     kind: documented
     source: 'app/components/QrCode.vue comment: "SVG generated locally from our own string"'
+- id: P-POST-AS-READ
+  kind: integrity
+  components:
+  - spa
+  tier: security-critical
+  conditions: a post is saved and published only in the version that was read (updated_at, checked again by publish_post_now);
+    changed meanwhile, the new version is shown first
+  violation_symptoms:
+  - integrity-bypass
+  provenance:
+    kind: documented
+    source: 'app/components/PostDialog.vue header: "A post is saved and published only as it was read"'
 - id: P-CSV-DEFUSED
   kind: integrity
   components:

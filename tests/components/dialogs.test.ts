@@ -760,7 +760,7 @@ describe('PostDialog', () => {
     expect(byTestId('post-category')[0]!.textContent).toContain('Cancellation')
   })
 
-  const post = { id: 'p1', operator_id: 'op1', title: { en: 'Snow' }, body: { en: 'No bus' }, audience_id: null, route_id: null, published_at: '2026-12-01T00:00:00Z', expires_at: null, send_push: true, category: 'general' } as never
+  const post = { id: 'p1', operator_id: 'op1', title: { en: 'Snow' }, body: { en: 'No bus' }, audience_id: null, route_id: null, published_at: '2026-12-01T00:00:00Z', expires_at: null, send_push: true, category: 'general', updated_at: 'v1' } as never
 
   it('says how many phones got the notification and locks the switch off once sent', async () => {
     operatorState(['en'])
@@ -813,6 +813,8 @@ describe('PostDialog', () => {
     const notices = () => useState<{ text: string, color: string }[]>('notices').value
     beforeEach(() => {
       useState('notices').value = []
+      // The update answers with the post's new version.
+      fake = fakeSupabase(table => (table === 'post' ? { ...(post as object), updated_at: 'v2' } : []))
     })
     const typeInto = async (el: Element, value: string) => {
       ;(el as HTMLInputElement).value = value
@@ -822,7 +824,7 @@ describe('PostDialog', () => {
 
     it('saves a new post as a draft, then lets the database publish it', async () => {
       operatorState(['en'])
-      fake = fakeSupabase(table => (table === 'post' ? { id: 'new1' } : []))
+      fake = fakeSupabase(table => (table === 'post' ? { id: 'new1', updated_at: 'v2', published_at: null } : []))
       const wrapper = await mountSuspended(PostDialog, { props: { modelValue: true, post: null, audiences: [], routes: [] } })
       await flushPromises()
       const fields = body().querySelectorAll('[data-testid="i18n-en"] input, [data-testid="i18n-en"] textarea')
@@ -833,8 +835,8 @@ describe('PostDialog', () => {
       await flushPromises()
       const insert = fake.calls.find(c => c.table === 'post' && c.op === 'insert')!
       expect((insert.args[0] as Record<string, unknown>).published_at).toBeNull()
-      expect(fake.calls.some(c => c.table === 'post' && c.op === 'select' && c.args[0] === 'id')).toBe(true)
-      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'new1' })
+      expect(fake.calls.some(c => c.table === 'post' && c.op === 'select')).toBe(true)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'new1', p_updated_at: 'v2' })
       expect(notices().map(n => n.text)).toContain('Saved')
       expect(wrapper.emitted('saved')).toHaveLength(1)
       expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
@@ -850,7 +852,7 @@ describe('PostDialog', () => {
       expect(writes().map(c => c.op)).toEqual(['update'])
       expect((writes()[0]!.args[0] as Record<string, unknown>).published_at).toBeNull()
       expect(fake.calls.some(c => c.table === 'post' && c.op === 'eq' && c.args[1] === 'p1')).toBe(true)
-      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
     })
 
     it('keeps the time of a post that is already published', async () => {
@@ -861,12 +863,12 @@ describe('PostDialog', () => {
       saveButton().click()
       await flushPromises()
       expect('published_at' in (writes()[0]!.args[0] as Record<string, unknown>)).toBe(false)
-      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
     })
 
     it('leaves the post a draft when publishing fails, and saving again updates the same post', async () => {
       operatorState(['en'])
-      fake = fakeSupabase(table => (table === 'post' ? { id: 'new1' } : []))
+      fake = fakeSupabase(table => (table === 'post' ? { id: 'new1', updated_at: 'v2', published_at: null } : []))
       fake.client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'boom' } } as never)
       const wrapper = await mountSuspended(PostDialog, { props: { modelValue: true, post: null, audiences: [], routes: [] } })
       await flushPromises()
@@ -887,7 +889,7 @@ describe('PostDialog', () => {
       await flushPromises()
       expect(writes().map(c => c.op)).toEqual(['insert', 'update'])
       expect(fake.calls.some(c => c.table === 'post' && c.op === 'eq' && c.args[1] === 'new1')).toBe(true)
-      expect(fake.client.rpc).toHaveBeenLastCalledWith('publish_post_now', { p_post: 'new1' })
+      expect(fake.client.rpc).toHaveBeenLastCalledWith('publish_post_now', { p_post: 'new1', p_updated_at: 'v2' })
       expect(notices().map(n => n.text)).toContain('Saved')
     })
 
@@ -901,7 +903,7 @@ describe('PostDialog', () => {
       saveButton().click()
       await flushPromises()
       expect('published_at' in (writes()[0]!.args[0] as Record<string, unknown>)).toBe(false)
-      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
     })
 
     it('never turns a just-published post into a draft, whatever the browser clock says', async () => {
@@ -924,7 +926,7 @@ describe('PostDialog', () => {
       saveButton().click()
       await flushPromises()
       expect((writes()[0]!.args[0] as Record<string, unknown>).published_at).toBeNull()
-      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1' })
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
     })
 
     it('says nothing about a draft when a scheduled post could not be published (it keeps its time)', async () => {
@@ -1005,6 +1007,168 @@ describe('PostDialog', () => {
       expect(body().textContent).toContain('Must be after the publish time.')
       expect(saveButton().disabled).toBe(true)
       expect(writes()).toEqual([])
+    })
+  })
+
+  describe('only what was read goes out (office#209)', () => {
+    const draft = { ...(post as object), published_at: null, send_push: false } as never
+    const newer = { ...(post as object), title: { en: 'Snow and ice' }, body: { en: 'No bus until Friday' }, published_at: null, send_push: false, updated_at: 'v2' }
+    const button = (text: string) => [...body().querySelectorAll('button')].find(b => b.textContent?.trim() === text) as HTMLButtonElement
+    const press = async (text: string) => {
+      button(text).click()
+      await flushPromises()
+    }
+    const now = async () => {
+      ;(body().querySelector('input[type="radio"][value="now"]') as HTMLInputElement).click()
+      await flushPromises()
+    }
+    const values = () => [...body().querySelectorAll('[data-testid="i18n-en"] input, [data-testid="i18n-en"] textarea:not([aria-hidden])')].map(i => (i as HTMLInputElement).value).filter(Boolean)
+    const notices = () => useState<{ text: string }[]>('notices').value.map(n => n.text)
+    const isUpdate = (ops: { op: string }[]) => ops.some(o => o.op === 'update')
+    const mount = (extra: object = {}) => mountSuspended(PostDialog, { props: { modelValue: true, post: draft, audiences: [], routes: [], ...extra } })
+    beforeEach(() => {
+      operatorState(['en'])
+      useState('notices').value = []
+    })
+
+    it('saves only the version that was read', async () => {
+      fake = fakeSupabase(table => (table === 'post' ? newer : null))
+      await mount()
+      await press('Save')
+      expect(fake.calls.some(c => c.table === 'post' && c.op === 'eq' && c.args[0] === 'updated_at' && c.args[1] === 'v1')).toBe(true)
+    })
+
+    it('changed before the save: publishes nothing and shows the new text first', async () => {
+      let changed = true
+      fake = fakeSupabase((table, ops) => (table !== 'post' ? null : isUpdate(ops) && changed ? null : newer))
+      const wrapper = await mount({ apiKeyName: 'Weather desk' })
+      const title = body().querySelector('[data-testid="i18n-en"] input') as HTMLInputElement
+      title.value = 'My title'
+      title.dispatchEvent(new Event('input'))
+      await now()
+      await press('Save')
+      expect(fake.client.rpc).not.toHaveBeenCalled()
+      expect(byTestId('post-changed')[0]!.textContent).toContain('It has not been published.')
+      expect(values()).toEqual(['Snow and ice', 'No bus until Friday'])
+      // What was typed can still be copied.
+      expect(byTestId('post-typed')[0]!.textContent).toContain('My title')
+      // Publishing is a new decision, without the one-click button.
+      expect((body().querySelector('input[type="radio"][value="draft"]') as HTMLInputElement).checked).toBe(true)
+      expect(byTestId('post-release')).toHaveLength(0)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(notices()).toEqual([])
+      changed = false
+      await now()
+      await press('Save')
+      expect(fake.calls.filter(c => c.op === 'eq' && c.args[0] === 'updated_at').map(c => c.args[1])).toEqual(['v1', 'v2'])
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
+    })
+
+    it('says nothing about typed text when nothing was typed, whatever order the languages come in', async () => {
+      operatorState(['ja', 'en'])
+      const two = { ...(draft as object), title: { en: 'Snow', ja: '雪' }, body: { en: 'No bus', ja: '運休' } } as never
+      fake = fakeSupabase((table, ops) => (table !== 'post' || isUpdate(ops) ? null : newer))
+      await mount({ post: two })
+      await press('Save')
+      expect(byTestId('post-changed')).toHaveLength(1)
+      expect(byTestId('post-typed')).toHaveLength(0)
+    })
+
+    it('changed between the save and publishing: the same', async () => {
+      const newest = { ...newer, title: { en: 'Newest' }, updated_at: 'v3' }
+      fake = fakeSupabase((table, ops) => (table !== 'post' ? null : isUpdate(ops) ? newer : newest))
+      fake.client.rpc.mockResolvedValueOnce({ data: null, error: { code: 'BP409', message: 'the post was changed meanwhile' } } as never)
+      await mount({ apiKeyName: 'Weather desk' })
+      ;(byTestId('post-release')[0] as HTMLButtonElement).click()
+      await flushPromises()
+      expect(fake.client.rpc).toHaveBeenCalledTimes(1)
+      expect(byTestId('post-changed')).toHaveLength(1)
+      expect(byTestId('post-typed')).toHaveLength(0)
+      expect(values()[0]).toBe('Newest')
+      expect(notices()).toEqual([])
+    })
+
+    it('a draft from the API names its key and goes out with one click', async () => {
+      fake = fakeSupabase(table => (table === 'post' ? newer : null))
+      await mount({ apiKeyName: 'Weather desk' })
+      expect(byTestId('post-api')[0]!.textContent).toContain('API key “Weather desk”')
+      expect(byTestId('post-api')[0]!.textContent).toContain('riders get exactly what is below')
+      await press('Publish this')
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
+      expect(notices()).toEqual(['Saved'])
+    })
+
+    it('a post written in Office has neither', async () => {
+      await mount()
+      expect(byTestId('post-api')).toHaveLength(0)
+      expect(byTestId('post-release')).toHaveLength(0)
+    })
+
+    it('gone: the form stays with its text, and nothing can be saved', async () => {
+      fake = fakeSupabase(() => null)
+      const wrapper = await mount()
+      await press('Save')
+      expect(byTestId('post-gone')).toHaveLength(1)
+      expect(values()).toEqual(['Snow', 'No bus'])
+      expect(button('Save').disabled).toBe(true)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('says when the person may no longer edit', async () => {
+      fake = fakeSupabase((table, ops) => (table !== 'post' || isUpdate(ops) ? null : { ...(draft as object), title: { en: 'x' } }))
+      await mount()
+      await press('Save')
+      expect(notices().join()).toContain('no longer be allowed')
+    })
+
+    it('the answer of an earlier save got lost: goes on, as the post is what was sent', async () => {
+      fake = fakeSupabase((table, ops) => (table !== 'post' || isUpdate(ops) ? null : { ...(draft as object), updated_at: 'v2' }))
+      await mount({ apiKeyName: 'Weather desk' })
+      await press('Publish this')
+      expect(byTestId('post-changed')).toHaveLength(0)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
+    })
+
+    it('a draft whose end has passed says so and stays as it is', async () => {
+      fake = fakeSupabase(() => null)
+      await mount({ apiKeyName: 'Weather desk', post: { ...(draft as object), expires_at: '2020-01-01T00:00:00Z' } })
+      await press('Publish this')
+      expect(notices()).toEqual(['Its “Hide after” time has passed. Change the time, then publish.'])
+      expect(byTestId('post-release')).toHaveLength(1)
+      expect(fake.calls.some(c => c.op === 'update')).toBe(false)
+    })
+
+    it('while a save runs the form is locked, and a slow answer never touches the next post', async () => {
+      let answer!: () => void
+      const slow = new Promise<void>((resolve) => { answer = resolve })
+      const saved = { ...(draft as object), updated_at: 'v2' }
+      fake = fakeSupabase(table => (table === 'post' ? saved : null))
+      const from = fake.client.from
+      fake.client.from = ((table: string) => {
+        const chain = from(table) as Record<string, unknown> & { then: (r: (v: unknown) => unknown) => unknown }
+        const then = chain.then
+        if (table === 'post') chain.then = r => slow.then(() => then(r))
+        return chain
+      }) as typeof from
+      const wrapper = await mount({ apiKeyName: 'Weather desk' })
+      await press('Publish this')
+      expect(button('Cancel').disabled).toBe(true)
+      expect((body().querySelector('input[type="radio"][value="draft"]') as HTMLInputElement).disabled).toBe(true)
+      // Closed from outside, and another draft opened, before the answer.
+      await wrapper.setProps({ modelValue: false })
+      const other = { ...(draft as object), id: 'p2', title: { en: 'Other' }, updated_at: 'w1' }
+      await wrapper.setProps({ modelValue: true, post: other as never })
+      await flushPromises()
+      answer()
+      await flushPromises()
+      // The first one went out as decided; the second is still open, untouched.
+      expect(fake.client.rpc).toHaveBeenCalledTimes(1)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(values()[0]).toBe('Other')
+      expect((body().querySelector('input[type="radio"][value="draft"]') as HTMLInputElement).checked).toBe(true)
+      await press('Save')
+      expect(fake.calls.filter(c => c.op === 'eq' && c.args[0] === 'updated_at').map(c => c.args[1])).toEqual(['v1', 'w1'])
     })
   })
 
