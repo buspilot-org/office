@@ -46,6 +46,11 @@ const items = ref<ItemDraft[]>([])
 const busy = ref(false)
 // Fixed per opening, so that a retry after a lost answer is the same save.
 const checklistId = ref('')
+/** The version the next save builds on; null = not saved yet. */
+let version: string | null = null
+type SaveArgs = Database['public']['Functions']['save_checklist']['Args']
+/** A save without an answer: the server may have it or not. */
+let unanswered: SaveArgs | null = null
 
 const isTemplate = computed(() => !!props.checklist?.template)
 
@@ -60,6 +65,8 @@ watch(open, (isOpen) => {
   appliesTo.value = vehicleIds.value.length > 0 ? 'some' : 'all'
   items.value = [...(c?.checklist_item ?? [])].sort((a, b) => a.position - b.position).map(row => draftFromRow(row, langs))
   checklistId.value = c?.id ?? crypto.randomUUID()
+  version = c?.updated_at ?? null
+  unanswered = null
 }, { immediate: true })
 
 const KIND_ICONS: Record<ItemKind, string> = {
@@ -105,16 +112,24 @@ const valid = computed(() =>
   && (appliesTo.value === 'all' || vehicleIds.value.length > 0),
 )
 
+async function send(args: SaveArgs) {
+  const { data, error } = await supabase.rpc('save_checklist', args)
+  // An error without a code did not come from the database: no answer.
+  unanswered = error && !error.code ? args : null
+  if (!error) version = (data as { updated_at: string }).updated_at
+  return error
+}
+
 async function save() {
   const operatorId = op.currentId.value
   if (!valid.value || !operatorId) return
   busy.value = true
   for (const d of items.value) d.id ??= crypto.randomUUID()
   const startCheck = moment.value === 'shift_start'
-  const { error } = await supabase.rpc('save_checklist', {
+  const args: SaveArgs = {
     p_operator_id: operatorId,
     p_id: checklistId.value,
-    p_updated_at: props.checklist?.updated_at ?? null,
+    p_updated_at: version,
     p_name: cleanI18nText(name.value)!,
     p_moment: moment.value,
     p_active: active.value,
@@ -125,13 +140,22 @@ async function save() {
       return { ...row, id: d.id!, blocks_start: lockedItem(d) ? d.blocksStart : row.blocks_start && startCheck }
     }),
     // None = all vehicles.
-    p_vehicle_ids: appliesTo.value === 'all' ? [] : vehicleIds.value,
-  })
+    p_vehicle_ids: appliesTo.value === 'all' ? [] : [...vehicleIds.value],
+  }
+  // Settle a save without an answer first: sent again as it was, it is no
+  // conflict with itself, and gives the version these changes build on.
+  let error = null
+  if (unanswered && JSON.stringify(unanswered) !== JSON.stringify(args)) {
+    error = await send(unanswered)
+    // Refused for another reason than a conflict: it was never saved.
+    if (error?.code && error.code !== 'BP409') error = null
+  }
+  if (!error) error = await send({ ...args, p_updated_at: version })
   busy.value = false
   if (error) {
-    if (error.code !== 'BP409') return notify.error(error)
+    if (error.code === 'BP409') notify.problem(t('checklists.changedMeanwhile'))
+    else notify.error(error)
     // The page shows what is saved now; what was typed here stays until closed.
-    notify.problem(t('checklists.changedMeanwhile'))
     return emit('saved')
   }
   notify.success(t('common.saved'))

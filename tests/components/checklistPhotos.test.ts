@@ -9,7 +9,7 @@ import type { RecordRow } from '~/utils/shiftLog'
 // Photos in checklist answers and saving a checklist in one step (server#32).
 type Answer = { data: unknown, error: { code: string, message: string } | null }
 let answers: Answer[] = []
-const rpc = vi.fn(async (_fn: string, _args: Record<string, unknown>): Promise<Answer> => answers.shift() ?? { data: [], error: null })
+const rpc = vi.fn(async (_fn: string, _args: Record<string, unknown>): Promise<Answer> => answers.shift() ?? { data: _fn === 'save_checklist' ? { id: 'c1', updated_at: 'v2' } : [], error: null })
 const createSignedUrls = vi.fn(async (paths: string[], _seconds: number) => ({ data: paths.map(path => ({ path, signedUrl: `https://project.supabase.co/sign/${path}`, error: null })), error: null }))
 const createSignedUrl = vi.fn(async (path: string, _seconds: number) => ({ data: { signedUrl: `https://project.supabase.co/large/${path}` }, error: null }))
 const from = vi.fn((_bucket: string) => ({ createSignedUrls, createSignedUrl }))
@@ -88,6 +88,38 @@ describe('photos in the shift log', () => {
     await flushPromises()
     expect(w.findAll('[data-testid="answer-photo"]')).toHaveLength(1)
   })
+
+  const here = (id: string) => ({ photo_id: id, item_id: 'i1', path: `op1/${id}.jpg`, state: 'here' })
+
+  it('a photo that is there but has no link or does not load: never "did not arrive"', async () => {
+    answers = [{ data: [here('a'), here('b')], error: null }, { data: [here('a'), here('b')], error: null }]
+    createSignedUrls.mockImplementationOnce(async paths => ({ data: paths.map((path, i) => ({ path, signedUrl: i === 0 ? '' : `https://project.supabase.co/sign/${path}`, error: null })), error: null }))
+    const w = await opened(['a', 'b'])
+    expect(w.findAll('[data-testid="answer-photo"]')).toHaveLength(1)
+    expect(w.findAll('[data-testid="answer-photo-note"]')).toHaveLength(0)
+    await w.find('[data-testid="answer-photo"] img').trigger('error')
+    expect(w.findAll('[data-testid="answer-photo"]')).toHaveLength(0)
+    await w.find('[data-testid="photos-again"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid="answer-photo"]')).toHaveLength(2)
+    expect(w.find('[data-testid="photos-again"]').exists()).toBe(false)
+  })
+
+  it('a late link does not replace the photo opened after it', async () => {
+    answers = [{ data: [here('a'), here('b')], error: null }]
+    const w = await opened(['a', 'b'])
+    let late = () => {}
+    createSignedUrl.mockImplementationOnce(path => new Promise((resolve) => {
+      late = () => resolve({ data: { signedUrl: `https://project.supabase.co/large/${path}` }, error: null })
+    }))
+    const [a, b] = w.findAll('[data-testid="answer-photo"]')
+    await a!.trigger('click')
+    await b!.trigger('click')
+    await flushPromises()
+    late()
+    await flushPromises()
+    expect(byTestId('photo-dialog')[0]!.querySelector('img')!.src).toContain('/large/op1/b.jpg')
+  })
 })
 
 describe('saving a checklist', () => {
@@ -133,9 +165,47 @@ describe('saving a checklist', () => {
   it('a retry after a lost answer is the same save', async () => {
     answers = [{ data: null, error: { code: '', message: 'offline' } }]
     const w = await save({ ...saved, id: 'c1' })
-    expect(w.emitted('saved')).toBeUndefined()
+    // The page loads again: the save may have arrived.
+    expect(w.emitted('saved')).toHaveLength(1)
     byTestId('save-checklist')[0]!.click()
     await flushPromises()
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0])
+    expect(rpc).toHaveBeenCalledTimes(2)
+  })
+
+  async function editName(value: string) {
+    const input = byTestId('checklist-dialog')[0]!.querySelector<HTMLInputElement>('input[type="text"]')!
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    byTestId('save-checklist')[0]!.click()
+    await flushPromises()
+  }
+  const sent = () => rpc.mock.calls.map(([, a]) => [a.p_id, a.p_updated_at, (a.p_name as { en: string }).en])
+
+  it('changed again after a lost answer: settles the first save, then builds on it', async () => {
+    answers = [{ data: null, error: { code: '', message: 'offline' } }, { data: { id: 'c1', updated_at: 'v2' }, error: null }]
+    const w = await save(saved)
+    answers.push({ data: { id: 'c1', updated_at: 'v3' }, error: null })
+    await editName('Better')
+    expect(sent()).toEqual([['c1', saved.updated_at, 'Check'], ['c1', saved.updated_at, 'Check'], ['c1', 'v2', 'Better']])
+    expect(w.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('changed again after a lost answer, but someone else was first: a conflict', async () => {
+    answers = [{ data: null, error: { code: '', message: 'offline' } }, { data: null, error: { code: 'BP409', message: 'changed' } }]
+    const w = await save(saved)
+    await editName('Better')
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('the alcohol check: regulated questions keep what the server set, also at shift end', async () => {
+    await save({ ...saved, template: 'alcohol_check', template_kind: 'full', moment: 'shift_end', checklist_item: [
+      { id: 'i1', key: 'result', label: { en: 'Alcohol' }, help: null, kind: 'yes_no', required: true, expected: false, options: null, blocks_start: true, position: 10 },
+      { id: 'i2', key: null, label: { en: 'Own' }, help: null, kind: 'yes_no', required: true, expected: true, options: null, blocks_start: true, position: 20 },
+    ] })
+    const items = rpc.mock.calls[0]![1].p_items as { key: string | null, expected: unknown, blocks_start: boolean }[]
+    expect(items.map(i => [i.key, i.expected, i.blocks_start])).toEqual([['result', false, true], [null, true, false]])
   })
 })

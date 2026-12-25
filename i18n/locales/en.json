@@ -963,8 +963,8 @@
     "photo": "Photo"
   },
   "checklists": {
-    "photoHint": "The crew can take up to 3 photos in the app. Also when it is required, they can answer \"No photo this time\". Photos are deleted after 90 days (alcohol check: 1 year). Only owners, editors and the person who took them can see them.",
-    "changedMeanwhile": "Someone else changed or deleted this checklist. Your changes here are not saved. Please close it and open it again.",
+    "photoHint": "The crew can take up to 3 photos in the app. Also when it is required, they can answer \"No photo this time\". Photos are deleted after 90 days at the latest (alcohol check: 1 year). Only owners, editors and the person who took them can see them.",
+    "changedMeanwhile": "Someone else changed or deleted this checklist. Your changes here are not saved. Please close this and check the list.",
     "title": "Checklists",
     "subtitle": "Checks staff run in Buspilot Crew, like a pilot's pre-flight checks.",
     "new": "New checklist",

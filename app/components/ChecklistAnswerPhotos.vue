@@ -14,12 +14,24 @@ const { t } = useI18n()
 const status = computed(() => props.source.status.value)
 const list = computed(() => props.ids.map((id, i) => ({ id, name: t('checks.photoOf', { n: i + 1, question: props.label }), ...props.source.photo(id) })))
 
+// A picture the browser could not load, until the photos are read again.
+const broken = ref<string[]>([])
+watch(status, (s) => {
+  if (s === 'loading') broken.value = []
+})
+const shown = (p: { id: string, url: string | null }) => !!p.url && !broken.value.includes(p.id)
+const someFailed = computed(() => list.value.some(p => p.state === 'here' && !shown(p)))
+
 const open = ref(false)
+let latest = 0
 const large = ref<{ name: string, url: string | null, failed: boolean }>({ name: '', url: null, failed: false })
 async function show(id: string, name: string) {
+  const mine = ++latest
   large.value = { name, url: null, failed: false }
   open.value = true
   const url = await props.source.link(id)
+  // Another photo was opened meanwhile.
+  if (mine !== latest) return
   large.value = { name, url, failed: !url }
 }
 </script>
@@ -28,17 +40,17 @@ async function show(id: string, name: string) {
   <div class="d-flex flex-wrap justify-end align-center ga-2 py-1" data-testid="answer-photos">
     <v-progress-circular v-if="status === 'idle' || status === 'loading'" indeterminate size="20" width="2" :aria-label="t('checks.photosLoading')" />
     <span v-else-if="status === 'notAllowed'" class="text-medium-emphasis">{{ t('checks.photosNotAllowed') }}</span>
-    <template v-else-if="status === 'failed'">
-      <span>{{ t('checks.photosFailed') }}</span>
-      <v-btn size="small" variant="text" @click="source.load()">{{ t('checks.photosAgain') }}</v-btn>
-    </template>
-    <template v-for="p in list" v-else :key="p.id">
-      <button v-if="p.state === 'here' && p.url" type="button" class="photo" data-testid="answer-photo" @click="show(p.id, p.name)">
-        <img :src="p.url" :alt="p.name" width="96" height="96">
+    <template v-for="p in status === 'ready' ? list : []" :key="p.id">
+      <button v-if="p.state === 'here' && shown(p)" type="button" class="photo" data-testid="answer-photo" @click="show(p.id, p.name)">
+        <img :src="p.url!" :alt="p.name" width="96" height="96" @error="broken = [...broken, p.id]">
       </button>
-      <span v-else class="text-medium-emphasis" :data-state="p.state" data-testid="answer-photo-note">
+      <span v-else-if="p.state !== 'here'" class="text-medium-emphasis" :data-state="p.state" data-testid="answer-photo-note">
         {{ p.state === 'waiting' ? t('checks.photoWaiting') : p.state === 'deleted' ? t('checks.photoDeleted') : t('checks.photoMissing') }}
       </span>
+    </template>
+    <template v-if="status === 'failed' || (status === 'ready' && someFailed)">
+      <span>{{ t('checks.photosFailed') }}</span>
+      <v-btn size="small" variant="text" data-testid="photos-again" @click="source.load()">{{ t('checks.photosAgain') }}</v-btn>
     </template>
 
     <v-dialog v-model="open" max-width="1000">
