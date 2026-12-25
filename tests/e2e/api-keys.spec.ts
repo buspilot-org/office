@@ -1,7 +1,7 @@
 // API keys (office#208, server#451) against the real database: an owner
 // makes a key, changes it, replaces it and ends it; an editor cannot open
 // the page. The database allows 30 new keys a day per operator; a run makes
-// two. Keys cannot be deleted, so the run ends its own.
+// three. Keys cannot be deleted, so the run ends its own.
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { EDITOR_STATE, OWNER_STATE } from './global-setup'
@@ -20,12 +20,13 @@ const list = async (): Promise<Key[]> => (await rpc('list_api_keys', { p_operato
 async function endAll() {
   for (const k of await list()) if (k.state === 'active' || k.state === 'replaced') await rpc('end_api_key', { p_key_id: k.id })
 }
+const NO_SNACKBAR = '.v-snackbar { display: none !important }'
 const shot = async (page: Page, name: string) => {
-  if (shots) await page.screenshot({ path: `docs/screenshots/${name}.png`, animations: 'disabled' })
+  if (shots) await page.screenshot({ path: `docs/screenshots/${name}.png`, animations: 'disabled', style: NO_SNACKBAR })
 }
 
 test.describe('as an owner', () => {
-  test.use({ storageState: OWNER_STATE, permissions: ['clipboard-read', 'clipboard-write'] })
+  test.use({ viewport: { width: 1280, height: 1040 }, storageState: OWNER_STATE, permissions: ['clipboard-read', 'clipboard-write'] })
   test.beforeEach(endAll)
   test.afterEach(endAll)
 
@@ -90,10 +91,10 @@ test.describe('as an owner', () => {
       await page.getByRole('button', { name: '言語' }).click()
       await page.getByRole('listitem').filter({ hasText: 'English' }).click()
       await expect(page.getByRole('heading', { name: 'Connect other systems' })).toBeVisible()
-      await page.screenshot({ path: 'docs/screenshots/api-keys-phone-en.png', animations: 'disabled', fullPage: true })
+      await page.screenshot({ path: 'docs/screenshots/api-keys-phone-en.png', animations: 'disabled', fullPage: true, style: NO_SNACKBAR })
       await page.getByRole('button', { name: 'Language' }).click()
       await page.getByRole('listitem').filter({ hasText: '日本語' }).click()
-      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.setViewportSize({ width: 1280, height: 1040 })
     }
 
     await card.getByTestId('api-key-end-now').click()

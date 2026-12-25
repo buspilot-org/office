@@ -26,12 +26,19 @@ const loadedFor = ref<string | null>(null)
 const ready = computed(() => loadedFor.value === op.currentId.value)
 
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
-  const [k, p, u, r] = await Promise.all([
+  const [k, p, u, known] = await Promise.all([
     supabase.rpc('list_api_keys', { p_operator_id: operatorId }),
     supabase.rpc('operator_plan_usage', { p_operator_id: operatorId }),
     supabase.rpc('api_key_usage', { p_operator_id: operatorId, p_days: API_USAGE_DAYS }),
     reference.routes(operatorId),
   ])
+  // Another owner just made a route and gave a key access to it: the kept
+  // list does not have it yet.
+  let r = known
+  if (k.data?.some(key => key.route_ids.some(id => !known.some(x => x.id === id)))) {
+    forgetReferences(operatorId, ['routes'])
+    r = await reference.routes(operatorId)
+  }
   if (isStale()) return
   if (k.error) throw k.error
   if (u.error) throw u.error

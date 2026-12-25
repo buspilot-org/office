@@ -33,6 +33,10 @@ const endOldNow = ref(false)
 const now = ref(new Date())
 const busy = ref(false)
 const secret = ref<string | null>(null)
+/** The key step is shown; it stays while the dialog fades out, without the key. */
+const made = ref(false)
+// Counts openings and calls: an answer for an earlier one is dropped.
+let request = 0
 const copied = ref(false)
 const confirmClose = ref(false)
 
@@ -40,9 +44,13 @@ const zone = computed(() => op.timezone.value)
 const today = computed(() => dateInTimeZone(now.value, zone.value))
 
 function reset() {
+  request++
+  busy.value = false
+  secret.value = null
+  if (!open.value) return
+  made.value = false
   const k = props.mode === 'make' ? null : props.apiKey
   now.value = new Date()
-  secret.value = null
   copied.value = false
   confirmClose.value = false
   name.value = k?.name ?? ''
@@ -111,6 +119,7 @@ async function save() {
   const end = endToSave(hasEnd.value ? endDate.value : null, props.mode === 'change' ? props.apiKey?.expires_at ?? null : null, zone.value)
   const chosen = allRoutes.value ? [] : routeIds.value
   const k = props.apiKey
+  const mine = ++request
   busy.value = true
   if (props.mode === 'change') {
     if (k) {
@@ -118,6 +127,7 @@ async function save() {
         p_key_id: k.id, p_updated_at: k.updated_at, p_name: cleanName.value, p_all_routes: allRoutes.value === true,
         p_route_ids: chosen, p_permissions: permissions.value, p_expires_at: end,
       })
+      if (mine !== request) return
       busy.value = false
       if (error) return failed(error, 'change')
       notify.success(t('common.saved'))
@@ -132,13 +142,19 @@ async function save() {
         p_operator_id: operatorId, p_name: cleanName.value, p_all_routes: allRoutes.value === true,
         p_route_ids: chosen, p_permissions: permissions.value, p_expires_at: end ?? undefined,
       })
-  busy.value = false
   if (!active) return
+  // Closed meanwhile (another operator was chosen): never show the key there.
+  if (mine !== request) {
+    if (!error) notify.problem(t('apiKeys.problems.unknown'))
+    return
+  }
+  busy.value = false
   if (error) return failed(error, props.mode)
-  const made = newApiKey(data)
+  const answer = newApiKey(data)
   // Never the answer itself: it holds the key.
-  if (!made) return failed({ message: '' }, props.mode)
-  secret.value = made.key
+  if (!answer) return failed({ message: '' }, props.mode)
+  secret.value = answer.key
+  made.value = true
   emit('changed')
 }
 
@@ -158,9 +174,9 @@ function close() {
 <template>
   <v-dialog :model-value="open" max-width="640" scrollable persistent @update:model-value="requestClose">
     <v-card data-testid="api-key-dialog">
-      <v-card-title class="text-wrap">{{ secret ? t('apiKeys.secret.title') : t(`apiKeys.${mode}.title`, { name: apiKey?.name ?? '' }) }}</v-card-title>
-      <v-card-text v-if="secret">
-        <ApiKeySecret v-model:copied="copied" :secret="secret" :api-url="apiUrl" />
+      <v-card-title class="text-wrap">{{ made ? t('apiKeys.secret.title') : t(`apiKeys.${mode}.title`, { name: apiKey?.name ?? '' }) }}</v-card-title>
+      <v-card-text v-if="made">
+        <ApiKeySecret v-model:copied="copied" :secret="secret ?? ''" :api-url="apiUrl" />
       </v-card-text>
       <v-card-text v-else>
         <template v-if="mode !== 'replace'">
@@ -234,7 +250,7 @@ function close() {
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn v-if="secret" color="primary" variant="flat" data-testid="api-key-done" @click="requestClose">{{ t('common.done') }}</v-btn>
+        <v-btn v-if="made" color="primary" variant="flat" data-testid="api-key-done" @click="requestClose">{{ t('common.done') }}</v-btn>
         <template v-else>
           <v-btn variant="text" :disabled="busy" @click="close">{{ t('common.cancel') }}</v-btn>
           <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" data-testid="api-key-save" @click="save">{{ t(`apiKeys.${mode}.confirm`) }}</v-btn>

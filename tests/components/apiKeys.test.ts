@@ -1,5 +1,6 @@
 // API keys (office#208, server#451): the owner's page. The key itself is
 // shown once and must not land anywhere else.
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
@@ -169,10 +170,27 @@ describe('making a key', () => {
     await press('api-key-copy')
     expect(writeText).toHaveBeenCalledWith(SECRET)
     await press('api-key-done')
-    expect(inBody('api-key-secret')).toBeNull()
-    const everywhere = [JSON.stringify(useNuxtApp().payload.state), JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), location.href, JSON.stringify(logs.flatMap(l => l.mock.calls.map(c => c.map(String))))]
+    // Gone at once, also while the dialog fades out.
+    expect(inBody('api-key-secret')?.textContent ?? '').toBe('')
+    const everywhere = [JSON.stringify(useNuxtApp().payload.state), JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), location.href, logs.flatMap(l => l.mock.calls.map(c => inspect(c, { depth: 10 }))).join()]
     for (const place of everywhere) expect(place).not.toContain('5e5e5e')
     logs.forEach(l => l.mockRestore())
+  })
+
+  it('another operator was chosen while the server made the key: it is never shown', async () => {
+    await mount()
+    await press('api-key-new')
+    await type('api-key-name', 'x')
+    await pick('api-key-user', 0)
+    let answer!: (v: unknown) => void
+    rpc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    await press('api-key-save')
+    useState<string | null>('operator-current').value = null
+    await flushPromises()
+    answer({ data: { id: 'k9', key: SECRET }, error: null })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain(SECRET)
+    expect(notices().join()).toContain('could not confirm whether the key was made')
   })
 
   it('says why the server refused', async () => {
