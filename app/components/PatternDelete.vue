@@ -6,11 +6,9 @@
 // - timetable trips: removed on the Schedule page first;
 // - runs (extra trips, or runs of a trip that moved to another pattern):
 //   kept as a record, so the pattern stays;
-// - a recording that was turned into this pattern: the schema requires its
-//   pattern (route_recording check), so the pattern stays.
-// Its stop list goes with it; the stops themselves stay. When runs or a
-// recording keep the pattern, staff can stop using it instead (archive,
-// office#55, PatternArchive).
+// Its stop list and the recordings of its line go with it (office#219); the
+// stops themselves stay. When runs keep the pattern, staff can stop using it
+// instead (archive, office#55, PatternArchive).
 import type { Database } from '~/types/database.types'
 
 const props = defineProps<{ pattern: { id: string, name: string, archived_at?: string | null }, disabled?: boolean }>()
@@ -24,20 +22,19 @@ const checking = ref(false)
 const busy = ref(false)
 const confirm = ref(false)
 const blocked = ref(false)
-const use = ref({ timetable: 0, runs: 0, recordings: 0 })
+const use = ref({ timetable: 0, runs: 0 })
 const archived = computed(() => !!props.pattern.archived_at)
-const inUse = (u: typeof use.value) => u.timetable > 0 || u.runs > 0 || u.recordings > 0
+const inUse = (u: typeof use.value) => u.timetable > 0 || u.runs > 0
 
 /** What a delete would take with it or cannot do without. */
 async function patternUse(id: string) {
   const count = { count: 'exact', head: true } as const
-  const [trips, runs, recordings] = await Promise.all([
+  const [trips, runs] = await Promise.all([
     supabase.from('trip').select('id', count).eq('pattern_id', id),
     supabase.from('trip_instance').select('id', count).eq('pattern_id', id),
-    supabase.from('route_recording').select('id', count).eq('pattern_id', id).eq('status', 'converted'),
   ])
-  for (const r of [trips, runs, recordings]) if (r.error) throw r.error
-  return { timetable: trips.count ?? 0, runs: runs.count ?? 0, recordings: recordings.count ?? 0 }
+  for (const r of [trips, runs]) if (r.error) throw r.error
+  return { timetable: trips.count ?? 0, runs: runs.count ?? 0 }
 }
 
 async function ask() {
@@ -101,7 +98,6 @@ async function remove() {
         <!-- A timetable trip's runs are part of it: name them only when no trip is left. -->
         <p v-if="use.timetable > 0" class="mb-3">{{ t('patterns.usedByTimetable', { n: use.timetable }, use.timetable) }}</p>
         <p v-else-if="use.runs > 0" class="mb-3">{{ t('patterns.usedByRuns', { n: use.runs }, use.runs) }}</p>
-        <p v-if="use.recordings > 0">{{ t('patterns.madeFromRecording') }}</p>
         <p v-if="use.timetable === 0 && !archived" class="mt-3">{{ t('patterns.archiveInstead') }}</p>
       </v-card-text>
       <v-card-actions>

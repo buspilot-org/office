@@ -32,12 +32,21 @@ const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!
 const {
   today, now, instances, upcomingLive, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
   routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
-} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value, onMessages: () => crewToday.value?.changed() })
+} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value, onMessages: () => {
+  crewToday.value?.changed()
+  linesToCheck.value?.changed()
+} })
 
 // Notes from the crew and late messages: owners and editors, not Buspilot support (the server keeps them closed to it).
 const crewToday = ref<{ changed: () => void, refresh: () => Promise<void> } | null>(null)
 const seesCrewMessages = computed(() => op.canEdit.value && !op.supportUntil.value)
-const refreshAll = () => Promise.all([reloadAll(), crewToday.value?.refresh()])
+const refreshAll = () => Promise.all([reloadAll(), crewToday.value?.refresh(), linesToCheck.value?.refresh()])
+
+// Recorded drives to check (office#219): one more when a live trip ends.
+const linesToCheck = ref<{ changed: () => void, refresh: () => Promise<void> } | null>(null)
+const linesCount = ref(0)
+const liveStates = computed(() => instances.value.filter(i => i.kind === 'live' && !i.pattern_id).map(i => `${i.id} ${i.status}`).sort().join())
+watch(liveStates, () => linesToCheck.value?.changed())
 
 // The holiday table lists Japanese national holidays.
 const holiday = computed(() => (today.value && op.timezone.value === 'Asia/Tokyo' ? holidayOn(today.value) : null))
@@ -187,7 +196,8 @@ async function cancelLive() {
             : t('today.noPosition', { vehicle: vehicleName(w.vehicleId) }) }}
         </template>
       </v-alert>
-      <div v-if="warnings.length === 0" class="text-body-2 text-medium-emphasis">{{ t('today.noWarnings') }}</div>
+      <LinesToCheck v-if="op.canEdit.value" ref="linesToCheck" v-model:count="linesCount" />
+      <div v-if="warnings.length === 0 && (linesCount === 0 || !op.canEdit.value)" class="text-body-2 text-medium-emphasis">{{ t('today.noWarnings') }}</div>
     </section>
 
     <CrewToday v-if="seesCrewMessages" ref="crewToday" />

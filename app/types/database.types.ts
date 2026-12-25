@@ -1271,14 +1271,14 @@ isOneToOne: false
                   ]
                 },"route_recording": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"ended_at": string | null,"id": string,"operator_id": string,"pattern_id": string | null,"started_at": string,"status": Database["public"]['Enums']["route_recording_status"],"suggested_stops": NonNullable<Json>,"track": unknown,"vehicle_id": string | null
+                    "created_at": string,"created_by": string | null,"decided_at": string | null,"decided_by": string | null,"id": string,"operator_id": string,"pattern_id": string,"shape_id": string | null,"status": Database["public"]['Enums']["route_recording_status"],"trip_instance_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"id"?: string,"operator_id": string,"pattern_id"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["route_recording_status"],"suggested_stops"?: NonNullable<Json>,"track"?: unknown,"vehicle_id"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"id"?: string,"operator_id": string,"pattern_id": string,"shape_id"?: string | null,"status"?: Database["public"]['Enums']["route_recording_status"],"trip_instance_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"id"?: string,"operator_id"?: string,"pattern_id"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["route_recording_status"],"suggested_stops"?: NonNullable<Json>,"track"?: unknown,"vehicle_id"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"id"?: string,"operator_id"?: string,"pattern_id"?: string,"shape_id"?: string | null,"status"?: Database["public"]['Enums']["route_recording_status"],"trip_instance_id"?: string
                   }
                   Relationships: [
                     {
@@ -1288,10 +1288,22 @@ isOneToOne: false
       referencedRelation: "trip_pattern"
       referencedColumns: ["operator_id","id"]
     },{
-      foreignKeyName: "route_recording_operator_id_vehicle_id_fkey"
-      columns: ["operator_id","vehicle_id"]
+      foreignKeyName: "route_recording_operator_id_shape_id_fkey"
+      columns: ["operator_id","shape_id"]
 isOneToOne: false
-      referencedRelation: "vehicle"
+      referencedRelation: "shape"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "route_recording_operator_id_trip_instance_id_fkey"
+      columns: ["operator_id","trip_instance_id"]
+isOneToOne: false
+      referencedRelation: "staff_trip_instance"
+      referencedColumns: ["operator_id","id"]
+    },{
+      foreignKeyName: "route_recording_operator_id_trip_instance_id_fkey"
+      columns: ["operator_id","trip_instance_id"]
+isOneToOne: false
+      referencedRelation: "trip_instance"
       referencedColumns: ["operator_id","id"]
     }
                   ]
@@ -2399,7 +2411,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "add_card_only_driver":
+            "accept_route_recording":
+{ Args: { "p_id": string,"p_version": string }; Returns: Json
+                           },
+"add_card_only_driver":
 { Args: { "p_by": string,"p_display_name": string,"p_operator_id": string,"p_user_id": string }; Returns: undefined
                            },
 "add_shift_note":
@@ -2502,6 +2517,9 @@ isOneToOne: false
                            },
 "delete_weekly_shift":
 { Args: { "p_id": string,"p_updated_at": string }; Returns: Json
+                           },
+"discard_route_recording":
+{ Args: { "p_id": string }; Returns: undefined
                            },
 "end_api_key":
 { Args: { "p_key_id": string }; Returns: boolean
@@ -2809,6 +2827,9 @@ isOneToOne: false
 "revoke_public_code":
 { Args: { "p_code": string }; Returns: string
                            },
+"route_recording_line":
+{ Args: { "p_id": string }; Returns: Json
+                            },
 "save_checklist":
 { Args: { "p_active": boolean,"p_id": string,"p_items": Json,"p_moment": Database["public"]['Enums']["checklist_moment"],"p_name": Json,"p_operator_id": string,"p_updated_at": string | null,"p_vehicle_ids"?: (string)[] }; Returns: Json
                            },
@@ -2851,6 +2872,9 @@ isOneToOne: false
 { Args: { "p_before"?: number,"p_limit"?: number,"p_operator_id": string,"p_user_id"?: string }; Returns: {
               "at": string,"by_name": string,"by_support": boolean,"by_user_id": string,"card_number": string,"id": number,"kind": string,"phone_id": string,"phone_name": string,"reason": string,"user_id": string
             }[]
+                           },
+"start_route_recording":
+{ Args: { "p_pattern_id": string,"p_service_date"?: string,"p_vehicle_id": string }; Returns: Json
                            },
 "start_shift":
 { Args: { "p_client_id"?: string,"p_device_id"?: string,"p_planned_shift_id"?: string,"p_started_at"?: string,"p_takeover"?: boolean,"p_vehicle_id": string }; Returns: Json

@@ -27,7 +27,9 @@ const text = useText()
 const route = shallowRef<RouteRow | null>(null)
 const patterns = shallowRef<PatternRow[]>([])
 const locations = ref(new Map<string, LngLat>())
-const selected = ref<string | null>(null)
+// ?pattern= and ?check= (a recorded drive) from a link, e.g. on Today or the schedule.
+const queryId = (key: string) => (typeof routeParam.query[key] === 'string' ? routeParam.query[key] : null)
+const selected = ref<string | null>(queryId('pattern'))
 const dialog = ref(false)
 const patternDialog = ref(false)
 const editingPattern = ref<PatternRow | null>(null)
@@ -250,6 +252,15 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
           </div>
         </v-alert>
 
+        <RouteLineCard
+          :route-id="route.id"
+          :patterns="patterns"
+          :pattern="pattern"
+          :color="route.color"
+          :check="queryId('check')"
+          @changed="reload"
+        />
+
         <v-row>
           <v-col cols="12" lg="5">
             <v-card border flat>
@@ -289,7 +300,7 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
             <ClientOnly>
               <RouteMap :line="line" :stops="mapStops" :color="route.color" />
             </ClientOnly>
-            <div v-if="!line && !waitingArchived" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
+            <div v-if="!line && pattern?.archived_at && !waitingArchived" class="text-caption text-medium-emphasis mt-2">{{ t('routes.noShape') }}</div>
           </v-col>
         </v-row>
       </template>
