@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { zonedInstant } from "../../app/utils/time"
-import { chipStatus, computeWarnings, currentStopSequence, DELAY_THRESHOLD_MINUTES, delayMinutes, groupByVehicle, offDuty } from '../../app/utils/today'
+import { canCancelTrip, cancelNotice, chipStatus, computeWarnings, currentStopSequence, DELAY_THRESHOLD_MINUTES, delayMinutes, groupByVehicle, offDuty } from '../../app/utils/today'
 import type { InstanceLike, StopEventLike } from '../../app/utils/today'
 
 const base: InstanceLike = {
@@ -156,5 +156,21 @@ describe('stops in any order (server#120)', () => {
     expect(chipStatus(inst, null, false, anyOrder)).toBe('arriving')
     expect(chipStatus(inst, null, false)).toBe('active')
     expect(chipStatus({ ...inst, stop_events: [event(10, 'upcoming'), ...inst.stop_events.slice(1)] }, null, false, anyOrder)).toBe('active')
+  })
+})
+
+describe('cancelling a timetable trip (office#225)', () => {
+  const now = new Date('2026-12-25T12:00:00Z')
+  const at = (iso: string) => cancelNotice(new Date(iso), now)
+  it('says when riders hear of it', () => {
+    expect(at('2026-12-25T12:00:00Z')).toBe('past')
+    expect(at('2026-12-25T12:01:00Z')).toBe('soon')
+    expect(at('2026-12-26T12:00:00Z')).toBe('soon')
+    expect(at('2026-12-26T12:01:00Z')).toBe('later')
+  })
+  it('only a timetable trip that has not started', () => {
+    expect(canCancelTrip({ kind: 'scheduled', status: 'planned' })).toBe(true)
+    for (const status of ['active', 'completed', 'cancelled']) expect(canCancelTrip({ kind: 'scheduled', status })).toBe(false)
+    expect(canCancelTrip({ kind: 'live', status: 'planned' })).toBe(false)
   })
 })

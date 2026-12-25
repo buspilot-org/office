@@ -5,7 +5,8 @@
 //
 // - when trips change (or every 30 s without the stream; positions at most
 //   every 30 s while buses move): today's trip instances (with their stop
-//   events) and the vehicles' last positions;
+//   events), tomorrow's timetable trips (office#225) and the vehicles' last
+//   positions;
 // - every 10 minutes: live trips planned for later days and their stops;
 // - once per operator, user and service date: the schedule, which calendars
 //   run, vehicles, routes, stops, audiences and pattern stops.

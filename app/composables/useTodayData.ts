@@ -10,8 +10,11 @@ import { keptUpcoming, liveIdsKey, missingIds, nothingLoaded, POLL_MS, refreshPl
 type T = Database['public']['Tables']
 type InstanceColumns = 'id' | 'kind' | 'status' | 'service_date' | 'trip_id' | 'pattern_id' | 'route_id' | 'vehicle_id'
   | 'title' | 'visible_until' | 'not_before' | 'planned_start' | 'started_at' | 'ended_at' | 'off_route_since' | 'last_confirmed_stop_sequence'
+/** The bus that usually drives the trip (staff_trip): an instance has its own only once it is changed or starts. Null also for a driver who may not see it. */
+type UsualVehicle = { vehicle_id: string | null } | null
 export type TodayInstanceRow = Pick<T['trip_instance']['Row'], InstanceColumns> & {
   trip: Pick<T['trip']['Row'], 'start_time'> | null
+  usual: UsualVehicle
   route: Pick<T['route']['Row'], 'name' | 'short_name' | 'color' | 'text_color'> | null
   stop_events: InstanceLike['stop_events']
 }
@@ -28,14 +31,23 @@ export interface PlannedOnlyTrip { id: string, start_time: number, pattern: stri
 // select them on trip_instance (buspilot-org/server#87). The view has the
 // same columns, for staff only.
 export const INSTANCE_SELECT: string = 'id, kind, status, service_date, trip_id, pattern_id, route_id, vehicle_id, title, visible_until, not_before, planned_start, started_at, ended_at, off_route_since, last_confirmed_stop_sequence, '
-  + 'trip(start_time), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta, arrived_at)'
+  + 'trip(start_time), usual:staff_trip(vehicle_id), route(name, short_name, color, text_color), stop_events:stop_event(stop_sequence, state, eta, arrived_at)'
+
+/** A timetable trip of tomorrow (office#225): what its list and the question before cancelling show. */
+export type TomorrowTripRow = Pick<T['trip_instance']['Row'], 'id' | 'kind' | 'status' | 'service_date' | 'vehicle_id'> & {
+  trip: TodayInstanceRow['trip']
+  usual: UsualVehicle
+  route: TodayInstanceRow['route']
+}
+// Without stops: nothing has happened yet.
+const TOMORROW_SELECT: string = 'id, kind, status, service_date, vehicle_id, trip(start_time), usual:staff_trip(vehicle_id), route(name, short_name, color, text_color)'
 
 /** Live trips planned this many days ahead are listed with today's. */
 export const UPCOMING_DAYS = 60
 
 /**
- * Data of the Today page (office#115): polls today's trip instances and the
- * vehicles' positions every 30 s while the tab is visible, live trips on
+ * Data of the Today page (office#115): polls today's trip instances,
+ * tomorrow's timetable trips (office#225) and the vehicles' positions every 30 s while the tab is visible, live trips on
  * later days every 10 minutes, and everything else once per operator and
  * service date (see utils/todayRefresh). `paused` holds the poll, for example
  * while a dialog is open. `onMessages` is called when the messages with the
@@ -56,6 +68,8 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   const instances = shallowRef<TodayInstanceRow[]>([])
   // Live trips planned for later days (tours planned ahead), listed with today's.
   const upcomingLive = shallowRef<TodayInstanceRow[]>([])
+  /** null: not known (not read yet for this operator and day, or the read failed). */
+  const tomorrowTrips = shallowRef<TomorrowTripRow[] | null>(null)
   const vehicles = shallowRef<Pick<T['vehicle']['Row'], 'id' | 'name' | 'active'>[]>([])
   const states = shallowRef<Pick<T['vehicle_state']['Row'], 'vehicle_id' | 'recorded_at' | 'speed_kmh' | 'phase' | 'last_trip_ended_at'>[]>([])
   // Buses two shifts share, among those without a recent position (office#189).
@@ -76,6 +90,11 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   let plannedStopsRead = new Set<string>()
   // liveIdsKey() of today's instances at the last poll.
   let lastTodayLive: string | null = null
+  // todayKey() of the last read of tomorrow's trips.
+  let tomorrowKey: string | null = null
+  // Whether the next read takes them too: not when only buses moved.
+  let tomorrowDue = true
+  let tomorrowReadAt = 0
 
   const isDriver = computed(() => op.role.value === 'driver')
 
@@ -87,6 +106,20 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
       // Trips past midnight belong to yesterday's service date; keep those
       // still running.
       .or(`service_date.eq.${date},and(service_date.eq.${addDays(date, -1)},status.eq.active)`)
+  }
+
+  /** Tomorrow's timetable trips by start; live trips have a list of their own. */
+  async function loadTomorrow(operatorId: string, date: string) {
+    // Paged: PostgREST returns at most 1000 rows (office#116).
+    const { rows } = await fetchAllPages<TomorrowTripRow>((from, to) => supabase
+      .from('staff_trip_instance')
+      .select(TOMORROW_SELECT)
+      .eq('operator_id', operatorId)
+      .eq('kind', 'scheduled')
+      .eq('service_date', addDays(date, 1))
+      .order('id')
+      .range(from, to) as unknown as PromiseLike<{ data: TomorrowTripRow[] | null, error: unknown }>)
+    return [...rows].sort((a, b) => (a.trip?.start_time ?? 0) - (b.trip?.start_time ?? 0))
   }
 
   async function loadStatic(operatorId: string, date: string, driver: boolean) {
@@ -137,22 +170,44 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   const startMs = (i: TodayInstanceRow) => plannedStartOf({ ...i, start_time: i.trip?.start_time ?? null }, op.timezone.value)?.getTime() ?? 0
   const byStart = (a: TodayInstanceRow, b: TodayInstanceRow) => a.service_date.localeCompare(b.service_date) || startMs(a) - startMs(b)
 
-  const { loading, error, reload, refresh } = useOperatorLoader(async (operatorId, isStale) => {
+  const { loading, error, reload: loadAgain, refresh: loadChanges } = useOperatorLoader(async (operatorId, isStale) => {
     now.value = new Date()
     const date = dateInTimeZone(now.value, op.timezone.value)
     today.value = date
     const driver = isDriver.value
     const key = todayKey(operatorId, date, driver, user.value?.sub)
     const plan = refreshPlan(loaded, key, now.value.getTime())
+    // Another operator or day: never list the old trips under the new heading.
+    if (tomorrowKey !== key) {
+      tomorrowTrips.value = null
+      tomorrowKey = null
+    }
+    const readTomorrow = tomorrowDue || tomorrowKey === null
+    tomorrowDue = false
     const settle = <V>(p: Promise<V>) => p.then(value => ({ value, err: null }), (err: unknown) => ({ value: null, err }))
 
-    const [inst, st, stat, upc] = await Promise.all([
+    const [inst, st, stat, upc, tom] = await Promise.all([
       todayInstances(operatorId, date),
       supabase.from('vehicle_state').select('vehicle_id, recorded_at, speed_kmh, phase, last_trip_ended_at').eq('operator_id', operatorId),
       plan.static ? loadStatic(operatorId, date, driver) : null,
       plan.upcoming ? settle(loadUpcoming(operatorId, date)) : null,
-    ])
-    if (isStale()) return
+      readTomorrow ? settle(loadTomorrow(operatorId, date)) : null,
+    ]).catch((err: unknown) => {
+      // Tomorrow's trips were not taken over either: still due.
+      if (readTomorrow) tomorrowDue = true
+      throw err
+    })
+    if (isStale()) {
+      if (readTomorrow) tomorrowDue = true
+      return
+    }
+    // Before anything else can fail. After a failed read, those shown stay.
+    if (tom?.value) {
+      tomorrowTrips.value = tom.value
+      tomorrowKey = key
+      tomorrowReadAt = Date.now()
+    }
+    else if (tom) tomorrowDue = true
     if (inst.error) throw inst.error
     if (st.error) throw st.error
     // Yesterday's trips that still run come first.
@@ -168,6 +223,7 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
     }
     const errors: unknown[] = []
     if (later?.err) errors.push(later.err)
+    if (tom?.err) errors.push(tom.err)
     const upcomingRows = later?.value?.sort(byStart)
       ?? (loaded.upcomingKey === key ? keptUpcoming(upcomingLive.value, todayRows, date) : [])
 
@@ -239,6 +295,16 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
     if (errors.length > 0) throw errors[0]
   }, { backOnline: 'own' })
 
+  function reload() {
+    tomorrowDue = true
+    return loadAgain()
+  }
+  /** Reads what changes during the day, tomorrow's trips included. */
+  function refresh() {
+    tomorrowDue = true
+    return loadChanges()
+  }
+
   /** Reads everything again, reference data included: when the person asks. */
   function reloadAll() {
     loaded = nothingLoaded()
@@ -298,7 +364,8 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   let soon: ReturnType<typeof setTimeout> | undefined
   let soonAt = 0
   const mayPoll = () => shouldPoll({ visible: canRead(), loading: loading.value, loadingForMs: Date.now() - loadingSince, paused: options.paused() })
-  function poll() {
+  /** `all` false: only buses moved, so tomorrow's trips are left out unless a change to trips waits. */
+  function poll(all = true) {
     if (!mayPoll()) return
     // A poll keeps the cached reference data (office#117). A load still
     // running here is stuck: forget the cache too, so a hung cached read
@@ -306,7 +373,7 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
     const stuck = loading.value
     loadingSince = Date.now()
     lastPollAt = Date.now()
-    void (stuck ? reload() : refresh())
+    void (stuck ? reload() : all ? refresh() : loadChanges())
   }
   /** A read in `ms`, unless one is due sooner already. */
   function pollIn(ms: number) {
@@ -319,19 +386,25 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
       // A change waits for a running load or an open dialog, not for the
       // next poll; a hidden tab reads when it comes back.
       if (canRead() && !mayPoll()) return pollIn(SOON_MS)
-      poll()
+      poll(false)
     }, ms)
   }
   const stream = useStaffStream((parts, fresh) => {
     // (Re)connected: changes may have been missed, unless just read.
     const justRead = fresh && Date.now() - lastPollAt < FRESH_ENOUGH_MS
+    // That read may have left tomorrow's trips out: the next one takes them.
+    if (fresh && Date.now() - tomorrowReadAt >= FRESH_ENOUGH_MS) tomorrowDue = true
     if (justRead) return
     if (parts.includes('messages')) options.onMessages?.()
+    if (fresh || parts.includes('trips')) tomorrowDue = true
     if (fresh) return pollIn(0)
     const ms = readDelay(parts, ['trips'], Date.now() - lastPollAt, POLL_MS)
     if (ms !== null) pollIn(ms)
   })
-  onBackOnline(() => pollIn(0))
+  onBackOnline(() => {
+    tomorrowDue = true
+    return pollIn(0)
+  })
   function startTimer() {
     clearInterval(timer)
     timer = setInterval(() => {
@@ -357,7 +430,7 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   })
 
   return {
-    today, now, instances, upcomingLive, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
-    routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips,
+    today, now, instances, upcomingLive, tomorrowTrips, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
+    routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reload, reloadAll, reloadTrips, refresh,
   }
 }

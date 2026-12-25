@@ -94,3 +94,9 @@ export function fromLocalInput(value: string, timeZone: string): string | null {
   if (!m) return null
   return zonedInstant(m[1]!, Number(m[2]) * 3600 + Number(m[3]) * 60, timeZone).toISOString()
 }
+
+/** A service date (YYYY-MM-DD) for people: "12月26日(土)", "Sat 26 Dec". */
+export function formatServiceDay(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', { month: locale === 'ja' ? 'long' : 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' })
+    .format(new Date(`${date}T00:00:00Z`))
+}

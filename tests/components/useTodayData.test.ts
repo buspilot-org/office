@@ -13,10 +13,12 @@ import type { Call } from './fakeSupabase'
 let instanceRows: unknown[] = []
 let upcomingRows: unknown[] = []
 let openShifts: unknown[] = []
-// Today's instances, or live trips on later days (the read with `gt`).
+let tomorrowRows: unknown[] = []
+// Today's instances, live trips on later days (the read with `gt`), or tomorrow's timetable trips (the read with `range`).
 const dataFor = (table: string, ops: Call[]) => {
   if (table === 'shift') return openShifts
   if (table !== 'staff_trip_instance') return []
+  if (ops.some(o => o.op === 'range')) return tomorrowRows
   return ops.some(o => o.op === 'gt') ? upcomingRows : instanceRows
 }
 let fake = fakeSupabase(dataFor)
@@ -56,9 +58,11 @@ function reads() {
   return counts
 }
 
-const POLL = { staff_trip_instance: 1, vehicle_state: 1 }
+const POLL = { staff_trip_instance: 2, vehicle_state: 1 }
+// Only buses moved: tomorrow's trips are not read again.
+const MOVED = { staff_trip_instance: 1, vehicle_state: 1 }
 const FIRST = {
-  'staff_trip_instance': 2, 'vehicle_state': 1, 'trip_pattern': 1, 'staff_trip': 1, 'service_calendar': 1, 'rpc:service_days': 1,
+  'staff_trip_instance': 3, 'vehicle_state': 1, 'trip_pattern': 1, 'staff_trip': 1, 'service_calendar': 1, 'rpc:service_days': 1,
   'vehicle': 1, 'route': 1, 'stop': 1, 'audience': 1,
 }
 
@@ -97,6 +101,7 @@ describe('useTodayData', () => {
     streamLive.value = false
     instanceRows = []
     upcomingRows = []
+    tomorrowRows = []
     fake = fakeSupabase(dataFor)
     useState<string | null>('operator-current').value = null
   })
@@ -163,7 +168,7 @@ describe('useTodayData', () => {
     await after(29_000)
     expect(reads()).toEqual({})
     await after(1_000)
-    expect(reads()).toEqual(POLL)
+    expect(reads()).toEqual(MOVED)
     // Shifts are not on this page.
     streamChange(['shifts'], false)
     await after(10_000)
@@ -173,10 +178,10 @@ describe('useTodayData', () => {
       streamChange(['trips'], false)
       await after(3_000)
     }
-    expect(reads().staff_trip_instance).toBe(3)
+    expect(reads().staff_trip_instance).toBe(6)
     // The safety net: 5 minutes after the timer started.
     await after(4 * 60_000)
-    expect(reads().staff_trip_instance).toBeGreaterThanOrEqual(1)
+    expect(reads().staff_trip_instance).toBeGreaterThanOrEqual(2)
     // Stream down: polling every 30 s again.
     streamLive.value = false
     await flushPromises()
@@ -189,10 +194,10 @@ describe('useTodayData', () => {
     await mountToday()
     reads()
     await after(9 * 60_000)
-    expect(reads().staff_trip_instance).toBe(18)
+    expect(reads().staff_trip_instance).toBe(36)
     // The 20th poll is 10 minutes after the first read: today's instances and later days.
     await after(60_000)
-    expect(reads()).toEqual({ staff_trip_instance: 3, vehicle_state: 2 })
+    expect(reads()).toEqual({ staff_trip_instance: 5, vehicle_state: 2 })
   })
 
   it('does not poll a hidden tab and reads once when it comes back', async () => {
@@ -263,7 +268,7 @@ describe('useTodayData', () => {
     await after(30_000)
     const calls = [...fake.calls]
     // A new live trip today also reads the later days again (it may have moved from there).
-    expect(reads()).toEqual({ staff_trip_instance: 2, vehicle_state: 1, pattern_stop: 1, trip_instance_stop: 1 })
+    expect(reads()).toEqual({ staff_trip_instance: 3, vehicle_state: 1, pattern_stop: 1, trip_instance_stop: 1 })
     expect(calls.find(c => c.table === 'pattern_stop' && c.op === 'in')?.args).toEqual(['pattern_id', ['p2']])
     expect(calls.find(c => c.table === 'trip_instance_stop' && c.op === 'in')?.args).toEqual(['trip_instance_id', ['l1']])
 
@@ -283,7 +288,7 @@ describe('useTodayData', () => {
     upcomingRows = [instance('l2', null, 'live', '2026-12-11')]
     await after(30_000)
     expect(listed()).toEqual(['l1@2026-12-10', 'l2@2026-12-11'])
-    expect(reads().staff_trip_instance).toBe(2)
+    expect(reads().staff_trip_instance).toBe(3)
 
     // And back to tomorrow: listed again at once, not after 10 minutes.
     instanceRows = []
@@ -309,6 +314,104 @@ describe('useTodayData', () => {
     await after(30_000)
     expect([...data.instances.value, ...data.upcomingLive.value].map(i => i.id)).toEqual(['l1'])
     expect(data.error.value).toBe('offline')
+  })
+
+  it('lists tomorrow\'s timetable trips by start, and reads them again when trips change (office#225)', async () => {
+    const trip = (id: string, hour: number, status = 'planned') => ({ ...instance(id, 'p1', 'scheduled', '2026-12-11'), status, trip: { start_time: hour * 3600 } })
+    tomorrowRows = [trip('night', 24.5), trip('morning', 7.5)]
+    const data = await mountToday()
+    const listed = () => data.tomorrowTrips.value?.map(i => `${i.id} ${i.status}`)
+    expect(listed()).toEqual(['morning planned', 'night planned'])
+    expect(fake.calls.filter(c => c.op === 'eq' && c.args[0] === 'service_date').map(c => c.args[1])).toEqual(['2026-12-11'])
+
+    streamLive.value = true
+    await flushPromises()
+    tomorrowRows = [trip('night', 24.5), trip('morning', 7.5, 'cancelled')]
+    streamChange(['trips'], false)
+    await after(10_000)
+    expect(listed()).toEqual(['morning cancelled', 'night planned'])
+
+    // A failed read keeps them.
+    const from = fake.client.from
+    fake.client.from = ((table: string) => {
+      const b = from(table) as Record<string, unknown>
+      const range = b.range as (...a: unknown[]) => unknown
+      b.range = (...a: unknown[]) => {
+        if (table === 'staff_trip_instance') b.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(resolve)
+        return range(...a)
+      }
+      return b
+    }) as typeof fake.client.from
+    await data.refresh()
+    expect(data.error.value).toBe('boom')
+    expect(listed()).toEqual(['morning cancelled', 'night planned'])
+    // On the next day they are not tomorrow's any more.
+    vi.setSystemTime(new Date('2026-12-10T15:00:30Z'))
+    await data.refresh()
+    expect(listed()).toBeUndefined()
+  })
+
+  const TOMORROW = { ...instance('m', 'p1', 'scheduled', '2026-12-11'), trip: { start_time: 7.5 * 3600 } }
+
+  it('reads tomorrow again after switching to another operator and straight back (office#225)', async () => {
+    tomorrowRows = [TOMORROW]
+    const data = await mountToday()
+    const memberships = useState<{ role: string, operator: { id: string } }[]>('operator-memberships')
+    memberships.value = [...memberships.value, { ...memberships.value[0]!, operator: { ...memberships.value[0]!.operator, id: 'op2' } }]
+    const current = useState<string | null>('operator-current')
+    // The other operator's trips never arrive.
+    let hang = true
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      if (hang && table === 'vehicle_state') b.then = () => new Promise(() => {})
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    current.value = 'op2'
+    await flushPromises()
+    expect(data.tomorrowTrips.value).toBe(null)
+    hang = false
+    current.value = 'op1'
+    await flushPromises()
+    expect(data.tomorrowTrips.value?.map(i => i.id)).toEqual(['m'])
+  })
+
+  it('keeps tomorrow due when the reference data fails to read (office#225)', async () => {
+    tomorrowRows = [TOMORROW]
+    const data = await mountToday()
+    streamLive.value = true
+    await flushPromises()
+    tomorrowRows = [{ ...TOMORROW, status: 'cancelled' }]
+    let fail = true
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      if (fail && table === 'stop') b.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(resolve)
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    await data.reloadAll()
+    expect(data.error.value).toBe('boom')
+    fail = false
+    // Only buses moved.
+    streamChange(['positions'], false)
+    await after(30_000)
+    expect(data.tomorrowTrips.value?.map(i => i.status)).toEqual(['cancelled'])
+  })
+
+  it('takes tomorrow with the next read after a reconnect that follows a read of positions only (office#225)', async () => {
+    tomorrowRows = [TOMORROW]
+    const data = await mountToday()
+    streamLive.value = true
+    await flushPromises()
+    await after(30_000)
+    streamChange(['positions'], false)
+    await after(2_000)
+    expect(reads()).toEqual({ ...FIRST, staff_trip_instance: 4, vehicle_state: 2 })
+    tomorrowRows = [{ ...TOMORROW, status: 'cancelled' }]
+    streamChange(['trips', 'positions', 'shifts'], true)
+    await after(1_000)
+    expect(reads()).toEqual({})
+    streamChange(['positions'], false)
+    await after(30_000)
+    expect(data.tomorrowTrips.value?.map(i => i.status)).toEqual(['cancelled'])
   })
 
   it('polls again when a request hangs', async () => {
