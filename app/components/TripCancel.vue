@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Asks before a timetable trip of today or tomorrow is cancelled (office#225):
-// which bus it is, what riders hear and when, and that it can't be taken
-// back. `trip` null: closed.
+// which bus it is, what riders hear and when, who of the crew is told
+// (server#513), and that it can't be taken back. `trip` null: closed.
 import type { Database } from '~/types/database.types'
 import type { TomorrowTripRow } from '~/composables/useTodayData'
 
@@ -41,6 +41,14 @@ watch(trip, (i) => {
     riders: t(({ soon: 'today.ridersSoon', later: 'today.ridersLater', past: 'today.ridersPast' } as const)[cancelNotice(start, new Date())]),
   }
 }, { immediate: true })
+
+const crew = useCancelCrew(trip, () => props.today)
+const crewText = computed(() => {
+  const c = crew.value
+  if (!c) return t('today.crewChecking')
+  if (c.kind === 'told') return t('today.crewTold', { names: c.names.map(name => t('today.crewName', { name })).join(t('today.crewAnd')) }, c.names.length)
+  return t(({ nobody: 'today.crewNobody', you: 'today.crewYou', over: 'today.crewOver', failed: 'today.crewUnknown' } as const)[c.kind])
+})
 
 async function confirm() {
   const id = trip.value?.id
@@ -86,7 +94,7 @@ async function confirm() {
         <dt>{{ t('today.cancelVehicle') }}</dt><dd>{{ shown.vehicle }}</dd>
       </dl>
       <p class="mb-2">{{ shown.riders }}</p>
-      <p class="mb-2">{{ t('today.crewNotTold') }}</p>
+      <p class="mb-2" aria-live="polite" data-testid="cancel-crew">{{ crewText }}</p>
       <p>{{ t('today.cancelFinal') }}</p>
     </v-card-text>
   </ConfirmDialog>

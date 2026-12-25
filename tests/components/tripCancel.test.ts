@@ -67,6 +67,73 @@ describe('TripCancel', () => {
     expect(dialog()).toContain('The start time has passed')
   })
 
+  // Who of the crew is told (server#513); the rule itself: cancelCrew.test.ts.
+  const crew = () => document.querySelector('[data-testid="cancel-crew"]')?.textContent ?? ''
+  const staff = (...people: [string, string][]) => {
+    fake.client.rpc.mockResolvedValue({ data: people.map(([user_id, display_name]) => ({ user_id, display_name, role: 'driver', email: null, is_me: false })), error: null } as never)
+    forgetReferences()
+  }
+
+  it('names the planned driver', async () => {
+    fake = fakeSupabase((table: string) => table === 'planned_shift_trip' ? [{ planned_shift: { id: 'p1', user_id: 'u1' } }] : [])
+    staff(['u1', '田中'])
+    await ask(trip(7.5))
+    expect(crew()).toBe('田中 is told in Buspilot Crew. If the trip leaves soon, please also let them know another way, for example by phone.')
+  })
+
+  it('names everyone on the bus today, without those who have left', async () => {
+    fake = fakeSupabase((table: string) => table === 'shift'
+      ? [{ vehicle_id: 'v1', planned_shift_id: null, started_at: '2026-12-10T08:00:00Z', shift_crew: [{ user_id: 'u1', left_at: null }, { user_id: 'u2', left_at: null }, { user_id: 'u3', left_at: '2026-12-10T08:30:00Z' }] }]
+      : [])
+    staff(['u1', '田中'], ['u2', '佐藤'], ['u3', '鈴木'])
+    await ask(trip(20, 'planned', '2026-12-10'))
+    expect(crew()).toContain('田中 and 佐藤 are told')
+    expect(crew()).not.toContain('鈴木')
+  })
+
+  it('says when no driver is planned', async () => {
+    await ask(trip(7.5))
+    expect(crew()).toBe('No driver is planned for this trip, so no driver is told.')
+  })
+
+  it('after the last stop nobody is told; before it, a late trip still counts', async () => {
+    let offset = 1800
+    const read = (table: string) => table === 'staff_trip_instance' ? { pattern_id: 'pt1' } : table === 'pattern_stop' ? [{ pattern_id: 'pt1', arrival_offset: offset }] : []
+    fake = fakeSupabase(read)
+    await ask(trip(17, 'planned', '2026-12-10')) // 17:00–17:30, now 18:00
+    expect(crew()).toContain('is over')
+    document.body.innerHTML = ''
+    offset = 7200
+    await ask(trip(17, 'planned', '2026-12-10'))
+    expect(crew()).toContain('No driver is planned')
+  })
+
+  it.each(['planned_shift_trip', 'shift'])('when %s cannot be read: asks to tell the driver, and the trip can still be cancelled', async (table) => {
+    fake = fakeSupabase([], { [table]: { message: 'boom' } })
+    await ask(trip(7.5))
+    expect(crew()).toContain('Please let them know yourself')
+    expect(button('Cancel trip').disabled).toBe(false)
+  })
+
+  it('an answer for the trip asked about before is not shown', async () => {
+    let first!: (v: unknown) => void
+    const slow = new Promise((r) => { first = r })
+    let reads = 0
+    const from = fake.client.from
+    fake.client.from = ((table: string) => {
+      const chain = from(table) as Record<string, unknown>
+      if (table === 'planned_shift_trip' && ++reads === 1) chain.then = (resolve: (v: unknown) => unknown) => slow.then(resolve)
+      return chain
+    }) as never
+    const w = await ask(trip(7.5))
+    expect(crew()).toBe('Checking who of the crew is told…')
+    await w.setProps({ modelValue: trip(9) })
+    await flushPromises()
+    first({ data: null, error: { message: 'boom' } })
+    await flushPromises()
+    expect(crew()).toContain('No driver is planned')
+  })
+
   const notices = () => useState<{ text: string }[]>('notices').value.map(n => n.text)
 
   /** The next answer of end_trip_early. */
@@ -88,7 +155,7 @@ describe('TripCancel', () => {
     await flushPromises()
     expect(fake.client.rpc.mock.calls).toEqual([['end_trip_early', { p_trip_instance_id: 't7.5', p_only_planned: true }]])
     // Nothing is written past the function: it records who cancelled.
-    expect(fake.calls).toEqual([])
+    expect(fake.calls.filter(c => ['insert', 'update', 'upsert', 'delete'].includes(c.op))).toEqual([])
     expect(notices()).toHaveLength(1)
     expect(notices()[0]).toContain(said)
     expect(w.emitted('changed')).toHaveLength(1)
