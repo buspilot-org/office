@@ -140,7 +140,7 @@ test('the schedule says that the bus is not shown yet, and the route plans the d
   await patch(`/rest/v1/trip_instance?id=eq.${rec!.trip_instance_id}`, { status: 'active', started_at: new Date().toISOString() })
   await page.getByRole('dialog').getByRole('button', { name: '走行を取りやめる' }).click()
   // Notices are shown one after the other, 3 s each: those from above come first.
-  await expect(page.getByText('その間にバスが出発した可能性があります。')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('この走行の状況が変わったため、何も変更していません。')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('line-drive-end')).toHaveText('走行を終える')
   expect(await select('trip_instance', `id=eq.${rec!.trip_instance_id}&select=status`)).toEqual([{ status: 'active' }])
 })

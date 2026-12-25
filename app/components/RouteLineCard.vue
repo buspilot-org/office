@@ -146,7 +146,8 @@ async function endDrive() {
   const id = ending.value?.trip?.id
   if (!id || busy.value) return
   busy.value = true
-  const { outcome, error: err } = await endTrip(id, !endsRunning.value)
+  const running = endsRunning.value
+  const { outcome, error: err } = await endTrip(id, !running)
   busy.value = false
   if (err) return notify.error(err)
   if (outcome === 'cancelled') forget(ending.value?.id)
@@ -154,7 +155,8 @@ async function endDrive() {
   if (outcome === 'cancelled') notify.success(t('routeLine.calledOff'))
   else if (outcome === 'ended') notify.success(t('routeLine.ended'))
   else if (outcome === 'changed') notify.info(t('routeLine.driveChanged'))
-  else notify.info(t('routeLine.alreadyEnded'))
+  // Cancelled is also a drive that ended on the way.
+  else notify.info(t(outcome === 'alreadyCancelled' && !running ? 'routeLine.alreadyCalledOff' : 'routeLine.alreadyEnded'))
   await refresh()
 }
 </script>
