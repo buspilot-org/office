@@ -18,7 +18,8 @@ const name = ref('')
 const weekdays = ref<number[]>([0, 1, 2, 3, 4])
 const startDate = ref('')
 const endDate = ref('')
-const skipHolidays = ref(true)
+const mode = ref<HolidayMode>('skip')
+const HOLIDAY_MODES: readonly HolidayMode[] = ['skip', 'weekday', 'always']
 const busy = ref(false)
 
 watch(open, (isOpen) => {
@@ -28,15 +29,15 @@ watch(open, (isOpen) => {
   weekdays.value = c ? weekdaysToIndexes(c.weekdays) : [0, 1, 2, 3, 4]
   startDate.value = c?.start_date ?? ''
   endDate.value = c?.end_date ?? ''
-  skipHolidays.value = c?.skip_national_holidays ?? true
+  mode.value = c ? holidayMode(c) : 'skip'
 }, { immediate: true })
 
-// National holidays on the chosen weekdays in the validity range (exceptions
-// of the saved calendar decide their own dates).
+// National holidays in the validity range that the choice skips or serves
+// (exceptions of the saved calendar decide their own dates).
 const affectedHolidays = computed(() => {
   if (!startDate.value || !endDate.value || endDate.value < startDate.value) return []
   return holidaysInService(
-    { weekdays: indexesToWeekdays(weekdays.value), start_date: startDate.value, end_date: endDate.value },
+    { weekdays: indexesToWeekdays(weekdays.value), start_date: startDate.value, end_date: endDate.value, ...holidayColumns(mode.value) },
     props.calendar?.calendar_exception ?? [],
     props.holidays,
   )
@@ -52,7 +53,7 @@ async function save() {
     weekdays: indexesToWeekdays(weekdays.value),
     start_date: startDate.value,
     end_date: endDate.value,
-    skip_national_holidays: skipHolidays.value,
+    ...holidayColumns(mode.value),
   }
   const { error } = props.calendar
     ? await supabase.from('service_calendar').update(values).eq('id', props.calendar.id)
@@ -78,18 +79,20 @@ async function save() {
           <v-text-field v-model="startDate" type="date" :label="t('schedule.calendars.from')" />
           <v-text-field v-model="endDate" type="date" :label="t('schedule.calendars.to')" :error-messages="endDate && startDate && endDate < startDate ? [t('schedule.calendars.endBeforeStart')] : []" />
         </div>
-        <v-switch v-model="skipHolidays" color="primary" :label="t('schedule.calendars.skipHolidays')" hide-details />
+        <v-radio-group v-model="mode" color="primary" :label="t('schedule.calendars.holidays')" hide-details data-testid="calendar-holiday-mode">
+          <v-radio v-for="m in HOLIDAY_MODES" :key="m" :value="m" :label="t(`schedule.calendars.holidayMode.${m}`)" />
+        </v-radio-group>
         <div v-if="affectedHolidays.length > 0" class="mt-2" data-testid="dialog-holidays">
           <div class="text-body-2 mb-1">
-            {{ skipHolidays ? t('schedule.calendars.holidaysSkipped', { n: affectedHolidays.length }) : t('schedule.calendars.holidaysServed', { n: affectedHolidays.length }) }}
+            {{ mode === 'skip' ? t('schedule.calendars.holidaysSkipped', { n: affectedHolidays.length }) : t('schedule.calendars.holidaysServed', { n: affectedHolidays.length }) }}
           </div>
           <div class="d-flex flex-wrap ga-1">
-            <v-chip v-for="h in affectedHolidays" :key="h.date" size="small" variant="tonal" :color="skipHolidays ? 'error' : 'success'" class="tabular">
+            <v-chip v-for="h in affectedHolidays" :key="h.date" size="small" variant="tonal" :color="mode === 'skip' ? 'error' : 'success'" class="tabular">
               {{ h.date }} {{ text(h.name) }}
             </v-chip>
           </div>
         </div>
-        <div v-else-if="startDate && endDate" class="text-caption text-medium-emphasis mt-2">{{ t('schedule.calendars.noHolidaysInRange') }}</div>
+        <div v-else-if="startDate && endDate" class="text-caption text-medium-emphasis mt-2">{{ mode === 'always' ? t('schedule.calendars.noHolidaysAtAll') : t('schedule.calendars.noHolidaysInRange') }}</div>
       </v-card-text>
       <v-card-actions>
         <v-spacer />

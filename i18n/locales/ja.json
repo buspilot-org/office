@@ -275,16 +275,28 @@
       "from": "開始日",
       "to": "終了日",
       "endBeforeStart": "開始日以降の日付にしてください。",
-      "skipHolidays": "祝日は運休",
-      "noHolidays": "祝日運休",
+      "noWeekdays": "曜日なし",
+      "holidays": "祝日",
+      "holidayMode": {
+        "skip": "運休する",
+        "weekday": "曜日どおりに運行する",
+        "always": "曜日に関係なく運行する（土日祝ダイヤなど）"
+      },
+      "holidaySummary": {
+        "skip": "祝日運休",
+        "weekday": "祝日も曜日どおり運行",
+        "always": "祝日も運行",
+        "only": "祝日のみ運行"
+      },
       "tripCount": "{n}便",
       "inUse": "このカレンダーを使う便があります",
       "empty": "運行カレンダーはまだありません",
-      "runsOnHolidays": "祝日も運行",
       "holidaysSkipped": "運休になる祝日（{n} 日）",
       "holidaysServed": "運行する祝日（{n} 日）",
       "holidayExceptionHint": "特定の祝日だけ運行するには、その日を「追加運行」の例外にします。",
-      "noHolidaysInRange": "この期間の運行曜日に祝日はありません。"
+      "holidayRemovedHint": "特定の祝日だけ運休にするには、その日を「運休」の例外にします。",
+      "noHolidaysInRange": "この期間の運行曜日に祝日はありません。",
+      "noHolidaysAtAll": "この期間に祝日はありません。"
     },
     "exceptions": {
       "title": "例外",
@@ -387,7 +399,7 @@
     "weekdays": "曜日",
     "from": "この日から（任意）",
     "until": "この日まで（任意）",
-    "tripsDecide": "選んだ便が運休する日や祝日は、予定も入りません。",
+    "tripsDecide": "選んだ便が運行しない日は、予定も入りません。",
     "skipHolidays": "祝日は予定を入れない",
     "saved": "保存しました。2 週間先までの配車に入りました。",
     "deleted": "削除しました。これからの予定も配車から消えました。",

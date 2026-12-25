@@ -159,6 +159,11 @@ const previewTrips = computed(() => {
 
 /** National holidays that fall on a calendar's service days (skipped or served). */
 const calendarHolidays = (c: CalendarRow) => holidaysInService(c, c.calendar_exception, holidays.value ?? [])
+/** "also on national holidays", or "only" for a calendar without weekdays. */
+function holidaySummary(c: CalendarRow) {
+  const mode = holidayMode(c)
+  return t(`schedule.calendars.holidaySummary.${mode === 'always' && c.weekdays === 0 ? 'only' : mode}`)
+}
 const holidayLabel = (h: NationalHoliday) => `${h.date} ${text(h.name)}`
 
 const weekdayLabels = (mask: number) => weekdaysToIndexes(mask).map(i => t(`weekday.short.${i}`)).join(' ')
@@ -227,9 +232,10 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
         <v-card v-for="c in calendars" :key="c.id" border flat class="mb-4" data-testid="calendar-card">
           <v-card-item :title="c.name">
             <v-card-subtitle class="text-wrap">
-              {{ weekdayLabels(c.weekdays) }} · {{ rangeLabel(c.start_date, c.end_date) }}
-              <template v-if="c.skip_national_holidays"> · {{ t('schedule.calendars.noHolidays') }}</template>
-              <template v-else> · {{ t('schedule.calendars.runsOnHolidays') }}</template>
+              <template v-if="c.weekdays">{{ weekdayLabels(c.weekdays) }} · </template>
+              <template v-else-if="holidayMode(c) !== 'always'">{{ t('schedule.calendars.noWeekdays') }} · </template>
+              {{ rangeLabel(c.start_date, c.end_date) }}
+              · {{ holidaySummary(c) }}
               · {{ t('schedule.calendars.tripCount', { n: tripsUsing(c.id) }) }}
             </v-card-subtitle>
             <template #append>
@@ -248,7 +254,7 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
           <v-card-text>
             <div v-if="calendarHolidays(c).length > 0" class="mb-3" data-testid="calendar-holidays">
               <div class="text-subtitle-2 mb-1">
-                {{ c.skip_national_holidays ? t('schedule.calendars.holidaysSkipped', { n: calendarHolidays(c).length }) : t('schedule.calendars.holidaysServed', { n: calendarHolidays(c).length }) }}
+                {{ holidayMode(c) === 'skip' ? t('schedule.calendars.holidaysSkipped', { n: calendarHolidays(c).length }) : t('schedule.calendars.holidaysServed', { n: calendarHolidays(c).length }) }}
               </div>
               <div class="d-flex flex-wrap ga-1">
                 <v-chip
@@ -256,13 +262,13 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
                   :key="h.date"
                   size="small"
                   variant="tonal"
-                  :color="c.skip_national_holidays ? 'error' : 'success'"
+                  :color="holidayMode(c) === 'skip' ? 'error' : 'success'"
                   class="tabular"
                 >
                   {{ holidayLabel(h) }}
                 </v-chip>
               </div>
-              <div class="text-caption text-medium-emphasis mt-1">{{ t('schedule.calendars.holidayExceptionHint') }}</div>
+              <div class="text-caption text-medium-emphasis mt-1">{{ holidayMode(c) === 'skip' ? t('schedule.calendars.holidayExceptionHint') : t('schedule.calendars.holidayRemovedHint') }}</div>
             </div>
             <div class="text-subtitle-2 mb-1">{{ t('schedule.exceptions.title') }}</div>
             <v-table density="compact">

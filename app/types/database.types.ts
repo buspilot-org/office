@@ -1317,14 +1317,14 @@ isOneToOne: false
                   ]
                 },"service_calendar": {
                   Row: {
-                    "created_at": string,"end_date": string,"gtfs_id": string | null,"id": string,"name": string,"operator_id": string,"skip_national_holidays": boolean,"start_date": string,"updated_at": string,"weekdays": number
+                    "created_at": string,"end_date": string,"gtfs_id": string | null,"id": string,"name": string,"operator_id": string,"run_on_national_holidays": boolean,"skip_national_holidays": boolean,"start_date": string,"updated_at": string,"weekdays": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"end_date": string,"gtfs_id"?: string | null,"id"?: string,"name": string,"operator_id": string,"skip_national_holidays"?: boolean,"start_date": string,"updated_at"?: string,"weekdays": number
+                    "created_at"?: string,"end_date": string,"gtfs_id"?: string | null,"id"?: string,"name": string,"operator_id": string,"run_on_national_holidays"?: boolean,"skip_national_holidays"?: boolean,"start_date": string,"updated_at"?: string,"weekdays": number
                   }
                   Update: {
-                    "created_at"?: string,"end_date"?: string,"gtfs_id"?: string | null,"id"?: string,"name"?: string,"operator_id"?: string,"skip_national_holidays"?: boolean,"start_date"?: string,"updated_at"?: string,"weekdays"?: number
+                    "created_at"?: string,"end_date"?: string,"gtfs_id"?: string | null,"id"?: string,"name"?: string,"operator_id"?: string,"run_on_national_holidays"?: boolean,"skip_national_holidays"?: boolean,"start_date"?: string,"updated_at"?: string,"weekdays"?: number
                   }
                   Relationships: [
                     {
