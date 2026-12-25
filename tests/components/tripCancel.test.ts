@@ -91,6 +91,36 @@ describe('TripCancel', () => {
     expect(crew()).not.toContain('鈴木')
   })
 
+  const planned = (user_id: string) => (table: string) => table === 'planned_shift_trip' ? [{ planned_shift: { id: 'p1', user_id } }] : []
+  it('a name that is not known: no ID, but the crew of the trip', async () => {
+    fake = fakeSupabase(planned('u1'))
+    fake.client.rpc.mockResolvedValue({ data: [{ user_id: 'u1', display_name: null, role: 'driver', email: null, is_me: false }], error: null } as never)
+    await ask(trip(7.5))
+    expect(crew()).toContain('The crew of this trip is told')
+  })
+
+  it('support may not read the staff list: no names', async () => {
+    fake = fakeSupabase(planned('u1'))
+    fake.client.rpc.mockResolvedValue({ data: null, error: { message: 'not allowed' } } as never)
+    await ask(trip(7.5))
+    expect(crew()).toContain('The crew of this trip is told')
+  })
+
+  it('somebody no longer on the staff is not told', async () => {
+    fake = fakeSupabase(planned('u9'))
+    staff(['u1', '田中'])
+    await ask(trip(7.5))
+    expect(crew()).toContain('No driver is planned')
+  })
+
+  it('says when you are on the crew yourself', async () => {
+    useState<unknown>('supabase_user').value = { sub: 'me' }
+    fake = fakeSupabase(planned('me'))
+    await ask(trip(7.5))
+    useState<unknown>('supabase_user').value = null
+    expect(crew()).toBe('You are on the crew of this trip, so nobody else in the crew is told.')
+  })
+
   it('says when no driver is planned', async () => {
     await ask(trip(7.5))
     expect(crew()).toBe('No driver is planned for this trip, so no driver is told.')
@@ -126,7 +156,7 @@ describe('TripCancel', () => {
       return chain
     }) as never
     const w = await ask(trip(7.5))
-    expect(crew()).toBe('Checking who of the crew is told…')
+    expect(crew()).toBe('Checking who in the crew will be told…')
     await w.setProps({ modelValue: trip(9) })
     await flushPromises()
     first({ data: null, error: { message: 'boom' } })

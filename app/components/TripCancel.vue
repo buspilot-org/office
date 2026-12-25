@@ -46,7 +46,11 @@ const crew = useCancelCrew(trip, () => props.today)
 const crewText = computed(() => {
   const c = crew.value
   if (!c) return t('today.crewChecking')
-  if (c.kind === 'told') return t('today.crewTold', { names: c.names.map(name => t('today.crewName', { name })).join(t('today.crewAnd')) }, c.names.length)
+  if (c.kind === 'told') {
+    if (!c.names) return t('today.crewToldUnnamed')
+    const names = new Intl.ListFormat(locale.value).format(c.names.map(name => t('today.crewName', { name })))
+    return t('today.crewTold', { names }, c.names.length)
+  }
   return t(({ nobody: 'today.crewNobody', you: 'today.crewYou', over: 'today.crewOver', failed: 'today.crewUnknown' } as const)[c.kind])
 })
 

@@ -30,8 +30,10 @@ export function cancelCrew({ plan, open, vehicleId, today, over, me }: CancelCre
   // come.
   const onBus = (s: OpenShift) => today && !!vehicleId && s.vehicle_id === vehicleId
     && (!plan?.user_id || plan.started || s.crew.includes(plan.user_id))
+  // The plan's own shift first; without a plan, one started without a plan.
+  const first = (s: OpenShift) => Number(s.planned_shift_id === (plan?.id ?? null))
   const shift = open.filter(s => fromPlan(s) || onBus(s))
-    .sort((a, b) => Number(fromPlan(b)) - Number(fromPlan(a)) || b.started_at.localeCompare(a.started_at))[0]
+    .sort((a, b) => first(b) - first(a) || b.started_at.localeCompare(a.started_at))[0]
   const people = shift?.crew.length ? shift.crew : plan?.user_id ? [plan.user_id] : []
   if (people.length === 0) return { kind: 'nobody' }
   // Whoever is on the bus themselves is taken as the crew cancelling its own trip.

@@ -18,6 +18,7 @@ describe('cancelCrew', () => {
     ['the plan\'s shift goes before a newer one on the bus', { plan: plan('a', true), open: [shift({ crew: ['z'], started_at: '2026-12-25T09:00:00Z' }), shift({ planned_shift_id: 'p1', crew: ['a'] })] }, told('a')],
     ['no plan: the crew on its bus today', { open: [shift()] }, told('a')],
     ['… the newer of two shifts', { open: [shift({ crew: ['a'] }), shift({ crew: ['b'], started_at: '2026-12-25T01:00:00Z' })] }, told('b')],
+    ['… but first one started without a plan, as the server does', { open: [shift({ crew: ['a'] }), shift({ crew: ['b'], started_at: '2026-12-25T01:00:00Z', planned_shift_id: 'p2' })] }, told('a')],
     ['… not for tomorrow', { open: [shift()], today: false }, { kind: 'nobody' }],
     ['… not without a bus', { open: [shift({ vehicle_id: null })], vehicleId: null }, { kind: 'nobody' }],
     ['a colleague has yet to come: not the crew on the bus now', { plan: plan('b'), open: [shift()] }, told('b')],

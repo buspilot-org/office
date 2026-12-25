@@ -11,14 +11,15 @@ interface ShiftRow {
 
 /**
  * Who would be told that this timetable trip is cancelled (server#513), with
- * their names. `null` while it is read, `failed` when that did not work.
+ * their names (`names` null: somebody's is not known). `null` while it is
+ * read, `failed` when that did not work.
  */
 export function useCancelCrew(trip: Ref<TomorrowTripRow | null>, today: () => string) {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
   const op = useOperator()
   const staffNames = useStaffNames()
-  const crew = shallowRef<{ kind: Exclude<CancelCrew['kind'], 'told'> | 'failed' } | { kind: 'told', names: string[] } | null>(null)
+  const crew = shallowRef<{ kind: Exclude<CancelCrew['kind'], 'told'> | 'failed' } | { kind: 'told', names: string[] | null } | null>(null)
 
   async function read(i: TomorrowTripRow, operatorId: string, isStale: () => boolean): Promise<void> {
     const vehicleId = i.vehicle_id ?? i.usual?.vehicle_id ?? null
@@ -44,9 +45,18 @@ export function useCancelCrew(trip: Ref<TomorrowTripRow | null>, today: () => st
       over,
       me: user.value?.sub ?? null,
     })
-    if (answer.kind === 'told') await staffNames.ensureNames(operatorId, answer.userIds, isStale)
     if (isStale()) return
-    crew.value = answer.kind === 'told' ? { kind: 'told', names: answer.userIds.map(id => staffNames.label(id)) } : answer
+    if (answer.kind !== 'told') {
+      crew.value = answer
+      return
+    }
+    // Read fresh: the server leaves out people who are no longer staff.
+    // Support may not read the list, and gets no names.
+    const known = await staffNames.load(operatorId, isStale, { fresh: true, pastStaff: false })
+    if (isStale()) return
+    const people = known ? answer.userIds.filter(id => staffNames.staff.value.some(s => s.user_id === id)) : answer.userIds
+    if (people.length === 0) crew.value = { kind: 'nobody' }
+    else crew.value = { kind: 'told', names: known && people.every(id => staffNames.names.value.has(id)) ? people.map(id => staffNames.label(id)) : null }
   }
 
   // Only a trip whose start has passed can be over; its last stop says when.
