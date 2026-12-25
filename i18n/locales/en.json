@@ -651,6 +651,20 @@
       "noBusToday": "No bus today",
       "minutes": "Minutes",
       "delay": "Delayed by about … minutes"
+    },
+    "changedMeanwhile": "This post was changed while you had it open. What you entered was not used. Below is the post as it is now. Read it, then save again.",
+    "yourText": "Show the text you had entered",
+    "deletedMeanwhile": "This post was deleted while you had it open.",
+    "notAllowed": "It could not be saved. You may no longer be allowed to edit this post.",
+    "api": {
+      "by": "API: {name}",
+      "from": "This notice came in with the API key “{name}”.",
+      "readFirst": "When you publish it, riders get exactly what is below. Read it before you publish.",
+      "waiting": "{n} draft is waiting to be published | {n} drafts are waiting to be published",
+      "waitingHint": "Another system sent them with an API key. Riders get them only once you publish them. You can delete the ones you don’t need in the list below.",
+      "read": "Read and publish",
+      "waitingMore": "The newest {n} are shown.",
+      "release": "Publish this"
     }
   },
   "links": {

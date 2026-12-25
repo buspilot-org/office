@@ -1,6 +1,11 @@
 <script setup lang="ts">
 // Write or edit a post. Title and body per operator language; machine
 // translation is a hook for later (utils/translate.ts).
+//
+// A post is saved and published only as it was read (office#209): the
+// server's updated_at goes along. When someone, or a system with an API key,
+// changed the post meanwhile, nothing is saved; the form shows it as it is
+// now, and the person decides again.
 import type { Database } from '~/types/database.types'
 
 type T = Database['public']['Tables']
@@ -8,6 +13,8 @@ type PostRow = T['post']['Row']
 
 const props = defineProps<{
   post: PostRow | null
+  /** The post came through the public API: the name of the key that sent it. */
+  apiKeyName?: string | null
   audiences: { id: string, name: unknown }[]
   routes: { id: string, name: unknown }[]
 }>()
@@ -38,13 +45,24 @@ const busy = ref(false)
 const pushed = ref<{ recipients: number | null } | null>(null)
 const pushLoading = ref(false)
 let pushLoad = 0
-// A new post saved as a draft whose publishing failed: saving again updates
+// The post as it was read or last saved here; null: not saved yet. A new
+// post whose publishing failed is one from then on, so saving again updates
 // it instead of adding a second one.
-const createdId = ref<string | null>(null)
+const current = shallowRef<PostRow | null>(null)
+/** The post was changed meanwhile, and the form shows the new version. */
+const changedMeanwhile = ref(false)
+/** What was typed before that, to copy from. */
+const typed = ref('')
 
 watch(open, (isOpen) => {
   if (!isOpen) return
-  const p = props.post
+  changedMeanwhile.value = false
+  typed.value = ''
+  fill(props.post)
+}, { immediate: true })
+
+function fill(p: PostRow | null) {
+  current.value = p
   const tz = op.timezone.value
   title.value = i18nFormValue(p?.title, op.languages.value)
   body.value = i18nFormValue(p?.body, op.languages.value)
@@ -57,9 +75,8 @@ watch(open, (isOpen) => {
   category.value = p?.category ?? 'general'
   pushed.value = null
   pushLoading.value = false
-  createdId.value = null
   if (p) void loadPush(p.id)
-}, { immediate: true })
+}
 
 async function loadPush(postId: string) {
   const load = ++pushLoad
@@ -68,7 +85,7 @@ async function loadPush(postId: string) {
   if (load !== pushLoad) return
   pushLoading.value = false
   // Without the row (or if it cannot be read) the switch works as before.
-  if (open.value && props.post?.id === postId) pushed.value = data
+  if (open.value && current.value?.id === postId) pushed.value = data
 }
 const pushHint = computed(() => {
   if (!pushed.value) return t('news.sendPushHint')
@@ -140,7 +157,7 @@ const valid = computed(() =>
 function publishedForSave(): { published_at?: string | null } {
   if (publish.value === 'draft') return { published_at: null }
   if (publish.value === 'at') return { published_at: scheduledIso.value }
-  const stored = props.post?.published_at
+  const stored = current.value?.published_at
   if (!stored) return { published_at: null }
   if (expiresIso.value && new Date(expiresIso.value) <= new Date(stored)) return { published_at: null }
   return {}
@@ -152,6 +169,42 @@ function saveError(error: { code?: string, message?: string }) {
   if (error.code === '23514' && error.message?.includes('post_check')) return notify.problem(t('news.expiryBeforePublish'))
   notify.error(error)
 }
+
+// In the order of the languages' codes: the database keeps its own order.
+const plainText = (value: unknown) => Object.entries(cleanI18nText(value) ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v).join('\n')
+
+// Someone else was first: nothing of this save went out. Show the post as it
+// is now. Back to "Draft" for a draft, so publishing is a new decision.
+async function showCurrent(read: PostRow) {
+  const { data, error } = await supabase.from('post').select('*').eq('id', read.id).maybeSingle()
+  busy.value = false
+  if (!open.value || current.value?.id !== read.id) return
+  if (error) return notify.error(error)
+  if (!data) {
+    notify.problem(t('news.deletedMeanwhile'))
+    open.value = false
+    emit('saved')
+    return
+  }
+  // The same version, so the server let nothing be changed: no longer an editor.
+  if (data.updated_at === read.updated_at) return notify.problem(t('news.notAllowed'))
+  const mine = [plainText(title.value), plainText(body.value)].join('\n\n')
+  const before = [plainText(read.title), plainText(read.body)].join('\n\n')
+  if (mine !== before) typed.value = mine
+  changedMeanwhile.value = true
+  fill(data)
+  emit('saved')
+  await nextTick()
+  notice.value?.$el?.scrollIntoView?.({ block: 'nearest' })
+}
+// A draft from the API can go out with one click, once it was read. Not when
+// it changed under the reader's eyes: then the choice is made again above.
+const canRelease = computed(() => !!props.apiKeyName && !!current.value && !current.value.published_at && publish.value === 'draft' && !changedMeanwhile.value)
+function release() {
+  publish.value = 'now'
+  return save()
+}
+const notice = ref<{ $el?: HTMLElement } | null>(null)
 
 async function save() {
   if (busy.value || !valid.value || !op.currentId.value) return
@@ -168,30 +221,33 @@ async function save() {
     send_push: sendPush.value,
     category: category.value,
   }
-  const existingId = props.post?.id ?? createdId.value
-  let postId = existingId
-  if (existingId) {
-    const { error } = await supabase.from('post').update(values).eq('id', existingId)
+  const read = current.value
+  if (read) {
+    const { data, error } = await supabase.from('post').update(values).eq('id', read.id).eq('updated_at', read.updated_at).select('*').maybeSingle()
     if (error) {
       busy.value = false
       return saveError(error)
     }
+    if (!data) return showCurrent(read)
+    current.value = data
   }
   else {
-    const { data, error } = await supabase.from('post').insert({ ...values, operator_id: op.currentId.value }).select('id').single()
+    const { data, error } = await supabase.from('post').insert({ ...values, operator_id: op.currentId.value }).select('*').single()
     if (error) {
       busy.value = false
       return saveError(error)
     }
-    postId = data.id
+    current.value = data
   }
-  if (publish.value === 'now' && postId) {
-    const { error } = await supabase.rpc('publish_post_now', { p_post: postId })
+  const saved = current.value
+  if (publish.value === 'now' && saved) {
+    const { error } = await supabase.rpc('publish_post_now', { p_post: saved.id, p_updated_at: saved.updated_at })
+    // Changed between the two calls: the server published nothing.
+    if (error?.code === 'BP409') return showCurrent(saved)
     if (error) {
       // Saved, not published. The list shows the saved state, and saving
       // again from this dialog updates the same post.
       busy.value = false
-      if (!props.post) createdId.value = postId
       emit('saved')
       saveError(error)
       // Saved as a draft (new posts, drafts, or an expiry before the stored
@@ -211,6 +267,17 @@ async function save() {
   <v-dialog v-model="open" max-width="720" scrollable>
     <v-card :title="post ? t('news.edit') : t('news.new')">
       <v-card-text>
+        <v-alert v-if="changedMeanwhile" ref="notice" type="warning" variant="tonal" class="mb-4" role="alert" data-testid="post-changed">
+          {{ t('news.changedMeanwhile') }}
+          <details v-if="typed" class="mt-2">
+            <summary>{{ t('news.yourText') }}</summary>
+            <div class="typed mt-1" data-testid="post-typed">{{ typed }}</div>
+          </details>
+        </v-alert>
+        <v-alert v-if="post && apiKeyName" type="info" variant="tonal" density="compact" icon="mdi-key-variant" class="mb-4" data-testid="post-api">
+          <div>{{ t('news.api.from', { name: apiKeyName }) }}</div>
+          <div v-if="current && !current.published_at">{{ t('news.api.readFirst') }}</div>
+        </v-alert>
         <div v-if="!post" class="mb-4" data-testid="post-templates">
           <div class="text-body-2 mb-2">{{ t('news.templates.title') }}</div>
           <div class="d-flex flex-wrap align-center ga-2">
@@ -256,8 +323,16 @@ async function save() {
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="open = false">{{ t('common.cancel') }}</v-btn>
-        <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
+        <v-btn color="primary" :variant="canRelease ? 'text' : 'flat'" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
+        <v-btn v-if="canRelease" color="primary" variant="flat" :disabled="!valid || busy" data-testid="post-release" @click="release">{{ t('news.api.release') }}</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+.typed {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
