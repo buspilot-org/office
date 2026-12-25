@@ -1,5 +1,6 @@
 // The Today page's own wiring for cancelling a timetable trip (office#225):
 // who gets the action on today's and tomorrow's trips, and for which trips.
+// And for extra trips: cancel one not started, end a running one (office#228).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
@@ -17,13 +18,13 @@ const { client } = fakeSupabase((table, ops) => {
   if (table !== 'staff_trip_instance' || ops.some(o => o.op === 'gt')) return []
   return ops.some(o => o.op === 'range')
     ? [trip('tomorrow', 'planned', 'scheduled', '2026-12-11')]
-    : [trip('planned', 'planned'), trip('running', 'active'), trip('gone', 'cancelled'), trip('extra', 'planned', 'live')]
+    : [trip('planned', 'planned'), trip('running', 'active'), trip('gone', 'cancelled'), trip('extra', 'planned', 'live'), trip('extra-running', 'active', 'live')]
 })
 mockNuxtImport('useSupabaseClient', () => () => client)
 mockNuxtImport('useSupabaseUser', () => () => ref({ sub: 'me' }))
 mockNuxtImport('useStaffStream', () => () => ({ live: ref(true) }))
 const messages = { template: '<div />', methods: { changed() {}, refresh() {} } }
-const stubs = { FirstSteps: true, LinesToCheck: messages, CrewToday: messages, LiveTripDialog: true, PastTripPicker: true, TripCancel: true }
+const stubs = { FirstSteps: true, LinesToCheck: messages, CrewToday: messages, LiveTripDialog: true, PastTripPicker: true, TripCancel: true, LiveTripEnd: true }
 
 async function mount(role: string) {
   forgetReferences()
@@ -47,7 +48,7 @@ describe('Today: cancelling a timetable trip', () => {
 
   it('an editor can cancel the planned timetable trip of today and of tomorrow, nothing else', async () => {
     const w = await mount('editor')
-    expect(w.get('[data-testid="vehicle-card"]').findAll('tbody tr')).toHaveLength(4)
+    expect(w.get('[data-testid="vehicle-card"]').findAll('tbody tr')).toHaveLength(5)
     expect(w.get('[data-testid="vehicle-card"]').findAll('[data-testid="cancel-trip"]')).toHaveLength(1)
     expect(w.findAll('[data-testid="cancel-trip"]')).toHaveLength(2)
     await w.get('[data-testid="vehicle-card"] [data-testid="cancel-trip"]').trigger('click')
@@ -59,9 +60,29 @@ describe('Today: cancelling a timetable trip', () => {
 
   it('a driver sees both days without the action', async () => {
     const w = await mount('driver')
-    expect(w.findAll('[data-testid="vehicle-card"] tbody tr')).toHaveLength(4)
+    expect(w.findAll('[data-testid="vehicle-card"] tbody tr')).toHaveLength(5)
     expect(w.findAll('[data-testid="tomorrow-trip"]')).toHaveLength(1)
     expect(w.find('[data-testid="cancel-trip"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('an extra trip is cancelled before it starts, and ended by owners and editors while it runs', async () => {
+    const w = await mount('editor')
+    const extra = w.get('[data-testid="live-trips"]')
+    const dialog = w.findComponent({ name: 'LiveTripEnd' })
+    expect(extra.findAll('[data-testid="cancel-live-trip"]')).toHaveLength(1)
+    await extra.get('[data-testid="cancel-live-trip"]').trigger('click')
+    expect(dialog.props('modelValue')).toMatchObject({ id: 'extra' })
+    expect(extra.findAll('[data-testid="end-live-trip"]')).toHaveLength(1)
+    await extra.get('[data-testid="end-live-trip"]').trigger('click')
+    expect(dialog.props('modelValue')).toMatchObject({ id: 'extra-running' })
+    w.unmount()
+  })
+
+  it('a driver can cancel an extra trip, but not end a running one', async () => {
+    const w = await mount('driver')
+    expect(w.findAll('[data-testid="cancel-live-trip"]')).toHaveLength(1)
+    expect(w.find('[data-testid="end-live-trip"]').exists()).toBe(false)
     w.unmount()
   })
 })
