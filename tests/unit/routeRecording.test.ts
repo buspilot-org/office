@@ -66,6 +66,7 @@ describe('refusals', () => {
   })
   it('of a new drive; limits keep their own message', () => {
     expect(planDriveError({ code: 'P0002', message: 'pattern not found' })).toBe('gone')
+    expect(planDriveError({ code: 'P0002', message: 'vehicle not found' })).toBe('busGone')
     expect(planDriveError({ code: '55000', message: 'pattern archived' })).toBe('archived')
     expect(planDriveError({ code: '22023', message: 'the pattern needs at least two stops' })).toBe('tooFew')
     expect(planDriveError({ code: '42501' })).toBe('notAllowed')

@@ -39,13 +39,22 @@ async function patch(path: string, body: unknown) {
   expect(res.ok, await res.clone().text()).toBe(true)
 }
 
+/** The lines made here: they stay in the database without their recordings and route. */
+const usedLines = new Set<string>()
+async function noteLines() {
+  const rows = await select<{ shape_id: string }>('route_recording', `operator_id=eq.${OPERATOR_ID}&shape_id=not.is.null&select=shape_id,pattern:trip_pattern!inner(route!inner(name))&pattern.route.name->>ja=like.${like}`)
+  for (const r of rows) usedLines.add(r.shape_id)
+}
+
 async function cleanUp() {
   const vehicles = await select<{ id: string }>('vehicle', `name=like.${like}&operator_id=eq.${OPERATOR_ID}&select=id`)
   for (const v of vehicles) {
     await api(`/rest/v1/trip_instance?vehicle_id=eq.${v.id}`, { method: 'DELETE' })
     await api(`/rest/v1/recent_position?vehicle_id=eq.${v.id}`, { method: 'DELETE' })
   }
+  await noteLines()
   await api(`/rest/v1/route?name->>ja=like.${like}&operator_id=eq.${OPERATOR_ID}`, { method: 'DELETE' })
+  for (const id of usedLines) await api(`/rest/v1/shape?id=eq.${id}`, { method: 'DELETE' })
   await api(`/rest/v1/stop?name->>ja=like.${like}&operator_id=eq.${OPERATOR_ID}`, { method: 'DELETE' })
   for (const v of vehicles) await api(`/rest/v1/vehicle?id=eq.${v.id}`, { method: 'DELETE' })
 }
@@ -215,5 +224,9 @@ test('on a phone, in English and Japanese', async ({ page, context, baseURL }) =
   await shot(page, 'review-phone')
   await dialog.getByRole('button', { name: '閉じる' }).click()
   // A pattern with recordings of its line can be deleted, its recordings with it.
-  await api(`/rest/v1/trip_pattern?id=eq.${morning}`, { method: 'DELETE' })
+  await noteLines()
+  expect(usedLines.size).toBeGreaterThan(0)
+  const gone = await asUser(await tokenOf(OWNER_STATE), `/rest/v1/trip_pattern?id=eq.${outbound}`, { method: 'DELETE' })
+  expect(gone.ok, await gone.clone().text()).toBe(true)
+  expect(await select('route_recording', `pattern_id=eq.${outbound}&select=id`)).toEqual([])
 })

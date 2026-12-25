@@ -6,6 +6,8 @@
 // - timetable trips: removed on the Schedule page first;
 // - runs (extra trips, or runs of a trip that moved to another pattern):
 //   kept as a record, so the pattern stays;
+// - a drive for its line that is planned or running (office#219): called off
+//   first, or the crew would drive for nothing.
 // Its stop list and the recordings of its line go with it (office#219); the
 // stops themselves stay. When runs keep the pattern, staff can stop using it
 // instead (archive, office#55, PatternArchive).
@@ -22,19 +24,21 @@ const checking = ref(false)
 const busy = ref(false)
 const confirm = ref(false)
 const blocked = ref(false)
-const use = ref({ timetable: 0, runs: 0 })
+const use = ref({ timetable: 0, runs: 0, drives: 0 })
 const archived = computed(() => !!props.pattern.archived_at)
-const inUse = (u: typeof use.value) => u.timetable > 0 || u.runs > 0
+const inUse = (u: typeof use.value) => u.timetable > 0 || u.runs > 0 || u.drives > 0
 
 /** What a delete would take with it or cannot do without. */
 async function patternUse(id: string) {
   const count = { count: 'exact', head: true } as const
-  const [trips, runs] = await Promise.all([
+  const [trips, runs, drives] = await Promise.all([
     supabase.from('trip').select('id', count).eq('pattern_id', id),
     supabase.from('trip_instance').select('id', count).eq('pattern_id', id),
+    // An archived pattern's page offers no way to call one off.
+    archived.value ? 0 : openDrives(supabase, id),
   ])
   for (const r of [trips, runs]) if (r.error) throw r.error
-  return { timetable: trips.count ?? 0, runs: runs.count ?? 0 }
+  return { timetable: trips.count ?? 0, runs: runs.count ?? 0, drives }
 }
 
 async function ask() {
@@ -98,11 +102,12 @@ async function remove() {
         <!-- A timetable trip's runs are part of it: name them only when no trip is left. -->
         <p v-if="use.timetable > 0" class="mb-3">{{ t('patterns.usedByTimetable', { n: use.timetable }, use.timetable) }}</p>
         <p v-else-if="use.runs > 0" class="mb-3">{{ t('patterns.usedByRuns', { n: use.runs }, use.runs) }}</p>
-        <p v-if="use.timetable === 0 && !archived" class="mt-3">{{ t('patterns.archiveInstead') }}</p>
+        <p v-else class="mb-3">{{ t('patterns.usedByDrive') }}</p>
+        <p v-if="use.timetable === 0 && use.runs > 0 && !archived" class="mt-3">{{ t('patterns.archiveInstead') }}</p>
       </v-card-text>
       <v-card-actions>
         <v-btn v-if="use.timetable > 0" variant="text" prepend-icon="mdi-timetable" :to="`/schedule?pattern=${pattern.id}`">{{ t('patterns.openSchedule') }}</v-btn>
-        <PatternArchive v-else-if="!archived" :pattern="pattern" variant="tonal" @archived="blocked = false; emit('archived')" />
+        <PatternArchive v-else-if="use.runs > 0 && !archived" :pattern="pattern" variant="tonal" @archived="blocked = false; emit('archived')" />
         <v-spacer />
         <v-btn color="primary" variant="flat" @click="blocked = false">{{ t('common.close') }}</v-btn>
       </v-card-actions>

@@ -167,10 +167,25 @@ describe('the route page', () => {
     await vi.advanceTimersByTimeAsync(3_000)
     expect(reads()).toBe(2)
     expect(byId('line-review')).toHaveLength(1)
+    expect(w.emitted('changed')).toBeUndefined()
+    // Someone else uses the line: the page reads its patterns again.
+    rows.route_recording = []
+    onChange(['trips'], false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(reads()).toBe(3)
+    expect(w.emitted('changed')).toHaveLength(1)
     await w.setProps({ patterns: [lined], pattern: lined } as never)
     onChange(['trips'], false)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(reads()).toBe(2)
+    expect(reads()).toBe(3)
+  })
+
+  it('offers no drive while it does not know which are planned', async () => {
+    errors.route_recording = { message: 'offline' }
+    await mount()
+    expect(byId('route-line-failed')).toHaveLength(1)
+    expect(byId('line-missing')).toHaveLength(0)
+    expect(byId('line-plan')).toHaveLength(0)
   })
 })
 
@@ -234,6 +249,26 @@ describe('checking a line', () => {
     await click('recording-use')
     expect(rpcs('accept_route_recording')).toEqual([{ p_id: 'r1', p_version: 'v1' }, { p_id: 'r1', p_version: 'v2' }])
     expect(byId('recording-decision-problem')[0]!.textContent).toContain('is running now')
+  })
+
+  it('cannot be closed while it saves, and a new line that does not load is not called shown', async () => {
+    rows.route_recording = [review()]
+    answers.route_recording_line = { data: proposed() }
+    await mount()
+    await click('line-check')
+    let answer = (_: unknown) => {}
+    rpc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve as never }))
+    await click('recording-use')
+    const close = [...byId('recording-review')[0]!.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Close')!
+    expect(close.disabled).toBe(true)
+    expect(w.findAllComponents({ name: 'VDialog' }).some(d => d.props('persistent') === true)).toBe(true)
+    answers.route_recording_line = { error: { code: 'XX000', message: 'offline' } }
+    answer({ data: null, error: { code: '40001', message: 'changed' } })
+    await flushPromises()
+    expect(close.disabled).toBe(false)
+    expect(byId('recording-load-error')[0]!.textContent).toContain('offline')
+    expect(byId('recording-decision-problem')).toHaveLength(0)
+    expect((byId('recording-discard')[0] as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('a link opens the drive; one that is decided says so', async () => {

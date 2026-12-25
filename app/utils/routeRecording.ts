@@ -2,6 +2,8 @@
 // server#488; server README, "Recording a pattern's line"). A pattern without
 // a line has times, but no live bus. Someone drives it once; an owner or
 // editor then looks at the line on the map and uses it or not.
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '~/types/database.types'
 import type { LngLat } from './wkb'
 
 /** A drive that is planned, running, or waits for a decision, with its trip. */
@@ -116,14 +118,22 @@ export function decisionError(err: unknown): DecisionError | null {
 }
 
 /** Why a drive could not be planned, as a key under `routeLine.planError`; null: show the error as it is. */
-export type PlanDriveError = 'gone' | 'archived' | 'tooFew' | 'notAllowed'
+export type PlanDriveError = 'gone' | 'busGone' | 'archived' | 'tooFew' | 'notAllowed'
 export function planDriveError(err: unknown): PlanDriveError | null {
   const { code, message } = (err ?? {}) as { code?: string, message?: string }
   switch (code) {
-    case 'P0002': return message?.includes('pattern') ? 'gone' : null
+    case 'P0002': return message?.includes('pattern') ? 'gone' : 'busGone'
+    case '23503': return 'busGone'
     case '55000': return message?.includes('archived') ? 'archived' : null
     case '22023': return message?.includes('two stops') ? 'tooFew' : null
     case '42501': return 'notAllowed'
     default: return null
   }
+}
+
+/** How many drives for this pattern's line are planned or running. Such a trip names no pattern, so counting the pattern's runs misses it. */
+export async function openDrives(supabase: SupabaseClient<Database>, patternId: string): Promise<number> {
+  const { count, error } = await supabase.from('route_recording').select('id', { count: 'exact', head: true }).eq('pattern_id', patternId).eq('status', 'recording')
+  if (error) throw error
+  return count ?? 0
 }

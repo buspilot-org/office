@@ -1660,7 +1660,8 @@
     "useAgain": "Use it again",
     "inUseAgain": "This pattern can be used again. You can add trips on the Schedule page. Riders' follows come back when riders follow again.",
     "noneInUse": "No pattern in use",
-    "noneInUseText": "Every pattern of this route is no longer used. Show them with \"Show patterns no longer used\" below, or add a new pattern."
+    "noneInUseText": "Every pattern of this route is no longer used. Show them with \"Show patterns no longer used\" below, or add a new pattern.",
+    "usedByDrive": "A drive that records the line of this pattern is planned or running. Please call it off or end it on the route page first."
   },
   "routeLine": {
     "missing": "The bus isn't shown yet. Drive the route once and it will be.",
@@ -1683,7 +1684,8 @@
       "gone": "Someone else deleted this pattern.",
       "archived": "This pattern is not in use. Choose \"Use it again\" first.",
       "tooFew": "First choose at least two stops for this pattern.",
-      "notAllowed": "The drive with this bus could not be planned. Please ask an owner or editor."
+      "notAllowed": "The drive with this bus could not be planned. Please ask an owner or editor.",
+      "busGone": "Someone else deleted this bus. Please choose another one."
     },
     "drive": "{bus} · {day}",
     "state": {
@@ -1711,7 +1713,7 @@
     "reviewText": "Please check that the line follows the way the bus drove, and passes close to every stop.",
     "problem": {
       "stops_missed": "The bus did not pass some of the stops. Move the stop, or drive again.",
-      "no_track": "No positions that make a line arrived from this drive. Please drive again.",
+      "no_track": "No positions that make a line have arrived from this drive yet. If the bus drove where the signal is weak, they can still come in. If nothing changes after a while, please drive again.",
       "other": "The line of this drive can't be used. Please drive again."
     },
     "far": "Some stops are away from the line: {stops}",

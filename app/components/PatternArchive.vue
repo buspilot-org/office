@@ -17,12 +17,18 @@ const notify = useNotify()
 
 const confirm = ref(false)
 const busy = ref(false)
-/** Why the server refused: timetable trips, or runs planned or running. */
-const refused = ref<'timetable' | 'runs' | null>(null)
+/** Why not now: timetable trips, runs planned or running (the server refuses), or a drive for its line. */
+const refused = ref<'timetable' | 'runs' | 'drive' | null>(null)
 
 async function archive() {
   busy.value = true
   try {
+    // The server does not count this drive, and nobody would see it here any more (office#219).
+    if (await openDrives(supabase, props.pattern.id) > 0) {
+      confirm.value = false
+      refused.value = 'drive'
+      return
+    }
     const { data, error } = await supabase.from('trip_pattern')
       .update({ archived_at: new Date().toISOString() })
       .eq('id', props.pattern.id)
@@ -64,7 +70,7 @@ async function archive() {
   />
   <v-dialog :model-value="refused !== null" max-width="480" @update:model-value="refused = null">
     <v-card :title="t('patterns.cannotArchiveTitle')" data-testid="pattern-archive-refused">
-      <v-card-text>{{ refused === 'timetable' ? t('patterns.archiveUsedByTimetable') : t('patterns.archiveRunsPlanned') }}</v-card-text>
+      <v-card-text>{{ t(refused === 'timetable' ? 'patterns.archiveUsedByTimetable' : refused === 'drive' ? 'patterns.usedByDrive' : 'patterns.archiveRunsPlanned') }}</v-card-text>
       <v-card-actions>
         <v-btn v-if="refused === 'timetable'" variant="text" prepend-icon="mdi-timetable" :to="`/schedule?pattern=${pattern.id}`">{{ t('patterns.openSchedule') }}</v-btn>
         <v-spacer />

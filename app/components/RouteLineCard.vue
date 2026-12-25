@@ -28,10 +28,15 @@ const supabase = useSupabaseClient<Database>()
 const op = useOperator()
 const notify = useNotify()
 const reference = useReferenceData()
+const router = useRouter()
+const currentRoute = useRoute()
 
 const rows = shallowRef<RecordingRow[]>([])
 const vehicles = shallowRef<readonly VehicleData[]>([])
 const today = ref('')
+/** False until a first read worked: "no drive" is not known before. */
+const loaded = ref(false)
+let shownFor = ''
 let lastReadAt = 0
 let linked = props.check ?? null
 
@@ -47,14 +52,23 @@ const { error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   ])
   if (isStale()) return
   if (rec.error) throw rec.error
+  const before = shownFor === `${operatorId} ${props.routeId}` ? rows.value : []
+  shownFor = `${operatorId} ${props.routeId}`
   rows.value = rec.data as unknown as RecordingRow[]
   vehicles.value = veh
   today.value = dateInTimeZone(new Date(), op.timezone.value)
+  loaded.value = true
+  // A drive that someone else decided on: its pattern may have a line now.
+  if (before.some(r => !rows.value.some(now => now.id === r.id))) emit('changed')
   if (linked) {
-    const row = reviews.value.find(r => r.id === linked)
+    const row = rows.value.find(r => r.id === linked && r.status === 'review')
     linked = null
-    if (row) openReview(row)
-    else notify.info(t('routeLine.error.decided'))
+    if (!row) notify.info(t('routeLine.error.decided'))
+    else if (row.pattern?.archived_at) notify.info(t('routeLine.error.archived'))
+    else openReview(row)
+    // Once: loading the page again must not ask for it when it is decided.
+    const { check: _, ...query } = currentRoute.query
+    void router.replace({ query })
   }
 })
 watch(() => props.routeId, () => void refresh())
@@ -69,9 +83,9 @@ const vehicleName = (id: string | null | undefined) => vehicles.value.find(v => 
 const driveLabel = (r: RecordingRow) => t('routeLine.drive', { bus: vehicleName(r.trip?.vehicle_id), day: r.trip?.service_date ?? '—' })
 const patternName = (r: RecordingRow) => r.pattern?.name ?? ''
 
-// Changes from elsewhere. Only while something here can change by a trip: a
-// drive that is not over, or a pattern that may be driven for its line.
-const relevant = () => rows.value.some(r => r.status === 'recording') || inUse.value.some(p => !p.shape_id)
+// Changes from elsewhere. Only while something here can change: a drive that
+// is not decided, or a pattern that may be driven for its line.
+const relevant = () => rows.value.length > 0 || inUse.value.some(p => !p.shape_id)
 let soon: ReturnType<typeof setTimeout> | undefined
 function readIn(ms: number) {
   if (soon !== undefined) return
@@ -108,7 +122,12 @@ function openReview(r: RecordingRow) {
   reviewing.value = r
   reviewOpen.value = true
 }
+/** Gone by our own doing: not someone else's decision when the next read lacks it. */
+function forget(id: string | undefined) {
+  rows.value = rows.value.filter(r => r.id !== id)
+}
 function decided() {
+  forget(reviewing.value?.id)
   void refresh()
   emit('changed')
 }
@@ -125,8 +144,9 @@ async function endDrive() {
   const { data, error: err } = await supabase.rpc('end_trip_early', { p_trip_instance_id: id })
   busy.value = false
   if (err) return notify.error(err)
-  ending.value = null
   const status = (data as { status?: string } | null)?.status
+  if (status === 'cancelled') forget(ending.value?.id)
+  ending.value = null
   // It may have started, or ended, since the page read it.
   if (status === 'cancelled') notify.success(t('routeLine.calledOff'))
   else if (status === 'already_ended') notify.info(t('routeLine.alreadyEnded'))
@@ -149,7 +169,7 @@ async function endDrive() {
       </div>
     </v-alert>
 
-    <template v-if="pattern && !pattern.archived_at">
+    <template v-if="loaded && pattern && !pattern.archived_at">
       <v-alert v-if="!pattern.shape_id && !hasReview" type="info" variant="tonal" icon="mdi-map-marker-path" class="mb-4" data-testid="line-missing">
         <div class="d-flex flex-wrap align-center ga-2">
           <span class="flex-grow-1" style="min-width: 14rem; flex-basis: 0">{{ t('routeLine.missing') }}</span>

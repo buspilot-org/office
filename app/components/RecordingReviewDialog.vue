@@ -147,7 +147,11 @@ async function decide(what: 'use' | 'discard') {
     const why = decisionError(err)
     if (why === 'decided') return over()
     if (!why) return notify.error(err)
-    if (why === 'changed') await load()
+    if (why === 'changed') {
+      await load()
+      // The new line did not load: that error shows instead.
+      if (!proposed.value) return
+    }
     problem.value = why
   }
   finally {
@@ -158,7 +162,7 @@ async function decide(what: 'use' | 'discard') {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="1000" scrollable :fullscreen="xs">
+  <v-dialog v-model="open" max-width="1000" scrollable :fullscreen="xs" :persistent="!!busy">
     <v-card data-testid="recording-review">
       <v-card-title class="text-wrap">{{ t('routeLine.reviewTitle', { name: pattern?.name ?? '' }) }}</v-card-title>
       <v-card-subtitle class="text-wrap">{{ drive }}</v-card-subtitle>
@@ -215,9 +219,10 @@ async function decide(what: 'use' | 'discard') {
       <!-- Outside the scrolling part: always in view next to the buttons. -->
       <v-alert v-if="problem" type="warning" variant="tonal" density="compact" class="mx-4 mt-2 flex-grow-0" data-testid="recording-decision-problem">{{ t(`routeLine.error.${problem}`) }}</v-alert>
       <v-card-actions class="flex-wrap">
-        <v-btn variant="text" :disabled="!!busy" data-testid="recording-discard" @click="confirmDiscard = true">{{ t('routeLine.discard') }}</v-btn>
+        <v-btn variant="text" :disabled="!proposed || loading || !!busy" data-testid="recording-discard" @click="confirmDiscard = true">{{ t('routeLine.discard') }}</v-btn>
         <v-spacer />
-        <v-btn variant="text" @click="open = false">{{ t('common.close') }}</v-btn>
+        <!-- Not while it saves: the answer shows here. -->
+        <v-btn variant="text" :disabled="!!busy" @click="open = false">{{ t('common.close') }}</v-btn>
         <v-btn color="primary" variant="flat" :loading="busy === 'use'" :disabled="!proposed || !!proposed.problem || loading || !!busy" data-testid="recording-use" @click="decide('use')">{{ t('routeLine.use') }}</v-btn>
       </v-card-actions>
     </v-card>
