@@ -22,7 +22,8 @@ const { client } = fakeSupabase((table, ops) => {
 mockNuxtImport('useSupabaseClient', () => () => client)
 mockNuxtImport('useSupabaseUser', () => () => ref({ sub: 'me' }))
 mockNuxtImport('useStaffStream', () => () => ({ live: ref(true) }))
-const stubs = { FirstSteps: true, LinesToCheck: true, CrewToday: true, LiveTripDialog: true, PastTripPicker: true, TripCancel: true }
+const messages = { template: '<div />', methods: { changed() {}, refresh() {} } }
+const stubs = { FirstSteps: true, LinesToCheck: messages, CrewToday: messages, LiveTripDialog: true, PastTripPicker: true, TripCancel: true }
 
 async function mount(role: string) {
   forgetReferences()

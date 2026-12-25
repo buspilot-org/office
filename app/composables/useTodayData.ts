@@ -94,6 +94,7 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   let tomorrowKey: string | null = null
   // Whether the next read takes them too: not when only buses moved.
   let tomorrowDue = true
+  let tomorrowReadAt = 0
 
   const isDriver = computed(() => op.role.value === 'driver')
 
@@ -177,8 +178,11 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
     const key = todayKey(operatorId, date, driver, user.value?.sub)
     const plan = refreshPlan(loaded, key, now.value.getTime())
     // Another operator or day: never list the old trips under the new heading.
-    if (tomorrowKey !== key) tomorrowTrips.value = null
-    const readTomorrow = tomorrowDue || tomorrowKey !== key
+    if (tomorrowKey !== key) {
+      tomorrowTrips.value = null
+      tomorrowKey = null
+    }
+    const readTomorrow = tomorrowDue || tomorrowKey === null
     tomorrowDue = false
     const settle = <V>(p: Promise<V>) => p.then(value => ({ value, err: null }), (err: unknown) => ({ value: null, err }))
 
@@ -188,7 +192,11 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
       plan.static ? loadStatic(operatorId, date, driver) : null,
       plan.upcoming ? settle(loadUpcoming(operatorId, date)) : null,
       readTomorrow ? settle(loadTomorrow(operatorId, date)) : null,
-    ])
+    ]).catch((err: unknown) => {
+      // Tomorrow's trips were not taken over either: still due.
+      if (readTomorrow) tomorrowDue = true
+      throw err
+    })
     if (isStale()) {
       if (readTomorrow) tomorrowDue = true
       return
@@ -197,6 +205,7 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
     if (tom?.value) {
       tomorrowTrips.value = tom.value
       tomorrowKey = key
+      tomorrowReadAt = Date.now()
     }
     else if (tom) tomorrowDue = true
     if (inst.error) throw inst.error
@@ -383,6 +392,8 @@ export function useTodayData(options: { paused: () => boolean, onMessages?: () =
   const stream = useStaffStream((parts, fresh) => {
     // (Re)connected: changes may have been missed, unless just read.
     const justRead = fresh && Date.now() - lastPollAt < FRESH_ENOUGH_MS
+    // That read may have left tomorrow's trips out: the next one takes them.
+    if (fresh && Date.now() - tomorrowReadAt >= FRESH_ENOUGH_MS) tomorrowDue = true
     if (justRead) return
     if (parts.includes('messages')) options.onMessages?.()
     if (fresh || parts.includes('trips')) tomorrowDue = true

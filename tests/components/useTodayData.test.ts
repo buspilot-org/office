@@ -351,6 +351,69 @@ describe('useTodayData', () => {
     expect(listed()).toBeUndefined()
   })
 
+  const TOMORROW = { ...instance('m', 'p1', 'scheduled', '2026-12-11'), trip: { start_time: 7.5 * 3600 } }
+
+  it('reads tomorrow again after switching to another operator and straight back (office#225)', async () => {
+    tomorrowRows = [TOMORROW]
+    const data = await mountToday()
+    const memberships = useState<{ role: string, operator: { id: string } }[]>('operator-memberships')
+    memberships.value = [...memberships.value, { ...memberships.value[0]!, operator: { ...memberships.value[0]!.operator, id: 'op2' } }]
+    const current = useState<string | null>('operator-current')
+    // The other operator's trips never arrive.
+    let hang = true
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      if (hang && table === 'vehicle_state') b.then = () => new Promise(() => {})
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    current.value = 'op2'
+    await flushPromises()
+    expect(data.tomorrowTrips.value).toBe(null)
+    hang = false
+    current.value = 'op1'
+    await flushPromises()
+    expect(data.tomorrowTrips.value?.map(i => i.id)).toEqual(['m'])
+  })
+
+  it('keeps tomorrow due when the reference data fails to read (office#225)', async () => {
+    tomorrowRows = [TOMORROW]
+    const data = await mountToday()
+    streamLive.value = true
+    await flushPromises()
+    tomorrowRows = [{ ...TOMORROW, status: 'cancelled' }]
+    let fail = true
+    fake.client.from = ((orig: typeof fake.client.from) => (table: string) => {
+      const b = orig(table) as Record<string, unknown>
+      if (fail && table === 'stop') b.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(resolve)
+      return b
+    })(fake.client.from) as typeof fake.client.from
+    await data.reloadAll()
+    expect(data.error.value).toBe('boom')
+    fail = false
+    // Only buses moved.
+    streamChange(['positions'], false)
+    await after(30_000)
+    expect(data.tomorrowTrips.value?.map(i => i.status)).toEqual(['cancelled'])
+  })
+
+  it('takes tomorrow with the next read after a reconnect that follows a read of positions only (office#225)', async () => {
+    tomorrowRows = [TOMORROW]
+    const data = await mountToday()
+    streamLive.value = true
+    await flushPromises()
+    await after(30_000)
+    streamChange(['positions'], false)
+    await after(2_000)
+    expect(reads()).toEqual({ ...FIRST, staff_trip_instance: 4, vehicle_state: 2 })
+    tomorrowRows = [{ ...TOMORROW, status: 'cancelled' }]
+    streamChange(['trips', 'positions', 'shifts'], true)
+    await after(1_000)
+    expect(reads()).toEqual({})
+    streamChange(['positions'], false)
+    await after(30_000)
+    expect(data.tomorrowTrips.value?.map(i => i.status)).toEqual(['cancelled'])
+  })
+
   it('polls again when a request hangs', async () => {
     const data = await mountToday()
     reads()
