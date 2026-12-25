@@ -1048,7 +1048,7 @@ describe('PostDialog', () => {
       await now()
       await press('Save')
       expect(fake.client.rpc).not.toHaveBeenCalled()
-      expect(byTestId('post-changed')[0]!.textContent).toContain('changed while you had it open')
+      expect(byTestId('post-changed')[0]!.textContent).toContain('It has not been published.')
       expect(values()).toEqual(['Snow and ice', 'No bus until Friday'])
       // What was typed can still be copied.
       expect(byTestId('post-typed')[0]!.textContent).toContain('My title')
@@ -1083,6 +1083,7 @@ describe('PostDialog', () => {
       await flushPromises()
       expect(fake.client.rpc).toHaveBeenCalledTimes(1)
       expect(byTestId('post-changed')).toHaveLength(1)
+      expect(byTestId('post-typed')).toHaveLength(0)
       expect(values()[0]).toBe('Newest')
       expect(notices()).toEqual([])
     })
@@ -1103,18 +1104,71 @@ describe('PostDialog', () => {
       expect(byTestId('post-release')).toHaveLength(0)
     })
 
-    it('says when the post was deleted, or the person may no longer edit', async () => {
+    it('gone: the form stays with its text, and nothing can be saved', async () => {
       fake = fakeSupabase(() => null)
       const wrapper = await mount()
       await press('Save')
-      expect(notices()).toEqual(['This post was deleted while you had it open.'])
-      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
-      document.body.innerHTML = ''
-      useState('notices').value = []
-      fake = fakeSupabase((table, ops) => (table !== 'post' || isUpdate(ops) ? null : draft))
+      expect(byTestId('post-gone')).toHaveLength(1)
+      expect(values()).toEqual(['Snow', 'No bus'])
+      expect(button('Save').disabled).toBe(true)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('says when the person may no longer edit', async () => {
+      fake = fakeSupabase((table, ops) => (table !== 'post' || isUpdate(ops) ? null : { ...(draft as object), title: { en: 'x' } }))
       await mount()
       await press('Save')
       expect(notices().join()).toContain('no longer be allowed')
+    })
+
+    it('the answer of an earlier save got lost: goes on, as the post is what was sent', async () => {
+      fake = fakeSupabase((table, ops) => (table !== 'post' || isUpdate(ops) ? null : { ...(draft as object), updated_at: 'v2' }))
+      await mount({ apiKeyName: 'Weather desk' })
+      await press('Publish this')
+      expect(byTestId('post-changed')).toHaveLength(0)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
+    })
+
+    it('a draft whose end has passed says so and stays as it is', async () => {
+      fake = fakeSupabase(() => null)
+      await mount({ apiKeyName: 'Weather desk', post: { ...(draft as object), expires_at: '2020-01-01T00:00:00Z' } })
+      await press('Publish this')
+      expect(notices()).toEqual(['Its “Hide after” time has passed. Change the time, then publish.'])
+      expect(byTestId('post-release')).toHaveLength(1)
+      expect(fake.calls.some(c => c.op === 'update')).toBe(false)
+    })
+
+    it('while a save runs the form is locked, and a slow answer never touches the next post', async () => {
+      let answer!: () => void
+      const slow = new Promise<void>((resolve) => { answer = resolve })
+      const saved = { ...(draft as object), updated_at: 'v2' }
+      fake = fakeSupabase(table => (table === 'post' ? saved : null))
+      const from = fake.client.from
+      fake.client.from = ((table: string) => {
+        const chain = from(table) as Record<string, unknown> & { then: (r: (v: unknown) => unknown) => unknown }
+        const then = chain.then
+        if (table === 'post') chain.then = r => slow.then(() => then(r))
+        return chain
+      }) as typeof from
+      const wrapper = await mount({ apiKeyName: 'Weather desk' })
+      await press('Publish this')
+      expect(button('Cancel').disabled).toBe(true)
+      expect((body().querySelector('input[type="radio"][value="draft"]') as HTMLInputElement).disabled).toBe(true)
+      // Closed from outside, and another draft opened, before the answer.
+      await wrapper.setProps({ modelValue: false })
+      const other = { ...(draft as object), id: 'p2', title: { en: 'Other' }, updated_at: 'w1' }
+      await wrapper.setProps({ modelValue: true, post: other as never })
+      await flushPromises()
+      answer()
+      await flushPromises()
+      // The first one went out as decided; the second is still open, untouched.
+      expect(fake.client.rpc).toHaveBeenCalledTimes(1)
+      expect(fake.client.rpc).toHaveBeenCalledWith('publish_post_now', { p_post: 'p1', p_updated_at: 'v2' })
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(values()[0]).toBe('Other')
+      expect((body().querySelector('input[type="radio"][value="draft"]') as HTMLInputElement).checked).toBe(true)
+      await press('Save')
+      expect(fake.calls.filter(c => c.op === 'eq' && c.args[0] === 'updated_at').map(c => c.args[1])).toEqual(['v1', 'w1'])
     })
   })
 

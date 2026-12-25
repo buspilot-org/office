@@ -58,6 +58,11 @@ test('a waiting draft is on top, names its key, and goes out as it was read', as
   await waiting.getByTestId('post-read').click()
   await expect(page.getByTestId('post-api')).toContainText(KEY_NAME)
   await shot(page, 'news-api-read')
+  if (shots) {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await shot(page, 'news-api-read-phone')
+    await page.setViewportSize({ width: 1280, height: 1040 })
+  }
   await page.getByTestId('post-release').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(waiting).toHaveCount(0)

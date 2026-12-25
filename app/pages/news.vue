@@ -190,8 +190,10 @@ async function deleteLink(l: LinkRow) {
                 <div class="waiting-text">
                   <div class="font-weight-medium">{{ text(p.title) }}</div>
                   <div class="text-caption text-medium-emphasis">{{ [t('news.api.by', { name: p.api_notice?.key_name ?? '' }), nameOf(routes, p.route_id), fmt(p.created_at)].filter(Boolean).join(' · ') }}</div>
+                  <div v-if="p.expires_at && new Date(p.expires_at) <= new Date()" class="text-caption text-warning" data-testid="post-ended">{{ t('news.api.ended') }}</div>
                 </div>
-                <v-btn size="small" variant="tonal" color="primary" :loading="openingPost === p.id" data-testid="post-read" @click="openPost(p)">{{ t('news.api.read') }}</v-btn>
+                <v-btn size="small" variant="tonal" color="primary" :loading="openingPost === p.id" :aria-label="`${t('news.api.read')}: ${text(p.title)}`" data-testid="post-read" @click="openPost(p)">{{ t('news.api.read') }}</v-btn>
+                <v-btn size="small" variant="text" icon="mdi-delete" :aria-label="`${t('common.delete')}: ${text(p.title)}`" data-testid="post-waiting-delete" @click="deletingPost = p" />
               </li>
             </ul>
             <p v-if="waitingCount > waiting.length" class="text-caption text-medium-emphasis">{{ t('news.api.waitingMore', { n: waiting.length }) }}</p>

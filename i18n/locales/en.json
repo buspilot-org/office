@@ -652,20 +652,24 @@
       "minutes": "Minutes",
       "delay": "Delayed by about … minutes"
     },
-    "changedMeanwhile": "This post was changed while you had it open. What you entered was not used. Below is the post as it is now. Read it, then save again.",
-    "yourText": "Show the text you had entered",
-    "deletedMeanwhile": "This post was deleted while you had it open.",
+    "changedMeanwhile": "This post was changed while you had it open. Your changes were not saved. Below is the post as it is now. Read it, then save again.",
+    "yourText": "Show the text you had entered (it is not in the post now)",
     "notAllowed": "It could not be saved. You may no longer be allowed to edit this post.",
     "api": {
       "by": "API: {name}",
       "from": "This notice came in with the API key “{name}”.",
       "readFirst": "When you publish it, riders get exactly what is below. Read it before you publish.",
       "waiting": "{n} draft is waiting to be published | {n} drafts are waiting to be published",
-      "waitingHint": "Another system sent them with an API key. Riders get them only once you publish them. You can delete the ones you don’t need in the list below.",
+      "waitingHint": "Drafts that other systems sent with an API key. Riders get a draft only once you publish it. Delete any you don’t need.",
       "read": "Read and publish",
       "waitingMore": "The newest {n} are shown.",
-      "release": "Publish this"
-    }
+      "release": "Publish this",
+      "ended": "Its “Hide after” time has passed",
+      "endPassed": "Its “Hide after” time has passed. Change the time, then publish."
+    },
+    "changedDraft": "This draft was changed while you had it open. It has not been published. Below is the draft as it is now. Read it. To publish it, choose “Now” and save.",
+    "gone": "This post was deleted, or you can no longer open it. It cannot be saved. Copy any text you need before you close this.",
+    "notSaved": "The post had been changed first, so it was neither saved nor published. Open it again and check it."
   },
   "links": {
     "new": "New link",
