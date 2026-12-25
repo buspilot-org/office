@@ -817,6 +817,7 @@
     "cancelTitle": "Cancel this live trip?",
     "cancelText": "\"{title}\" will be cancelled.",
     "cancelled": "Trip cancelled",
+    "cancelCrew": "The driver is not told automatically. Please let them know.",
     "end": "End trip",
     "endTitle": "End this trip now?",
     "endText": "\"{title}\" is already running.",

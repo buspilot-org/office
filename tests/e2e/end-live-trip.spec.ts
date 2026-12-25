@@ -76,6 +76,8 @@ test.describe('as an editor', () => {
     await end.getByRole('button', { name: '運行を終了する' }).click()
     await expect(page.getByText('運行を終了しました')).toBeVisible()
     await expect(row('late').getByTestId('end-live-trip')).toHaveCount(0)
+    // It did run: not 運休, although it is stored as cancelled.
+    await expect(row('late')).toContainText('途中で中止')
     expect(await read(ids.late)).toMatchObject({ status: 'cancelled', ended_by: userOf(await tokenOf(EDITOR_STATE)) })
   })
 })

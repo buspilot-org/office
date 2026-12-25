@@ -135,7 +135,10 @@ const chips = computed(() => {
     const status = chipStatus(inst, minutes, unknown.has(inst.id), anyOrderOf(inst.id))
     const label = status === 'delayed'
       ? t('liveStatus.delayed', { n: minutes })
-      : ['onTime', 'arriving', 'unknown'].includes(status) ? t(`liveStatus.${status}`) : t(`tripStatus.${status}`)
+      // Ended on the way: stored as cancelled, but it did run (as in the history).
+      : status === 'cancelled' && inst.started_at
+        ? t('history.cancelled')
+        : ['onTime', 'arriving', 'unknown'].includes(status) ? t(`liveStatus.${status}`) : t(`tripStatus.${status}`)
     map.set(inst.id, { status, label })
   }
   return map

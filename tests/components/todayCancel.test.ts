@@ -18,7 +18,7 @@ const { client } = fakeSupabase((table, ops) => {
   if (table !== 'staff_trip_instance' || ops.some(o => o.op === 'gt')) return []
   return ops.some(o => o.op === 'range')
     ? [trip('tomorrow', 'planned', 'scheduled', '2026-12-11')]
-    : [trip('planned', 'planned'), trip('running', 'active'), trip('gone', 'cancelled'), trip('extra', 'planned', 'live'), trip('extra-running', 'active', 'live')]
+    : [trip('planned', 'planned'), trip('running', 'active'), trip('gone', 'cancelled'), trip('extra', 'planned', 'live'), trip('extra-running', 'active', 'live'), { ...trip('extra-ended', 'cancelled', 'live'), started_at: '2026-12-10T00:30:00Z' }]
 })
 mockNuxtImport('useSupabaseClient', () => () => client)
 mockNuxtImport('useSupabaseUser', () => () => ref({ sub: 'me' }))
@@ -48,7 +48,7 @@ describe('Today: cancelling a timetable trip', () => {
 
   it('an editor can cancel the planned timetable trip of today and of tomorrow, nothing else', async () => {
     const w = await mount('editor')
-    expect(w.get('[data-testid="vehicle-card"]').findAll('tbody tr')).toHaveLength(5)
+    expect(w.get('[data-testid="vehicle-card"]').findAll('tbody tr')).toHaveLength(6)
     expect(w.get('[data-testid="vehicle-card"]').findAll('[data-testid="cancel-trip"]')).toHaveLength(1)
     expect(w.findAll('[data-testid="cancel-trip"]')).toHaveLength(2)
     await w.get('[data-testid="vehicle-card"] [data-testid="cancel-trip"]').trigger('click')
@@ -60,7 +60,7 @@ describe('Today: cancelling a timetable trip', () => {
 
   it('a driver sees both days without the action', async () => {
     const w = await mount('driver')
-    expect(w.findAll('[data-testid="vehicle-card"] tbody tr')).toHaveLength(5)
+    expect(w.findAll('[data-testid="vehicle-card"] tbody tr')).toHaveLength(6)
     expect(w.findAll('[data-testid="tomorrow-trip"]')).toHaveLength(1)
     expect(w.find('[data-testid="cancel-trip"]').exists()).toBe(false)
     w.unmount()
@@ -76,6 +76,9 @@ describe('Today: cancelling a timetable trip', () => {
     expect(extra.findAll('[data-testid="end-live-trip"]')).toHaveLength(1)
     await extra.get('[data-testid="end-live-trip"]').trigger('click')
     expect(dialog.props('modelValue')).toMatchObject({ id: 'extra-running' })
+    // One that was ended on the way did run: not "Cancelled".
+    expect(extra.findAll('[data-testid="status-chip"]').map(c => c.text())).toContain('Stopped midway')
+    expect(w.get('[data-testid="vehicle-card"]').text()).toContain('Cancelled')
     w.unmount()
   })
 

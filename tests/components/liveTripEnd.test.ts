@@ -49,6 +49,8 @@ describe('LiveTripEnd', () => {
     answers({ data })
     const w = await ask('planned')
     expect(dialog()).toContain('School trip')
+    expect(dialog()).toContain('The driver is not told automatically')
+    expect(dialog()).toContain('can\'t be brought back')
     await press('Cancel trip')
     expect(fake.client.rpc.mock.calls).toEqual([['end_trip_early', { p_trip_instance_id: 't1', p_only_planned: true }]])
     expect(fake.calls).toEqual([])
@@ -61,6 +63,8 @@ describe('LiveTripEnd', () => {
   it.each([
     [{ status: 'ended' }, 'Trip ended'],
     [{ status: 'completed' }, 'Trip ended'],
+    // Back to planned meanwhile (an extra trip without times).
+    [{ status: 'cancelled' }, 'Trip cancelled'],
     [{ status: 'already_ended', trip_status: 'completed' }, 'already ended'],
     [{ status: 'already_ended', trip_status: 'cancelled' }, 'already ended'],
     [{ status: 'something_new' }, 'was not ended'],
@@ -85,6 +89,7 @@ describe('LiveTripEnd', () => {
   ])('a driver changes only a trip that has not started, and is told when none was: %o', async (rows, said) => {
     fake = fakeSupabase(rows)
     const w = await ask('planned', 'driver')
+    expect(dialog()).not.toContain('driver is not told')
     await press('Cancel trip')
     expect(fake.client.rpc).not.toHaveBeenCalled()
     expect(fake.calls).toEqual([
@@ -106,6 +111,25 @@ describe('LiveTripEnd', () => {
     expect(notices()[0]).toContain('boom')
     expect(w.emitted('changed')).toBeUndefined()
     expect(w.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('a drive that records a line: says that the recording stops, nothing about riders', async () => {
+    fake = fakeSupabase((table: string) => (table === 'route_recording' ? [{ id: 'r1' }] : []))
+    await ask('active')
+    expect(fake.calls).toContainEqual({ table: 'route_recording', op: 'eq', args: ['trip_instance_id', 't1'] })
+    expect(dialog()).toContain('The recording stops here')
+    expect(dialog()).not.toContain('it won\'t come')
+  })
+
+  it('opened from closed, and for one trip after the other, it names the right one', async () => {
+    const w = await ask('planned')
+    await w.setProps({ modelValue: null, name: '' })
+    await w.setProps({ modelValue: { id: 't2', status: 'active' }, name: 'Swimming' })
+    await flushPromises()
+    expect(dialog()).toContain('"Swimming" is already running')
+    answers({ data: { status: 'ended' } })
+    await press('End trip')
+    expect(fake.client.rpc.mock.calls).toEqual([['end_trip_early', { p_trip_instance_id: 't2' }]])
   })
 
   it('a trip that is gone was not ended: says so in plain words', async () => {

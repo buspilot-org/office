@@ -21,8 +21,16 @@ const open = computed({ get: () => !!trip.value, set: (v) => { if (!v) trip.valu
 const busy = ref(false)
 
 // The last trip asked about: its text stays while the dialog closes.
-const shown = ref({ name: '', running: false })
-watch(trip, (i) => { if (i) shown.value = { name: props.name, running: i.status === 'active' } }, { immediate: true })
+const shown = ref({ name: '', running: false, recording: false })
+watch(trip, async (i) => {
+  if (!i) return
+  shown.value = { name: props.name, running: i.status === 'active', recording: false }
+  if (i.status !== 'active') return
+  // A drive that records a route's line (office#219): riders don't see it, and
+  // the recording stops with it. Not known: the general question stays.
+  const { data } = await supabase.from('route_recording').select('id').eq('trip_instance_id', i.id).limit(1)
+  if (data?.length && trip.value?.id === i.id) shown.value.recording = true
+}, { immediate: true })
 
 /**
  * Drivers may cancel an extra trip of their own bus ahead of time;
@@ -69,11 +77,15 @@ async function confirm() {
     <v-card-text data-testid="end-live-trip-dialog">
       <template v-if="shown.running">
         <p class="mb-2">{{ t('live.endText', { title: shown.name }) }}</p>
-        <p class="mb-2">{{ t('live.endRiders') }}</p>
+        <p class="mb-2">{{ t(shown.recording ? 'routeLine.endText' : 'live.endRiders') }}</p>
         <p class="mb-2">{{ t('live.endCrew') }}</p>
         <p>{{ t('live.endFinal') }}</p>
       </template>
-      <p v-else>{{ t('live.cancelText', { title: shown.name }) }}</p>
+      <template v-else>
+        <p class="mb-2">{{ t('live.cancelText', { title: shown.name }) }}</p>
+        <p v-if="op.canEdit.value" class="mb-2">{{ t('live.cancelCrew') }}</p>
+        <p>{{ t('today.cancelFinal') }}</p>
+      </template>
     </v-card-text>
   </ConfirmDialog>
 </template>

@@ -817,6 +817,7 @@
     "cancelTitle": "臨時便を運休にしますか？",
     "cancelText": "「{title}」を運休にします。",
     "cancelled": "運休にしました",
+    "cancelCrew": "運転手には自動で伝わりません。別に連絡してください。",
     "end": "運行を終了する",
     "endTitle": "この便の運行を終了しますか？",
     "endText": "「{title}」は運行中です。",
