@@ -135,7 +135,9 @@ function decided() {
   emit('changed')
 }
 
-// End a running drive, or call off a planned one: the same server call.
+// End a running drive, or call off a planned one. A planned one only while it
+// has not started: the bus may have left while the question was open (#232).
+const endTrip = useEndTrip()
 const ending = shallowRef<RecordingRow | null>(null)
 const endOpen = computed({ get: () => !!ending.value, set: (v) => { if (!v) ending.value = null } })
 const endsRunning = computed(() => ending.value?.trip?.status === 'active')
@@ -144,16 +146,15 @@ async function endDrive() {
   const id = ending.value?.trip?.id
   if (!id || busy.value) return
   busy.value = true
-  const { data, error: err } = await supabase.rpc('end_trip_early', { p_trip_instance_id: id })
+  const { outcome, error: err } = await endTrip(id, !endsRunning.value)
   busy.value = false
   if (err) return notify.error(err)
-  const status = (data as { status?: string } | null)?.status
-  if (status === 'cancelled') forget(ending.value?.id)
+  if (outcome === 'cancelled') forget(ending.value?.id)
   ending.value = null
-  // It may have started, or ended, since the page read it.
-  if (status === 'cancelled') notify.success(t('routeLine.calledOff'))
-  else if (status === 'already_ended') notify.info(t('routeLine.alreadyEnded'))
-  else notify.success(t('routeLine.ended'))
+  if (outcome === 'cancelled') notify.success(t('routeLine.calledOff'))
+  else if (outcome === 'ended') notify.success(t('routeLine.ended'))
+  else if (outcome === 'changed') notify.info(t('routeLine.driveChanged'))
+  else notify.info(t('routeLine.alreadyEnded'))
   await refresh()
 }
 </script>

@@ -133,6 +133,16 @@ test('the schedule says that the bus is not shown yet, and the route plans the d
   await expect(page.getByTestId('line-drive')).toHaveCount(0)
   expect(await select('route_recording', `pattern_id=eq.${outbound}&select=status`)).toEqual([{ status: 'discarded' }])
   await planDrive(page, 'line-plan')
+
+  // The bus leaves while the question is open (office#232): the drive goes on.
+  await page.getByTestId('line-drive-end').click()
+  const [rec] = await select<{ trip_instance_id: string }>('route_recording', `pattern_id=eq.${outbound}&status=eq.recording&select=trip_instance_id`)
+  await patch(`/rest/v1/trip_instance?id=eq.${rec!.trip_instance_id}`, { status: 'active', started_at: new Date().toISOString() })
+  await page.getByRole('dialog').getByRole('button', { name: '走行を取りやめる' }).click()
+  // Notices are shown one after the other, 3 s each: those from above come first.
+  await expect(page.getByText('その間にバスが出発した可能性があります。')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('line-drive-end')).toHaveText('走行を終える')
+  expect(await select('trip_instance', `id=eq.${rec!.trip_instance_id}&select=status`)).toEqual([{ status: 'active' }])
 })
 
 test('a drive that ended early: Today finds it, and the last stop stands out', async ({ page }) => {
