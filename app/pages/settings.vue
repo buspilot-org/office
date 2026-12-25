@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Operator settings (owners): display name per language, branding, languages,
 // time zone, default route visibility, whether public routes are found in the
-// app's search, whether the crew may tell riders about a delay and how long
-// records are kept (SearchListingSettings, CrewMessageSettings and
+// app's search, whether the crew may tell riders about a delay, when the crew's
+// phones tell them about their shifts and how long records are kept
+// (SearchListingSettings, CrewMessageSettings, CrewPushSettings and
 // RetentionSettings, each saved on its own). Staff are managed on the drivers
 // page (invitations, names, removal).
 import type { Database } from '~/types/database.types'
@@ -166,6 +167,7 @@ async function save() {
         </div>
         <SearchListingSettings @reloaded="fill" />
         <CrewMessageSettings @reloaded="fill" />
+        <CrewPushSettings @reloaded="fill" />
         <RetentionSettings @reloaded="fill" />
       </v-col>
       <v-col cols="12" lg="5">

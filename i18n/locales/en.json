@@ -330,6 +330,7 @@
     "deleteTitle": "Delete this planned shift?",
     "deleteText": "Its trips stay and go back to the trips not in a planned shift yet.",
     "past": "This day is over. The shift log shows what really happened.",
+    "crewIsTold": "When you add or cancel a planned shift in the next 7 days, or change its hours, vehicle or person, the person is notified on their phone about 10 minutes after your last change. At night this may wait until the morning. Changes of only trips or notes are not notified. People who switched notifications off still see the change when they open Buspilot Crew.",
     "toCheck": "Planned shifts to check: {n}",
     "empty": "Nothing planned for this day",
     "emptyText": "Once you add a planned shift, the person sees it in Buspilot Crew and can start from it. Enter what repeats every week just once, under \"Weekly plan\".",
@@ -2130,6 +2131,19 @@
     "show": "Show public routes in the app's search",
     "hint": "When this is on, people who don't have your link can also find your public routes by searching in the Buspilot app, and see their timetables and where the bus is.",
     "loadFailed": "This setting could not be loaded. Reload the page."
+  },
+  "crewPush": {
+    "title": "Notifications on the crew's phones",
+    "text": "Buspilot Crew notifies people before a shift, and when their plan for the next 7 days changes, always without a sound. The notification shows no time, vehicle or name. None comes during a shift.",
+    "reminder": "Before a shift",
+    "minutesBefore": "{n} minutes before",
+    "noReminder": "No notification",
+    "quiet": "No notifications at night",
+    "quietHint": "A reminder that falls into these hours comes an hour before they begin (from 21:00: at 20:00 the evening before). A change of the plan waits until they end. A change of an early-morning shift comes during the night.",
+    "from": "From",
+    "to": "Until",
+    "save": "Save notification settings",
+    "invalid": "Enter two different times."
   },
   "crewMessageSettings": {
     "title": "Messages from the crew to riders",
