@@ -2,9 +2,10 @@
 // Operator settings (owners): display name per language, branding, languages,
 // time zone, default route visibility, whether public routes are found in the
 // app's search, readable links, whether the crew may tell riders about a
-// delay and how long records are kept (SearchListingSettings,
-// ReadableLinksSettings, CrewMessageSettings and RetentionSettings, each
-// saved on its own). Staff are managed on the drivers
+// delay, when the crew's phones tell them about their shifts and how long
+// records are kept (SearchListingSettings, ReadableLinksSettings,
+// CrewMessageSettings, CrewPushSettings and RetentionSettings, each saved on
+// its own). Staff are managed on the drivers
 // page (invitations, names, removal).
 import type { Database } from '~/types/database.types'
 import type { Branding } from '~/utils/branding'
@@ -168,6 +169,7 @@ async function save() {
         <SearchListingSettings @reloaded="fill" />
         <ReadableLinksSettings />
         <CrewMessageSettings @reloaded="fill" />
+        <CrewPushSettings @reloaded="fill" />
         <RetentionSettings @reloaded="fill" />
       </v-col>
       <v-col cols="12" lg="5">

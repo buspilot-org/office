@@ -115,6 +115,7 @@ function swap(start: Record<SwapKind, string | null> | null) {
     <v-alert v-else-if="toCheck > 0" type="warning" variant="tonal" density="compact" class="mb-4" data-testid="plan-to-check">{{ t('dayPlan.toCheck', { n: toCheck }) }}</v-alert>
 
     <template v-if="loaded">
+      <p v-if="!past" class="text-body-2 text-medium-emphasis mb-4" data-testid="plan-crew-is-told">{{ t('dayPlan.crewIsTold') }}</p>
       <v-card v-for="c in cards" :key="c.shift.id" border flat class="mb-3" data-testid="planned-shift">
         <v-card-text>
           <div class="d-flex flex-wrap align-center ga-3">
