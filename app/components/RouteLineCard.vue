@@ -39,6 +39,7 @@ const loaded = ref(false)
 let shownFor = ''
 let lastReadAt = 0
 let linked = props.check ?? null
+let left = false
 
 const { error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   lastReadAt = Date.now()
@@ -50,7 +51,8 @@ const { error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
       .order('created_at', { ascending: false }),
     reference.vehicles(operatorId),
   ])
-  if (isStale()) return
+  // Left the page meanwhile: its address is another page's now.
+  if (isStale() || left) return
   if (rec.error) throw rec.error
   const before = shownFor === `${operatorId} ${props.routeId}` ? rows.value : []
   shownFor = `${operatorId} ${props.routeId}`
@@ -109,6 +111,7 @@ function onVisibility() {
 }
 onMounted(() => document.addEventListener('visibilitychange', onVisibility))
 onBeforeUnmount(() => {
+  left = true
   clearTimeout(soon)
   document.removeEventListener('visibilitychange', onVisibility)
 })

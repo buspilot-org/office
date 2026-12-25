@@ -1629,7 +1629,7 @@
     },
     "delete": "Delete this pattern",
     "deleteTitle": "Delete the pattern \"{name}\"?",
-    "deleteText": "Its list of stops and their times is deleted too. The stops themselves stay. This cannot be undone.",
+    "deleteText": "Its list of stops, their times and the recorded drives for its line are deleted too. The stops themselves stay. This cannot be undone.",
     "cannotDeleteTitle": "This pattern cannot be deleted",
     "usedByTimetable": "1 timetable trip uses this pattern. To delete the pattern, first delete that trip on the Schedule page. | {n} timetable trips use this pattern. To delete the pattern, first delete those trips on the Schedule page.",
     "openSchedule": "Open the schedule",

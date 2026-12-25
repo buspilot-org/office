@@ -47,12 +47,13 @@ async function noteLines() {
 }
 
 async function cleanUp() {
+  // First: the recordings that name the lines go with their trips.
+  await noteLines()
   const vehicles = await select<{ id: string }>('vehicle', `name=like.${like}&operator_id=eq.${OPERATOR_ID}&select=id`)
   for (const v of vehicles) {
     await api(`/rest/v1/trip_instance?vehicle_id=eq.${v.id}`, { method: 'DELETE' })
     await api(`/rest/v1/recent_position?vehicle_id=eq.${v.id}`, { method: 'DELETE' })
   }
-  await noteLines()
   await api(`/rest/v1/route?name->>ja=like.${like}&operator_id=eq.${OPERATOR_ID}`, { method: 'DELETE' })
   for (const id of usedLines) await api(`/rest/v1/shape?id=eq.${id}`, { method: 'DELETE' })
   await api(`/rest/v1/stop?name->>ja=like.${like}&operator_id=eq.${OPERATOR_ID}`, { method: 'DELETE' })
