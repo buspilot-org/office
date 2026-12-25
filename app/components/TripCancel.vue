@@ -2,7 +2,6 @@
 // Asks before a timetable trip of today or tomorrow is cancelled (office#225):
 // which bus it is, what riders hear and when, who of the crew is told
 // (server#513), and that it can't be taken back. `trip` null: closed.
-import type { Database } from '~/types/database.types'
 import type { TomorrowTripRow } from '~/composables/useTodayData'
 
 const trip = defineModel<TomorrowTripRow | null>({ required: true })
@@ -11,7 +10,7 @@ const props = defineProps<{ today: string, vehicleName: string }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { t, locale } = useI18n()
-const supabase = useSupabaseClient<Database>()
+const endTrip = useEndTrip()
 const op = useOperator()
 const text = useText()
 const notify = useNotify()
@@ -61,16 +60,12 @@ async function confirm() {
   busy.value = true
   try {
     // Only while it has not started: the bus may have left while this was
-    // open. The server decides in one step and records who cancelled
-    // (server#512).
-    const { data, error } = await supabase.rpc('end_trip_early', { p_trip_instance_id: id, p_only_planned: true })
-    // Gone meanwhile, or no longer theirs to cancel: nothing was changed.
-    const refused = error?.code === '42501' && error.message.includes('not allowed to end this trip')
-    if (error && !refused) return notify.error(error)
-    const answer = data as { status?: string, trip_status?: string } | null
-    if (answer?.status === 'cancelled') notify.success(t('today.cancelDone', { time }))
-    else if (answer?.status === 'already_ended' && answer.trip_status === 'cancelled') notify.info(t('today.cancelAlready'))
-    // Started or finished.
+    // open.
+    const { outcome, error } = await endTrip(id, true)
+    if (error) return notify.error(error)
+    if (outcome === 'cancelled') notify.success(t('today.cancelDone', { time }))
+    else if (outcome === 'alreadyCancelled') notify.info(t('today.cancelAlready'))
+    // Started, finished or gone.
     else notify.info(t('today.cancelChanged'))
     if (trip.value?.id === id) trip.value = null
     emit('changed')

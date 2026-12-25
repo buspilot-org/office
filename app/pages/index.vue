@@ -5,17 +5,14 @@
 // says. Drivers see only their vehicles' trips (and trips any vehicle may
 // run): the server filters trip instances; the schedule fallback follows the
 // same rule with the driver's own driver_vehicle rows.
-import type { Database } from '~/types/database.types'
 import type { ChipStatus, Warning } from '~/utils/today'
 import type { LiveTripRow } from '~/components/LiveTripDialog.vue'
 import type { TodayInstanceRow as InstanceRow, TomorrowTripRow } from '~/composables/useTodayData'
 
 const { t, locale } = useI18n()
-const supabase = useSupabaseClient<Database>()
 const config = useRuntimeConfig()
 const op = useOperator()
 const text = useText()
-const notify = useNotify()
 const { holidayOn } = useNationalHolidays()
 
 // Live trips (their dialogs hold the refresh while open).
@@ -25,8 +22,8 @@ const liveCopy = ref(false)
 const pastOpen = ref(false)
 // The dialog needs the vehicles, routes and audiences: without them a copy would lose some.
 const liveReady = computed(() => (isDriver.value ? ownVehicleIds.value : audiences.value) !== null)
-const cancelling = ref<InstanceRow | null>(null)
-const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
+// An extra trip somebody is about to cancel, or to end when it is running (office#228).
+const endingLive = ref<InstanceRow | null>(null)
 
 // A timetable trip somebody is about to cancel (office#225).
 const cancellingTrip = ref<TomorrowTripRow | null>(null)
@@ -35,7 +32,7 @@ const cancellingTrip = ref<TomorrowTripRow | null>(null)
 const {
   today, now, instances, upcomingLive, tomorrowTrips, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
   routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips, refresh,
-} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value || !!cancellingTrip.value, onMessages: () => {
+} = useTodayData({ paused: () => liveDialog.value || !!endingLive.value || !!cancellingTrip.value, onMessages: () => {
   crewToday.value?.changed()
   linesToCheck.value?.changed()
 } })
@@ -138,7 +135,10 @@ const chips = computed(() => {
     const status = chipStatus(inst, minutes, unknown.has(inst.id), anyOrderOf(inst.id))
     const label = status === 'delayed'
       ? t('liveStatus.delayed', { n: minutes })
-      : ['onTime', 'arriving', 'unknown'].includes(status) ? t(`liveStatus.${status}`) : t(`tripStatus.${status}`)
+      // Ended on the way: stored as cancelled, but it did run (as in the history).
+      : status === 'cancelled' && inst.started_at
+        ? t('history.cancelled')
+        : ['onTime', 'arriving', 'unknown'].includes(status) ? t(`liveStatus.${status}`) : t(`tripStatus.${status}`)
     map.set(inst.id, { status, label })
   }
   return map
@@ -152,17 +152,6 @@ function openLive(inst: InstanceRow | null, copy = false) {
   liveSelected.value = inst
   liveCopy.value = copy
   liveDialog.value = true
-}
-const busy = ref(false)
-async function cancelLive() {
-  if (!cancelling.value) return
-  busy.value = true
-  const { error: err } = await supabase.from('trip_instance').update({ status: 'cancelled' }).eq('id', cancelling.value.id)
-  busy.value = false
-  if (err) return notify.error(err)
-  cancelling.value = null
-  notify.success(t('live.cancelled'))
-  await reloadTrips()
 }
 </script>
 
@@ -253,7 +242,9 @@ async function cancelLive() {
                 <v-btn v-if="canCreateLive" size="small" variant="text" icon="mdi-content-copy" :aria-label="t('live.copy')" :title="t('live.copy')" data-testid="copy-live-trip" @click="openLive(inst, true)" />
                 <template v-if="inst.status === 'planned' || inst.status === 'active'">
                   <v-btn size="small" variant="text" icon="mdi-pencil" :aria-label="t('common.edit')" data-testid="edit-live-trip" @click="openLive(inst)" />
-                  <v-btn size="small" variant="text" color="error" icon="mdi-cancel" :aria-label="t('live.cancel')" :title="t('live.cancel')" @click="cancelling = inst" />
+                  <v-btn v-if="inst.status === 'planned'" size="small" variant="text" color="error" icon="mdi-cancel" :aria-label="t('live.cancel')" :title="t('live.cancel')" data-testid="cancel-live-trip" @click="endingLive = inst" />
+                  <!-- Running: its crew ends it in Crew; owners and editors can here. -->
+                  <v-btn v-else-if="op.canEdit.value" size="small" variant="text" color="error" icon="mdi-stop-circle-outline" :aria-label="t('live.end')" :title="t('live.end')" data-testid="end-live-trip" @click="endingLive = inst" />
                 </template>
               </td>
             </tr>
@@ -346,13 +337,6 @@ async function cancelLive() {
       :own-vehicle-ids="ownVehicleIds"
       @saved="reloadTrips"
     />
-    <ConfirmDialog
-      v-model="cancelOpen"
-      :title="t('live.cancelTitle')"
-      :text="cancelling ? t('live.cancelText', { title: tripLabel(cancelling) }) : ''"
-      :confirm-label="t('live.cancel')"
-      :busy="busy"
-      @confirm="cancelLive"
-    />
+    <LiveTripEnd v-model="endingLive" :name="endingLive ? tripLabel(endingLive) : ''" @changed="reloadTrips" />
   </div>
 </template>
