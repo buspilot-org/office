@@ -401,7 +401,8 @@ Reachability preconditions:
   "Configuration": "`NUXT_PUBLIC_*` values are read at build time for a static
   deployment"; `scripts/write-headers.mjs` header)*.
 - **Concurrency**: several staff can edit the same operator at once; races
-  are settled by the server (an optimistic lock on `save_pattern_stops`, one
+  are settled by the server (an optimistic lock on `save_pattern_stops`
+  and `save_checklist`, one
   transaction per `save_live_trip`) *(documented, README "What it does",
   Routes and stops, Today)*.
 
@@ -443,6 +444,10 @@ modeled tree.
   `operator-branding` bucket, and deletion of the operator's replaced images
   after a save *(documented, `app/utils/branding.ts`
   `replacedBrandingPaths`: "Only files of the operator's own folder")*.
+- **Storage reads**: the photos of a checklist record, when its answers are
+  opened, through links that end after 60 seconds; the server decides who
+  gets one (owners, editors and the person who took them), and Office keeps
+  neither link nor picture (`app/composables/useChecklistPhotos.ts`).
 - **Child processes, server code, scheduled jobs**: none in the app. The build
   runs Nuxt, `write-headers.mjs` and `map-origins.mjs` *(documented, README
   "Scripts", `pnpm generate`)*.
@@ -498,7 +503,7 @@ build's inputs. The server's own inputs are in the server model.
 | Data API answers | operator settings (`name`, `branding` with logo and cover URLs, colour) | yes: owners of the operator | data | none — `P-NO-RAW-HTML`; images only from the CSP's `img-src` origins | *(documented, README "Operator settings"; README "Security headers": "Branding images must be on the project's own Storage")* |
 | Data API answers | rows of another operator | no: the server refuses them (server `P-TENANT-RLS`) | — | trusted | *(documented, README "What it does")* |
 | Data API answers | follows, devices, members | no: staff get counts only (server `P-STAFF-NO-FOLLOWS`); Office asks for member counts with `head: true` | — | trusted | *(documented, README "Audiences and invite codes": "member counts (never who)")* |
-| table writes, RPCs (`save_live_trip`, `save_pattern_stops`, `save_weekly_shift`, `delete_weekly_shift`, `create_invite_code`, `revoke_invite_code`, `reissue_invite_code`, `issue_vehicle_phone_id`, `vehicle_trackers`, `issue_bus_screen_code`, `revoke_bus_screen`, `issue_shared_phone_code`, `remove_shared_phone`, `revoke_public_code`, `set_staff_display_name`, `create_alcohol_check_template`, `confirm_checklist_record`, `mark_operator_seen`, `mark_own_sign_in`, `list_staff`, `list_staff_cards`, `staff_card_log`, `cancel_staff_card`, `service_days`, `resolve_public_code`, `publish_post_now`, `withdraw_late_message`, `set_readable_links`, `create_api_key`, `update_api_key`, `replace_api_key`, `end_api_key`, `list_api_keys`, `api_key_log`, `api_key_usage`) | every argument | yes: the signed-in user can send any value, with or without Office | data, resource-name, size | none — the server decides (server model); Office's form checks are for the user (`D-CLIENT-CHECKS-ADVISORY`) | *(documented, README "What it does")* |
+| table writes, RPCs (`save_live_trip`, `save_pattern_stops`, `save_weekly_shift`, `delete_weekly_shift`, `create_invite_code`, `revoke_invite_code`, `reissue_invite_code`, `issue_vehicle_phone_id`, `vehicle_trackers`, `issue_bus_screen_code`, `revoke_bus_screen`, `issue_shared_phone_code`, `remove_shared_phone`, `revoke_public_code`, `set_staff_display_name`, `create_alcohol_check_template`, `save_checklist`, `confirm_checklist_record`, `checklist_photos`, `mark_operator_seen`, `mark_own_sign_in`, `list_staff`, `list_staff_cards`, `staff_card_log`, `cancel_staff_card`, `service_days`, `resolve_public_code`, `publish_post_now`, `withdraw_late_message`, `set_readable_links`, `create_api_key`, `update_api_key`, `replace_api_key`, `end_api_key`, `list_api_keys`, `api_key_log`, `api_key_usage`) | every argument | yes: the signed-in user can send any value, with or without Office | data, resource-name, size | none — the server decides (server model); Office's form checks are for the user (`D-CLIENT-CHECKS-ADVISORY`) | *(documented, README "What it does")* |
 | `invite-staff` Edge Function | `operator_id`, `email`, `role`, `display_name` | yes: any signed-in user | data, resource-name | none — server `P-INVITE-STAFF-OWNER-ONLY` | *(documented, README "Drivers and assistants")* |
 | `add-driver` Edge Function | `operator_id`, `display_name` | yes: any signed-in user | data, resource-name | none — the server lets only owners of the operator add a driver by name, with a daily limit (server#393) | *(documented, `app/components/AddDriverDialog.vue` header; README "Drivers and assistants")* |
 | `staff-card` Edge Function | `action`, `operator_id`, `user_id` | yes: any signed-in user | data, resource-name | none — the server lets only owners and editors of the operator make cards and start codes, at most 10 a day per person (server#391) | *(documented, `app/composables/useStaffCards.ts`; README "Drivers and assistants")* |
@@ -554,7 +559,7 @@ a §1.11 ID.
 | Component | Dimension | Status | Conditions / boundary | Routes to | Provenance |
 | --- | --- | --- | --- | --- | --- |
 | spa | numeric domain | disclaimed | times, offsets and counts are checked in forms for the user; the server decides | §1.12 `D-CLIENT-CHECKS-ADVISORY` | *(documented, README "What it does")* |
-| spa | failure atomicity | claimed | multi-row saves are one server call each (`save_live_trip`, `save_pattern_stops`, `revoke_invite_code` with memberships); Office does not split them | §1.11 `P-SESSION-OWN-RIGHTS` | *(documented, README "What it does": "a save is one call, `save_live_trip()`, all or nothing")* |
+| spa | failure atomicity | claimed | multi-row saves are one server call each (`save_live_trip`, `save_pattern_stops`, `save_checklist`, `revoke_invite_code` with memberships); Office does not split them | §1.11 `P-SESSION-OWN-RIGHTS` | *(documented, README "What it does": "a save is one call, `save_live_trip()`, all or nothing")* |
 | spa | recursive/cyclic topology | N/A — flat rows and small jsonb objects from the server | — | — | *(maintainer, 2026-12)* |
 | spa | callback execution | N/A — no user-supplied code; the map style is trusted (§1.7) | — | — | *(maintainer, 2026-12)* |
 | spa | serialization/reconstruction | claimed | PostgREST JSON and WKB geometry are parsed as data; nothing is evaluated | §1.11 `P-NO-RAW-HTML` | *(documented, README "Layout": "WKB geometry from PostgREST")* |
@@ -746,7 +751,7 @@ statement. A disclaimer on absence never closes a security-critical report.
 | `D-CSP-FIXED-AT-BUILD` | a policy that follows the map style: a new tile host behind the style is blocked until Office is built again; an old chunk is answered with `index.html` after a newer deploy | `edge-assets`, `build-deploy`. Basis: stated | correctness-only | no | *(documented, README "Security headers": "When the style moves to another tile host, Office needs a new build")* |
 | `D-PREVIEWS-PUBLIC` | private previews, in a deployment that has them (the README's setup, which the hosted deployment uses; this repository has none): every branch's version gets a public `workers.dev` URL built with the production variables, so it talks to the production Supabase project with whatever code the branch holds | `edge-assets`, `build-deploy`; a staff member must sign in on the preview's own origin, and whoever does hands that session to the branch's code (`R-PREVIEW-ACCESS`). Basis: stated | security-critical | no | *(documented, README "Build variables": "preview URLs are public; put them behind Cloudflare Access if that matters")* |
 | `D-PIN-IS-DEPLOY` | a gate between `main` and production other than the pin: whatever is on `main` reaches `office.buspilot.org` when the operator moves the hosting repository's pin to it, and dependencies' allowed build scripts (`esbuild`, `workerd`, per `pnpm-workspace.yaml` `allowBuilds`) run in the build. `main` has no branch protection or ruleset, so this repository's check runs on pull requests but no merge waits for it; that is read from GitHub's settings (2026-12-10), not stated | `build-deploy`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)*; the pin *(documented, README "Hosting")* |
-| `D-EXPORTED-FILES` | protection of files and paper once made: shift-log and checklist CSVs (names, alcohol-check results), invite sheets and bus phone codes are as sensitive as their content after the browser saves or prints them | `spa`, `qr-and-print`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)* |
+| `D-EXPORTED-FILES` | protection of files and paper once made: shift-log and checklist CSVs (names, alcohol-check results), invite sheets, bus phone codes and a checklist photo that someone saves from the page are as sensitive as their content after the browser saves or prints them | `spa`, `qr-and-print`. Basis: a maintainer ruling: a stated limit | security-critical | no | *(maintainer, 2026-12)* |
 
 Well-known attack classes the project leaves to others: denial of service
 (Cloudflare and Supabase), credential stuffing against Supabase Auth (its
