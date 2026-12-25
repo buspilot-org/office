@@ -187,7 +187,7 @@ test('a missed stop, a line that changed, and the line in use on both patterns',
   await expect(page.getByTestId('schedule-line-missing')).toHaveCount(0)
 })
 
-test('English on a phone', async ({ page, context, baseURL }) => {
+test('on a phone, in English and Japanese', async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: 'buspilot_locale', value: 'en', url: baseURL! }])
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/routes/${routeId}?pattern=${outbound}`)
@@ -207,7 +207,13 @@ test('English on a phone', async ({ page, context, baseURL }) => {
   await expect(dialog.getByTestId('recording-replaces')).toContainText('replaces the one in use now')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await shot(page, 'review-phone-en')
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  await context.addCookies([{ name: 'buspilot_locale', value: 'ja', url: baseURL! }])
+  await page.reload()
+  await page.getByTestId('line-check').click()
+  await expect(dialog.getByTestId('recording-far')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await shot(page, 'review-phone')
+  await dialog.getByRole('button', { name: '閉じる' }).click()
   // A pattern with recordings of its line can be deleted, its recordings with it.
   await api(`/rest/v1/trip_pattern?id=eq.${morning}`, { method: 'DELETE' })
 })

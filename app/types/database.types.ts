@@ -2829,7 +2829,7 @@ isOneToOne: false
                            },
 "route_recording_line":
 { Args: { "p_id": string }; Returns: Json
-                            },
+                           },
 "save_checklist":
 { Args: { "p_active": boolean,"p_id": string,"p_items": Json,"p_moment": Database["public"]['Enums']["checklist_moment"],"p_name": Json,"p_operator_id": string,"p_updated_at": string | null,"p_vehicle_ids"?: (string)[] }; Returns: Json
                            },
