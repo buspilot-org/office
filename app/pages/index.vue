@@ -8,9 +8,9 @@
 import type { Database } from '~/types/database.types'
 import type { ChipStatus, Warning } from '~/utils/today'
 import type { LiveTripRow } from '~/components/LiveTripDialog.vue'
-import type { TodayInstanceRow as InstanceRow } from '~/composables/useTodayData'
+import type { TodayInstanceRow as InstanceRow, TomorrowTripRow } from '~/composables/useTodayData'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const supabase = useSupabaseClient<Database>()
 const config = useRuntimeConfig()
 const op = useOperator()
@@ -28,11 +28,14 @@ const liveReady = computed(() => (isDriver.value ? ownVehicleIds.value : audienc
 const cancelling = ref<InstanceRow | null>(null)
 const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
 
+// A timetable trip somebody is about to cancel (office#225).
+const cancellingTrip = ref<TomorrowTripRow | null>(null)
+
 // What is read when: see utils/todayRefresh (office#115).
 const {
-  today, now, instances, upcomingLive, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
-  routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips,
-} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value, onMessages: () => {
+  today, now, instances, upcomingLive, tomorrowTrips, vehicles, states, shared, patternStops, plannedStops, plannedOnly,
+  routes, patterns, stops, audiences, ownVehicleIds, isDriver, loading, error, reloadAll, reloadTrips, refresh,
+} = useTodayData({ paused: () => liveDialog.value || cancelOpen.value || !!cancellingTrip.value, onMessages: () => {
   crewToday.value?.changed()
   linesToCheck.value?.changed()
 } })
@@ -51,6 +54,11 @@ watch(liveStates, () => linesToCheck.value?.changed())
 // The holiday table lists Japanese national holidays.
 const holiday = computed(() => (today.value && op.timezone.value === 'Asia/Tokyo' ? holidayOn(today.value) : null))
 const vehicleName = (id: string | null) => (id ? vehicles.value.find(v => v.id === id)?.name ?? '—' : t('today.noVehicle'))
+
+/** Its own bus for the day, else the one that usually drives the trip. */
+const tripVehicle = (i: TomorrowTripRow) => vehicleName(i.vehicle_id ?? i.usual?.vehicle_id ?? null)
+const dayLabel = (key: 'today.dayToday' | 'today.dayTomorrow', days: number) =>
+  today.value ? t(key, { date: formatServiceDay(addDays(today.value, days), locale.value) }) : ''
 
 const viewInstances = computed(() => instances.value.map(i => ({ ...i, start_time: i.trip?.start_time ?? null })))
 const warnings = computed<Warning[]>(() =>
@@ -254,6 +262,7 @@ async function cancelLive() {
 
     <section :aria-label="t('today.trips')">
       <h2 class="text-subtitle-1 mb-2">{{ t('today.trips') }}</h2>
+      <h3 class="text-subtitle-2 mb-2" data-testid="day-today">{{ dayLabel('today.dayToday', 0) }}</h3>
       <v-row v-if="groups.length > 0">
         <v-col v-for="[vehicleId, list] in groups" :key="vehicleId ?? 'none'" cols="12" md="6" xl="4">
           <v-card border flat data-testid="vehicle-card">
@@ -277,7 +286,11 @@ async function cancelLive() {
                     <span v-if="inst.route" class="color-swatch mr-1" :style="{ background: `#${routeColor(inst.route.color)}` }" />
                     {{ inst.route ? text(inst.route.name) : '—' }}
                   </td>
-                  <td><StatusChip :status="chip(inst).status">{{ chip(inst).label }}</StatusChip></td>
+                  <!-- Beside the status, not in a last column: on a phone that one is out of sight. -->
+                  <td class="text-no-wrap">
+                    <StatusChip :status="chip(inst).status">{{ chip(inst).label }}</StatusChip>
+                    <TripCancelButton v-if="op.canEdit.value && canCancelTrip(inst)" :time="tripLabel(inst)" @click="cancellingTrip = inst" />
+                  </td>
                   <td>{{ stopName(inst, currentStopSequence(inst, anyOrderOf(inst.id))) ?? '—' }}</td>
                   <td class="tabular">
                     <template v-if="delay(inst) !== null">{{ t('today.minutes', { n: delay(inst) }) }}</template>
@@ -310,8 +323,14 @@ async function cancelLive() {
           </tbody>
         </v-table>
       </template>
+
+      <template v-if="today">
+        <h3 class="text-subtitle-2 mt-6 mb-2" data-testid="day-tomorrow">{{ dayLabel('today.dayTomorrow', 1) }}</h3>
+        <TomorrowTrips :trips="tomorrowTrips" :vehicle-name="tripVehicle" :can-cancel="op.canEdit.value" @cancel="trip => cancellingTrip = trip" />
+      </template>
     </section>
 
+    <TripCancel v-model="cancellingTrip" :today="today" :vehicle-name="cancellingTrip ? tripVehicle(cancellingTrip) : ''" @changed="refresh" />
     <PastTripPicker v-model="pastOpen" :vehicles="vehicles" @copy="inst => openLive(inst, true)" />
     <LiveTripDialog
       v-model="liveDialog"

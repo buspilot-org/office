@@ -82,6 +82,27 @@ export function plannedStartOf(
   return live ? new Date(live) : null
 }
 
+/** Riders are told of a cancelled trip only once it leaves within this time (the engine's cancelLookaheadS). */
+const CANCEL_NOTICE_MS = 24 * 3600_000
+
+/**
+ * When riders who follow a trip that has not started hear that it is
+ * cancelled (office#225): `soon` (at once), `later` (the engine waits until it
+ * leaves within 24 hours, then tells them at its next full read, at most 6
+ * hours after that), or `past` (the start has passed: only those at stops
+ * where the bus is still to come).
+ */
+export function cancelNotice(start: Date, now: Date): 'soon' | 'later' | 'past' {
+  const ahead = start.getTime() - now.getTime()
+  if (ahead <= 0) return 'past'
+  return ahead > CANCEL_NOTICE_MS ? 'later' : 'soon'
+}
+
+/** A timetable trip that can still be cancelled: not started, not ended. */
+export function canCancelTrip(i: { kind: string, status: string }): boolean {
+  return i.kind === 'scheduled' && i.status === 'planned'
+}
+
 /** A trip that starts within this time counts as due (as the engine's window). */
 const DUE_SOON_MS = 15 * 60_000
 

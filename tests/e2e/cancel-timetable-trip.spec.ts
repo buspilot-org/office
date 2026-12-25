@@ -1,0 +1,91 @@
+// office#225: tomorrow's timetable trips on the Today page, and cancelling one
+// that has not started, against the real database. A driver sees the list
+// without the action. All "e2e …", removed after.
+import { expect, test } from '@playwright/test'
+import { addDays } from '../../app/utils/calendar'
+import { dateInTimeZone } from '../../app/utils/time'
+import { DRIVER_STATE, EDITOR_STATE } from './global-setup'
+import { api, asUser, E2E_LABEL_PREFIX, E2E_LIVE_DRIVER_EMAIL, OPERATOR_ID, select, tokenOf, userIdOf, VEHICLE_ID } from './local-supabase'
+
+const PATTERN_ID = 'd0000000-0000-4000-8000-000000000301'
+const today = dateInTimeZone(new Date(), 'Asia/Tokyo')
+const tomorrow = addDays(today, 1)
+const ids = { calendar: crypto.randomUUID(), early: crypto.randomUUID(), late: crypto.randomUUID(), earlyRun: crypto.randomUUID(), lateRun: crypto.randomUUID() }
+/** As the editor (RLS applies): the secret key may not run the title check. */
+async function insert(table: string, rows: unknown) {
+  const res = await asUser(await tokenOf(EDITOR_STATE), `/rest/v1/${table}`, { method: 'POST', body: JSON.stringify(rows) })
+  expect(res.ok, await res.clone().text()).toBe(true)
+}
+const statusOf = async (id: string) => (await select<{ status: string }>('trip_instance', `id=eq.${id}&select=status`))[0]?.status
+let assigned = false
+
+test.beforeAll(async () => {
+  await insert('service_calendar', { id: ids.calendar, operator_id: OPERATOR_ID, name: `${E2E_LABEL_PREFIX}明日`, weekdays: 127, start_date: tomorrow, end_date: tomorrow })
+  const trip = (id: string, start: number) => ({ id, operator_id: OPERATOR_ID, pattern_id: PATTERN_ID, service_calendar_id: ids.calendar, start_time: start, vehicle_id: VEHICLE_ID })
+  // Minutes no other trip has: 05:13 and, past midnight, 25:17.
+  await insert('trip', [trip(ids.early, 5 * 3600 + 13 * 60), trip(ids.late, 25 * 3600 + 17 * 60)])
+  await insert('trip_instance', [
+    { id: ids.earlyRun, operator_id: OPERATOR_ID, service_date: tomorrow, kind: 'scheduled', trip_id: ids.early },
+    { id: ids.lateRun, operator_id: OPERATOR_ID, service_date: tomorrow, kind: 'scheduled', trip_id: ids.late },
+  ])
+  const driver = await userIdOf(E2E_LIVE_DRIVER_EMAIL)
+  const has = await select('driver_vehicle', `user_id=eq.${driver}&vehicle_id=eq.${VEHICLE_ID}&select=user_id`)
+  if (has.length === 0) {
+    await insert('driver_vehicle', { operator_id: OPERATOR_ID, user_id: driver, vehicle_id: VEHICLE_ID })
+    assigned = true
+  }
+})
+
+test.afterAll(async () => {
+  await api(`/rest/v1/trip_instance?id=in.(${ids.earlyRun},${ids.lateRun})`, { method: 'DELETE' })
+  await api(`/rest/v1/trip?id=in.(${ids.early},${ids.late})`, { method: 'DELETE' })
+  await api(`/rest/v1/service_calendar?id=eq.${ids.calendar}`, { method: 'DELETE' })
+  if (assigned) await api(`/rest/v1/driver_vehicle?user_id=eq.${await userIdOf(E2E_LIVE_DRIVER_EMAIL)}&vehicle_id=eq.${VEHICLE_ID}`, { method: 'DELETE' })
+})
+
+test.describe('as a driver', () => {
+  test.use({ storageState: DRIVER_STATE })
+  test('sees tomorrow\'s trips without the action', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByTestId('tomorrow-trip').filter({ hasText: '05:13' })).toContainText('予定')
+    await expect(page.getByTestId('cancel-trip')).toHaveCount(0)
+  })
+})
+
+test.describe('as an editor', () => {
+  test.use({ storageState: EDITOR_STATE })
+  test('cancels a trip of tomorrow, but not one that started meanwhile', async ({ page }) => {
+    await page.goto('/')
+    const early = page.getByTestId('tomorrow-trip').filter({ hasText: '05:13' })
+    const late = page.getByTestId('tomorrow-trip').filter({ hasText: '25:17' })
+    const dialog = page.getByRole('dialog').filter({ hasText: 'この便を運休にしますか？' })
+
+    // Going back changes nothing.
+    await early.getByTestId('cancel-trip').click()
+    await expect(dialog).toContainText('05:13')
+    await expect(dialog).toContainText('明日')
+    await expect(dialog).toContainText('元に戻せません')
+    await dialog.getByRole('button', { name: '戻る' }).click()
+    await expect(dialog).toBeHidden()
+    expect(await statusOf(ids.earlyRun)).toBe('planned')
+
+    await early.getByTestId('cancel-trip').click()
+    await dialog.getByRole('button', { name: '運休にする' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(early).toContainText('運休')
+    await expect(early.getByTestId('cancel-trip')).toHaveCount(0)
+    expect(await statusOf(ids.earlyRun)).toBe('cancelled')
+
+    // Past midnight the clock time is said too, and riders hear of it later.
+    await late.getByTestId('cancel-trip').click()
+    await expect(dialog).toContainText('01:17')
+    await expect(dialog).toContainText('24時間を切ってから')
+    // The bus starts while the question is open: it keeps running.
+    const started = await asUser(await tokenOf(EDITOR_STATE), `/rest/v1/trip_instance?id=eq.${ids.lateRun}`, { method: 'PATCH', body: JSON.stringify({ status: 'active', started_at: new Date().toISOString() }) })
+    expect(started.ok, await started.clone().text()).toBe(true)
+    await dialog.getByRole('button', { name: '運休にする' }).click()
+    await expect(page.getByText('この便の状況が変わったため、運休にしていません')).toBeVisible()
+    await expect(late).toContainText('運行中')
+    expect(await statusOf(ids.lateRun)).toBe('active')
+  })
+})
