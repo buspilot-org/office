@@ -1139,6 +1139,52 @@ isOneToOne: false
       referencedColumns: ["operator_id","id"]
     }
                   ]
+                },"readable_link": {
+                  Row: {
+                    "enabled": boolean,"name": string | null,"operator_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "enabled"?: boolean,"name"?: string | null,"operator_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "enabled"?: boolean,"name"?: string | null,"operator_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "readable_link_name_fkey"
+      columns: ["name"]
+isOneToOne: false
+      referencedRelation: "readable_link_name"
+      referencedColumns: ["name"]
+    },{
+      foreignKeyName: "readable_link_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: true
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"readable_link_name": {
+                  Row: {
+                    "created_at": string,"name": string,"operator_id": string | null,"reviewed_at": string | null,"state": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"name": string,"operator_id"?: string | null,"reviewed_at"?: string | null,"state"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"name"?: string,"operator_id"?: string | null,"reviewed_at"?: string | null,"state"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "readable_link_name_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: false
+      referencedRelation: "operator"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"recent_position": {
                   Row: {
                     "accuracy_m": number | null,"device_id": string,"fix_time": string,"heading": number | null,"location": unknown,"operator_id": string,"phase": string,"received_at": string,"shift_id": string | null,"speed_kmh": number | null,"trip_instance_id": string | null,"vehicle_id": string
@@ -2668,11 +2714,6 @@ isOneToOne: false
               "code": string,"feed_key": string,"id": string,"kind": string,"operator_id": string,"ref": string,"route_refs": (string)[]
             }[]
                            },
-"resolve_public_link":
-{ Args: { "p_kind": string,"p_operator_slug": string,"p_slug": string }; Returns: {
-              "id": string,"kind": string,"moved": boolean,"operator_id": string,"operator_slug": string,"route_ids": (string)[],"slug": string
-            }[]
-                           },
 "resolve_shift_overlap":
 { Args: { "p_id": string }; Returns: Json
                            },
@@ -2710,6 +2751,9 @@ isOneToOne: false
                            },
 "set_declared_buses":
 { Args: { "p_declared_buses": number,"p_operator_id": string }; Returns: undefined
+                           },
+"set_readable_links":
+{ Args: { "p_enabled": boolean,"p_name"?: string,"p_operator_id": string }; Returns: string
                            },
 "set_staff_display_name":
 { Args: { "p_display_name": string | null,"p_user_id": string }; Returns: string | null

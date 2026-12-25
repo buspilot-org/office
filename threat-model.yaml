@@ -1,11 +1,11 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: buspilot-office
-prose_version: threat-model.md@sha256:429a604f2a609c5b0700f001edc3b84b8e9c31bd72dc091c44db85165738765f
+prose_version: threat-model.md@sha256:a3ca42f5ab34bff4c4cb6afc88ad5c2bad367448de310839b2659d7ef083e599
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 193
+  documented: 195
   maintainer: 51
   inferred: 0
   assumption: 0
@@ -286,7 +286,7 @@ entry_points:
     obligation_id: ob-trusted
 - id: table writes, RPCs (save_live_trip, save_pattern_stops, save_weekly_shift, delete_weekly_shift, create_invite_code, revoke_invite_code, reissue_invite_code,
     issue_vehicle_phone_id, vehicle_trackers, issue_bus_screen_code, revoke_bus_screen, issue_shared_phone_code, remove_shared_phone, revoke_public_code, set_staff_display_name, create_alcohol_check_template, confirm_checklist_record,
-    mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message)
+    mark_operator_seen, mark_own_sign_in, list_staff, list_staff_cards, staff_card_log, cancel_staff_card, service_days, resolve_public_code, publish_post_now, withdraw_late_message, set_readable_links)
   component: spa
   parameters:
   - name: every argument
@@ -1066,6 +1066,19 @@ outputs:
     provenance:
       kind: documented
       source: 'app/utils/printSheet.ts header: "Never the operator''s name, never a readable path"'
+- component: spa
+  channel: readable addresses on the page of a public route (copied to the clipboard)
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: 'app/components/ReadableLinksCard.vue header: "Switching on and the name are in the settings"'
+  invariants: []
+  downstream_must_not_assume:
+  - id: nma-readable-addresses-on-the-page-of-a-public-route
+    statement: that the name was checked to be the operator's own (server D-READABLE-NAMES)
+    provenance:
+      kind: documented
+      source: 'app/components/ReadableLinksCard.vue header: "Switching on and the name are in the settings"'
 - component: qr-and-print
   channel: phone setup QR (buspilot-setup, v1)
   taint: constrained
