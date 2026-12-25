@@ -267,6 +267,16 @@ describe('CSV', () => {
     expect(recordOnBusScreen({ device_id: null })).toBe(false)
   })
 
+  it('names a choice by the label kept with the answer, and counts photos (server#32)', () => {
+    const [, line] = recordsCsv([record({ answers: [
+      { item_id: 'i1', key: null, label: { en: 'Fuel' }, kind: 'choice', value: 'opt1', value_label: { en: 'Half full' }, ok: true },
+      { item_id: 'i2', key: null, label: { en: 'Marks' }, kind: 'photo', value: [], ok: true },
+    ] })], ctx).trim().split('\r\n')
+    expect(line).toContain('Half full')
+    expect(line).not.toContain('opt1')
+    expect(line).toMatch(/,0 photos$/)
+  })
+
   it('says a short check was answered again, not confirmed by someone', () => {
     const cleared = record({ passed: false, blocking_failed: true, confirmed_by: 'u1', confirmed_at: '2026-11-29T00:00:00Z', cleared_by_record_id: 'r2', answers: [] })
     const [, line] = recordsCsv([cleared], ctx).trim().split('\r\n')
