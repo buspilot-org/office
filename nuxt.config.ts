@@ -116,6 +116,10 @@ export default defineNuxtConfig({
       // Empty: they have no public address, and the "Timetable data" page
       // says that nothing is published yet.
       feedsUrl: '',
+      // The address of the public API (server#452) that an operator's own
+      // systems ask with an API key, with its version (…/v1). Empty: the
+      // "Connect other systems" page says that keys do not work yet.
+      publicApiUrl: '',
       // Deprecated old name (NUXT_PUBLIC_TRACCAR_URL), used only while
       // positionsUrl is empty, so a build with the old variable keeps working.
       traccarUrl: '',

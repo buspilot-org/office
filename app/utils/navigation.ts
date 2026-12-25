@@ -44,6 +44,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/support', icon: 'mdi-lifebuoy', label: 'nav.support', roles: ['owner'] },
   // Publishing the timetable as GTFS-JP (office#32).
   { to: '/gtfs', icon: 'mdi-earth', label: 'nav.gtfs', roles: ['owner'] },
+  // Keys for the operator's own systems (office#208).
+  { to: '/api-keys', icon: 'mdi-key-variant', label: 'nav.apiKeys', roles: ['owner'] },
   { to: '/settings', icon: 'mdi-cog', label: 'nav.settings', roles: ['owner'] },
 ]
 

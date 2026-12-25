@@ -88,7 +88,8 @@ describe('limitProblem', () => {
       .toEqual({ kind: 'plan', key: 'scheduled_routes', limit: null })
     expect(limitProblem({ code: '54000', message: 'x', hint: 'plan:active_days_per_month:0' }))
       .toEqual({ kind: 'plan', key: 'active_days_per_month', limit: 0 })
-    expect(limitProblem({ code: '54000', message: 'x', hint: 'plan:public_api:false' })).toEqual({ kind: 'generic' })
+    expect(limitProblem({ code: '54000', message: 'x', hint: 'plan:public_api:false' })).toEqual({ kind: 'plan', key: 'public_api', limit: null })
+    expect(limitProblem({ code: '54000', message: 'x', hint: 'plan:something_new:false' })).toEqual({ kind: 'generic' })
     expect(limitProblem({ code: '54000', message: 'x', hint: 'plan:max_vehicles:false' })).toEqual({ kind: 'generic' })
   })
 
