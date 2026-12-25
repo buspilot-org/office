@@ -6,6 +6,7 @@ export interface CalendarLike {
   start_date: string
   end_date: string
   skip_national_holidays: boolean
+  run_on_national_holidays: boolean
 }
 
 export interface ExceptionLike {
@@ -31,25 +32,41 @@ export function indexesToWeekdays(indexes: readonly number[]): number {
 
 const inRange = (date: string, start: string, end: string) => date >= start && date <= end
 
+/**
+ * What a calendar does on national holidays (server#484): no service, service
+ * if the weekday has it, or service whatever the weekday (土日祝).
+ */
+export type HolidayMode = 'skip' | 'weekday' | 'always'
+
+export function holidayMode(calendar: Pick<CalendarLike, 'skip_national_holidays' | 'run_on_national_holidays'>): HolidayMode {
+  if (calendar.run_on_national_holidays) return 'always'
+  return calendar.skip_national_holidays ? 'skip' : 'weekday'
+}
+
+/** Always both columns: the database refuses a calendar that has both. */
+export function holidayColumns(mode: HolidayMode) {
+  return { skip_national_holidays: mode === 'skip', run_on_national_holidays: mode === 'always' }
+}
+
 export interface HolidayLike {
   date: string
   name: unknown
 }
 
 /**
- * National holidays on which the calendar would run by its weekdays and
- * validity, and which therefore matter: skipped if the calendar skips
- * holidays, served otherwise. Holidays already removed or added by an
- * exception are left out (the exception decides).
+ * National holidays that matter to the calendar within its validity: skipped
+ * if it skips holidays, served otherwise. Only those on its weekdays, unless
+ * it runs on every holiday. Holidays already removed or added by an exception
+ * are left out (the exception decides).
  */
 export function holidaysInService<H extends HolidayLike>(
-  calendar: Omit<CalendarLike, 'skip_national_holidays'>,
+  calendar: CalendarLike,
   exceptions: readonly ExceptionLike[],
   holidays: readonly H[],
 ): H[] {
   return holidays.filter(h =>
     inRange(h.date, calendar.start_date, calendar.end_date)
-    && (calendar.weekdays & (1 << weekdayIndex(h.date))) !== 0
+    && (calendar.run_on_national_holidays || (calendar.weekdays & (1 << weekdayIndex(h.date))) !== 0)
     && !exceptions.some(e => inRange(h.date, e.start_date, e.end_date)),
   )
 }

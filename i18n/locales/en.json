@@ -275,16 +275,28 @@
       "from": "Valid from",
       "to": "Valid until",
       "endBeforeStart": "Must be on or after the start date.",
-      "skipHolidays": "No service on national holidays",
-      "noHolidays": "no national holidays",
+      "noWeekdays": "no weekdays",
+      "holidays": "National holidays",
+      "holidayMode": {
+        "skip": "No service",
+        "weekday": "Service if that weekday has service",
+        "always": "Always service, whatever the weekday (weekend and holiday timetable)"
+      },
+      "holidaySummary": {
+        "skip": "no service on national holidays",
+        "weekday": "national holidays like any other day",
+        "always": "also on national holidays",
+        "only": "only on national holidays"
+      },
       "tripCount": "{n} trips",
       "inUse": "Trips use this calendar",
       "empty": "No calendars yet",
-      "runsOnHolidays": "runs on national holidays",
       "holidaysSkipped": "No service on these national holidays ({n})",
       "holidaysServed": "Service on these national holidays ({n})",
-      "holidayExceptionHint": "To run on one of them anyway, add that date as an \"added\" exception.",
-      "noHolidaysInRange": "No national holidays fall on these weekdays in this period."
+      "holidayExceptionHint": "To run on one of them anyway, add that date as an \"Extra service\" exception.",
+      "holidayRemovedHint": "To cancel service on one of them, add that date as a \"No service\" exception.",
+      "noHolidaysInRange": "No national holidays fall on these weekdays in this period.",
+      "noHolidaysAtAll": "No national holidays fall in this period."
     },
     "exceptions": {
       "title": "Exceptions",
@@ -387,7 +399,7 @@
     "weekdays": "Weekdays",
     "from": "From this day (optional)",
     "until": "Until this day (optional)",
-    "tripsDecide": "On days when the chosen trips do not run, such as holidays, nothing is planned.",
+    "tripsDecide": "On days when the chosen trips do not run, nothing is planned.",
     "skipHolidays": "Plan nothing on national holidays",
     "saved": "Saved. The next two weeks are filled in.",
     "deleted": "Deleted, also from the days ahead.",
