@@ -6,7 +6,7 @@
   "scope_subpath": null,
   "description": "Buspilot Office, the operators' web console: a Nuxt single-page app built to static files and served by a Cloudflare Worker with static assets, with its Content Security Policy in _headers. office.buspilot.org is built from a separate repository that uses Office as a Nuxt layer and pins a commit from main; this repository no longer deploys. Staff sign in with an email code; every request to Supabase runs with the staff member's own session, so the server's row-level security decides what they may read and change.",
   "confidence": {
-    "documented": 249,
+    "documented": 251,
     "inferred": 0
   },
   "components": [
@@ -252,6 +252,15 @@
       "caller_must_enforce": "none — P-NO-RAW-HTML, P-CSV-DEFUSED",
       "provenance": "documented",
       "source": "app/utils/shiftLog.ts comment on csvField: \"names and notes are typed by staff\""
+    },
+    {
+      "entry_point": "Data API and RPC answers",
+      "parameter": "notices written with an API key (title, body, end, push), and the key's name",
+      "attacker_controllable": "yes",
+      "component": "spa",
+      "caller_must_enforce": "none — P-NO-RAW-HTML, P-POST-AS-READ",
+      "provenance": "documented",
+      "source": "README \"News\": \"Posts that came through the public API name the key that sent them\""
     },
     {
       "entry_point": "Data API answers",
@@ -667,6 +676,14 @@
       "conditions": "people's text rendered only through escaped bindings; one v-html for the locally built QR SVG; links shown as text",
       "provenance": "documented",
       "source": "app/components/QrCode.vue comment: \"SVG generated locally from our own string\""
+    },
+    {
+      "property": "P-POST-AS-READ",
+      "violation_symptom": "integrity-bypass",
+      "severity_tier": "security",
+      "conditions": "a post is saved and published only in the version that was read; changed meanwhile, the new version is shown first",
+      "provenance": "documented",
+      "source": "app/components/PostDialog.vue header: \"A post is saved and published only as it was read\""
     },
     {
       "property": "P-CSV-DEFUSED",

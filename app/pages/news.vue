@@ -10,8 +10,14 @@ type PostRow = T['post']['Row']
 // (trip_instance_id, server#426); it is on Today, not here.
 // The list shows no bodies: it reads these columns only, and the editor
 // reads the whole post when it opens (office#118).
-const POST_LIST_COLUMNS = 'id, title, category, audience_id, route_id, published_at, expires_at, send_push, created_at'
-type PostListRow = Pick<PostRow, 'id' | 'title' | 'category' | 'audience_id' | 'route_id' | 'published_at' | 'expires_at' | 'send_push' | 'created_at'>
+// api_notice: only for posts that came through the public API (office#209).
+const POST_LIST_COLUMNS = 'id, title, category, audience_id, route_id, published_at, expires_at, send_push, created_at, api_notice(key_name)'
+const WAITING_COLUMNS = 'id, title, category, audience_id, route_id, published_at, expires_at, send_push, created_at, api_notice!inner(key_name)'
+type ApiNotice = { api_notice: { key_name: string } | null }
+type PostListRow = Pick<PostRow, 'id' | 'title' | 'category' | 'audience_id' | 'route_id' | 'published_at' | 'expires_at' | 'send_push' | 'created_at'> & ApiNotice
+// Drafts from the API that wait for a person, also when they are older than
+// the posts listed.
+const WAITING_MAX = 20
 // Newest posts first, a page at a time.
 const POST_PAGE = 50
 type LinkRow = T['operator_link']['Row']
@@ -26,6 +32,8 @@ const notify = useNotify()
 const tab = ref<'posts' | 'links'>('posts')
 const posts = shallowRef<PostListRow[]>([])
 const morePosts = ref(false)
+const waiting = shallowRef<PostListRow[]>([])
+const waitingCount = ref(0)
 // The operator whose posts are listed: a reload after a change keeps as
 // many posts as were shown.
 let postsOf: string | null = null
@@ -36,17 +44,21 @@ const routes = shallowRef<{ id: string, name: unknown }[]>([])
 const { loading, error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
   const shown = postsOf === operatorId ? Math.max(POST_PAGE, posts.value.length) : POST_PAGE
   // Audiences and routes from the reference cache (office#143).
-  const [p, l, a, r] = await Promise.all([
+  const [p, w, l, a, r] = await Promise.all([
     postPage(operatorId, null, shown),
+    supabase.from('post').select(WAITING_COLUMNS, { count: 'exact' }).eq('operator_id', operatorId).is('trip_instance_id', null)
+      .is('published_at', null).order('created_at', { ascending: false }).order('id').limit(WAITING_MAX),
     supabase.from('operator_link').select('*').eq('operator_id', operatorId).order('sort_order'),
     reference.audiences(operatorId),
     reference.routes(operatorId),
   ])
   if (isStale()) return
-  for (const res of [p, l]) if (res.error) throw res.error
+  for (const res of [p, w, l]) if (res.error) throw res.error
   posts.value = (p.data ?? []).slice(0, shown)
   morePosts.value = (p.data?.length ?? 0) > shown
   postsOf = operatorId
+  waiting.value = w.data ?? []
+  waitingCount.value = w.count ?? waiting.value.length
   links.value = l.data ?? []
   audiences.value = [...a]
   routes.value = [...r]
@@ -85,6 +97,7 @@ const visiblePosts = computed(() =>
 )
 const postDialog = ref(false)
 const postSelected = ref<PostRow | null>(null)
+const postKeyName = ref<string | null>(null)
 const openingPost = ref<string | null>(null)
 // A newer click drops an older click's read: the editor never gets a post
 // other than the one last asked for.
@@ -94,6 +107,7 @@ async function openPost(p: PostListRow | null) {
   openingPost.value = null
   if (!p) {
     postSelected.value = null
+    postKeyName.value = null
     postDialog.value = true
     return
   }
@@ -105,6 +119,7 @@ async function openPost(p: PostListRow | null) {
   if (postDialog.value || op.currentId.value !== operatorId) return
   if (err) return notify.error(err)
   postSelected.value = data
+  postKeyName.value = p.api_notice?.key_name ?? null
   postDialog.value = true
 }
 const deletingPost = ref<PostListRow | null>(null)
@@ -166,6 +181,24 @@ async function deleteLink(l: LinkRow) {
 
     <v-window v-model="tab">
       <v-window-item value="posts">
+        <v-card v-if="waiting.length > 0" border flat class="waiting mb-4" data-testid="posts-waiting">
+          <v-card-title class="text-subtitle-1 font-weight-bold text-wrap"><v-icon icon="mdi-key-variant" size="small" start color="warning" />{{ t('news.api.waiting', { n: waitingCount }, waitingCount) }}</v-card-title>
+          <v-card-text class="pb-2">
+            <p class="text-body-2 mb-2">{{ t('news.api.waitingHint') }}</p>
+            <ul class="waiting-list">
+              <li v-for="p in waiting" :key="p.id" class="d-flex flex-wrap align-center ga-2 py-2" data-testid="post-waiting">
+                <div class="waiting-text">
+                  <div class="font-weight-medium">{{ text(p.title) }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ [t('news.api.by', { name: p.api_notice?.key_name ?? '' }), nameOf(routes, p.route_id), fmt(p.created_at)].filter(Boolean).join(' · ') }}</div>
+                  <div v-if="p.expires_at && new Date(p.expires_at) <= new Date()" class="text-caption text-warning" data-testid="post-ended">{{ t('news.api.ended') }}</div>
+                </div>
+                <v-btn size="small" variant="tonal" color="primary" :loading="openingPost === p.id" :aria-label="`${t('news.api.read')}: ${text(p.title)}`" data-testid="post-read" @click="openPost(p)">{{ t('news.api.read') }}</v-btn>
+                <v-btn size="small" variant="text" icon="mdi-delete" :aria-label="`${t('common.delete')}: ${text(p.title)}`" data-testid="post-waiting-delete" @click="deletingPost = p" />
+              </li>
+            </ul>
+            <p v-if="waitingCount > waiting.length" class="text-caption text-medium-emphasis">{{ t('news.api.waitingMore', { n: waiting.length }) }}</p>
+          </v-card-text>
+        </v-card>
         <div class="d-flex flex-wrap align-center ga-3 mb-3">
           <v-btn color="primary" prepend-icon="mdi-plus" @click="openPost(null)">{{ t('news.new') }}</v-btn>
           <v-chip-group v-if="posts.length > 0" v-model="categoryFilter" multiple column :aria-label="t('news.filterByCategory')" data-testid="category-filter">
@@ -193,6 +226,7 @@ async function deleteLink(l: LinkRow) {
                   {{ text(p.title) }}
                   <v-icon v-if="p.send_push" icon="mdi-bell-ring-outline" size="small" :title="t('news.sendPush')" />
                   <div v-if="p.route_id" class="text-caption text-medium-emphasis">{{ nameOf(routes, p.route_id) }}</div>
+                  <div v-if="p.api_notice" class="text-caption text-medium-emphasis" data-testid="post-from-api">{{ t('news.api.by', { name: p.api_notice.key_name }) }}</div>
                 </td>
                 <td>
                   <v-chip size="small" variant="tonal" :color="POST_CATEGORY_COLOR[p.category]" :prepend-icon="POST_CATEGORY_ICON[p.category]">
@@ -247,7 +281,7 @@ async function deleteLink(l: LinkRow) {
       </v-window-item>
     </v-window>
 
-    <PostDialog v-model="postDialog" :post="postSelected" :audiences="audiences" :routes="routes" @saved="refresh" />
+    <PostDialog v-model="postDialog" :post="postSelected" :api-key-name="postKeyName" :audiences="audiences" :routes="routes" @saved="refresh" />
     <ConfirmDialog
       v-model="deletePostOpen"
       :title="t('news.deleteTitle')"
@@ -273,3 +307,21 @@ async function deleteLink(l: LinkRow) {
     </v-dialog>
   </div>
 </template>
+
+<style scoped>
+.waiting {
+  border-inline-start: 4px solid rgb(var(--v-theme-warning)) !important;
+}
+.waiting-list {
+  list-style: none;
+  padding: 0;
+}
+.waiting-list li + li {
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.waiting-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+</style>
