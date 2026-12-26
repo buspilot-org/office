@@ -18,13 +18,16 @@ const { holidays, loadHolidays, holidayOn } = useNationalHolidays()
 
 const tab = ref<'trips' | 'calendars' | 'preview'>('trips')
 const patterns = shallowRef<PatternRow[]>([])
+const { today: todayNow, day, nameWithDays, widenQuestion } = usePatternDays()
 // Archived patterns (office#55) have no trips and get none: not offered.
-const pickable = computed(() => patterns.value.filter(p => !p.archived_at))
+// Those of a timetable that is over (office#234) only by a link to them.
+const pickable = computed(() => byUse(patterns.value.filter(p => inUse(p, todayNow()) || (p.id === linkedId && !p.archived_at)), todayNow()))
 const trips = shallowRef<TripRow[]>([])
 const calendars = shallowRef<CalendarRow[]>([])
 // ?pattern= from a link (e.g. "this pattern can't be deleted" on a route page).
 const pageRoute = useRoute()
-const patternId = ref<string | null>(typeof pageRoute.query.pattern === 'string' ? pageRoute.query.pattern : null)
+const linkedId = typeof pageRoute.query.pattern === 'string' ? pageRoute.query.pattern : null
+const patternId = ref<string | null>(linkedId)
 
 interface ExceptionForm { start: string, end: string, type: 'removed' | 'added', reason: string }
 const emptyException = (): ExceptionForm => ({ start: '', end: '', type: 'removed', reason: '' })
@@ -52,10 +55,12 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
 
 const patternItems = computed(() => pickable.value.map(p => ({
   value: p.id,
-  title: `${p.route ? text(p.route.name) : ''} · ${p.name}`,
+  title: `${p.route ? text(p.route.name) : ''} · ${nameWithDays(p)}`,
 })))
+const picked = computed(() => pickable.value.find(p => p.id === patternId.value) ?? null)
+const pickedUse = computed(() => (picked.value ? patternUse(picked.value, todayNow()) : null))
 // Times without a live bus (office#219): the route's page says what to do.
-const withoutLine = computed(() => pickable.value.find(p => p.id === patternId.value && !p.shape_id) ?? null)
+const withoutLine = computed(() => (picked.value && !picked.value.shape_id && pickedUse.value !== 'over' ? picked.value : null))
 const calendarName = (id: string) => calendars.value.find(c => c.id === id)?.name ?? '—'
 const patternTrips = computed(() => trips.value.filter(tr => tr.pattern_id === patternId.value))
 
@@ -90,6 +95,10 @@ function openCalendar(c: CalendarRow | null) {
   calendarDialog.value = true
 }
 const tripsUsing = (calendarId: string) => trips.value.filter(tr => tr.service_calendar_id === calendarId).length
+const patternsOn = (calendarId: string) => {
+  const ids = new Set(trips.value.filter(tr => tr.service_calendar_id === calendarId).map(tr => tr.pattern_id))
+  return patterns.value.filter(p => ids.has(p.id))
+}
 async function deleteCalendar(c: CalendarRow) {
   const { error: err } = await supabase.from('service_calendar').delete().eq('id', c.id)
   if (err) return notify.error(err)
@@ -100,10 +109,21 @@ async function deleteCalendar(c: CalendarRow) {
 function formFor(calendarId: string) {
   return exceptionForm.value[calendarId] ?? emptyException()
 }
-async function addException(c: CalendarRow) {
+// An extra day on which an old timetable would run again (office#234): asked first.
+const extraDay = shallowRef<{ calendar: CalendarRow, question: string } | null>(null)
+const extraDayOpen = computed({ get: () => !!extraDay.value, set: (v) => { if (!v) extraDay.value = null } })
+async function addException(c: CalendarRow, sure = false) {
   const f = formFor(c.id)
   const end = f.end || f.start
-  if (!f.start || end < f.start || !op.currentId.value) return
+  if (!f.start || end < f.start || !op.currentId.value || busy.value) return
+  const question = f.type === 'added' && !sure
+    ? widenQuestion(patternsOn(c.id), { ...c, calendar_exception: [...c.calendar_exception, { type: 'added', start_date: f.start, end_date: end }] })
+    : null
+  if (question) {
+    extraDay.value = { calendar: c, question }
+    return
+  }
+  busy.value = true
   const { error: err } = await supabase.from('calendar_exception').insert({
     operator_id: op.currentId.value,
     calendar_id: c.id,
@@ -112,6 +132,8 @@ async function addException(c: CalendarRow) {
     type: f.type,
     reason: f.reason.trim() || null,
   })
+  busy.value = false
+  extraDay.value = null
   if (err) return notify.error(err)
   exceptionForm.value[c.id] = emptyException()
   await reload()
@@ -192,10 +214,11 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
         <EmptyState v-if="!loading && pickable.length === 0" icon="mdi-timetable" :title="t('schedule.noPatterns')" :text="t('schedule.noPatternsText')" />
         <template v-else>
           <div class="d-flex flex-wrap ga-3 align-center mb-2">
-            <v-select v-model="patternId" :items="patternItems" :label="t('schedule.pattern')" style="max-width: 480px" hide-details />
+            <v-select v-model="patternId" :items="patternItems" :label="t('schedule.pattern')" style="max-width: 480px" hide-details data-testid="pattern-select" />
             <v-btn color="primary" prepend-icon="mdi-plus" :disabled="!patternId || calendars.length === 0" @click="openTrip('new')">{{ t('schedule.trip.new') }}</v-btn>
           </div>
           <v-alert v-if="calendars.length === 0" type="info" variant="tonal" density="compact" class="mb-2">{{ t('schedule.needCalendar') }}</v-alert>
+          <v-alert v-if="picked && pickedUse === 'over'" type="info" variant="tonal" density="compact" icon="mdi-calendar-end" class="mb-2" data-testid="schedule-pattern-over">{{ t('patterns.overNote', { day: day(lastDay(picked)!) }) }}</v-alert>
           <v-alert v-if="withoutLine" type="info" variant="tonal" density="compact" icon="mdi-map-marker-path" class="mb-2" data-testid="schedule-line-missing">
             {{ t('routeLine.missing') }}
             <NuxtLink :to="{ path: `/routes/${withoutLine.route_id}`, query: { pattern: withoutLine.id } }" class="ms-1">{{ t('routeLine.openRoute') }}</NuxtLink>
@@ -336,8 +359,17 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
       </v-window-item>
     </v-window>
 
-    <TripDialog v-model="tripDialog" :mode="tripMode" :pattern-id="patternId" :trip="tripSelected" :calendars="calendars" @saved="reload" />
-    <CalendarDialog v-model="calendarDialog" :calendar="calendarSelected" :holidays="holidays ?? []" @saved="reload" />
+    <TripDialog v-model="tripDialog" :mode="tripMode" :pattern-id="patternId" :pattern="picked" :trip="tripSelected" :calendars="calendars" @saved="reload" />
+    <CalendarDialog v-model="calendarDialog" :calendar="calendarSelected" :patterns="calendarSelected ? patternsOn(calendarSelected.id) : []" :holidays="holidays ?? []" @saved="reload" />
+    <ConfirmDialog
+      v-model="extraDayOpen"
+      :title="t('schedule.trip.widenTitle')"
+      :text="extraDay?.question"
+      :confirm-label="t('schedule.calendars.widenConfirmDay')"
+      confirm-color="primary"
+      :busy="busy"
+      @confirm="extraDay && addException(extraDay.calendar, true)"
+    />
     <ConfirmDialog
       v-model="deleteOpen"
       :title="t('schedule.trip.deleteTitle')"

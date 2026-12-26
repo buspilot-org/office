@@ -30,8 +30,9 @@ const busy = ref(false)
 const printOpen = ref(false)
 const printTarget = ref<PrintTarget | null>(null)
 
+const { today: todayNow } = usePatternDays()
 const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale) => {
-  const result = await cachedStops(supabase, operatorId)
+  const result = await cachedStops(supabase, operatorId, { today: todayNow() })
   if (isStale()) return
   stops.value = result.stops
   truncated.value = result.truncated

@@ -293,7 +293,12 @@
       "copy": "Copy with another start time",
       "copyHint": "Same stops and minutes as the {time} trip, with a new start time.",
       "deleteTitle": "Delete trip?",
-      "deleteText": "The {time} trip and all of its records, past ones included, are deleted. This cannot be undone."
+      "deleteText": "The {time} trip and all of its records, past ones included, are deleted. This cannot be undone.",
+      "widenTitle": "Use the pattern on more days?",
+      "widenFirst": "The first day of the pattern \"{name}\" is {old}. With this trip, it becomes {new}.",
+      "widenLast": "The last day of the pattern \"{name}\" is {old}. With this trip, it becomes {new}.",
+      "widenEffect": "Riders then see it on those days too, next to any other timetable of the route.",
+      "widenConfirm": "Save the trip"
     },
     "calendars": {
       "new": "New calendar",
@@ -324,7 +329,11 @@
       "holidayExceptionHint": "To run on one of them anyway, add that date as an \"Extra service\" exception.",
       "holidayRemovedHint": "To cancel service on one of them, add that date as a \"No service\" exception.",
       "noHolidaysInRange": "No national holidays fall on these weekdays in this period.",
-      "noHolidaysAtAll": "No national holidays fall in this period."
+      "noHolidaysAtAll": "No national holidays fall in this period.",
+      "widenText": "With this change, these patterns are used on more days: {names}. Riders then see them on those days too, next to any other timetable of the route.",
+      "widenTextMore": "With this change, these patterns are used on more days: {names} and {n} more. Riders then see them on those days too, next to any other timetable of the route.",
+      "widenConfirm": "Save the calendar",
+      "widenConfirmDay": "Add the day"
     },
     "exceptions": {
       "title": "Exceptions",
@@ -915,7 +924,8 @@
     "gone": {
       "vehicle": "The vehicle of the original trip is no longer in use, or none was chosen. Please choose one.",
       "route": "The route of the original trip is no longer in use. Choose another one if you need it."
-    }
+    },
+    "patternNotThen": "This route pattern is not used on that day. Choose another one or another day."
   },
   "staff": {
     "title": "Drivers and assistants",
@@ -1699,7 +1709,13 @@
     "inUseAgain": "This pattern can be used again. You can add trips on the Schedule page. Riders' follows come back when riders follow again.",
     "noneInUse": "No pattern in use",
     "noneInUseText": "Every pattern of this route is no longer used. Show them with \"Show patterns no longer used\" below, or add a new pattern.",
-    "usedByDrive": "A drive that records the line of this pattern is planned or running. Please call it off or end it on the route page first."
+    "usedByDrive": "A drive that records the line of this pattern is planned or running. Please call it off or end it on the route page first.",
+    "from": "from {day}",
+    "until": "until {day}",
+    "nameWithDays": "{name} ({days})",
+    "overNote": "This pattern was used until {day}. A trip for later days, added on the Schedule page, brings it back into use.",
+    "laterNote": "This pattern is for the new timetable from {day}. You can prepare it before then.",
+    "inUseAgainOver": "The pattern is back, but its last day has passed. To use it again, add a trip for the coming days on the Schedule page."
   },
   "routeLine": {
     "missing": "The bus isn't shown yet. Drive the route once and it will be.",

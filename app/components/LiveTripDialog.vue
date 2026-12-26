@@ -29,7 +29,7 @@ const props = defineProps<{
   vehicles: readonly { id: string, name: string, active?: boolean }[]
   routes: readonly { id: string, name: unknown, visibility: string | null, active?: boolean }[]
   /** For trips along a route, in the order to list them. */
-  patterns: readonly { id: string, name: string, route_id: string, shape_id: string | null, archived_at: string | null }[]
+  patterns: readonly { id: string, name: string, route_id: string, shape_id: string | null, archived_at: string | null, valid_from?: string | null, valid_until?: string | null }[]
   stops: readonly { id: string, name: unknown }[]
   /** Null when the user may not read audiences (drivers). */
   audiences: readonly { id: string, name: unknown }[] | null
@@ -58,6 +58,7 @@ const kind = ref<LiveTripKind>('stops')
 // The route chosen for a trip with planned stops; a trip along a route has its pattern's.
 const chosenRouteId = ref<string | null>(null)
 const patternId = ref<string | null>(null)
+const { today: todayNow, nameWithDays } = usePatternDays()
 const routeId = computed(() => (kind.value === 'route'
   ? props.patterns.find(p => p.id === patternId.value)?.route_id ?? edited.value?.route_id ?? null
   : chosenRouteId.value))
@@ -244,12 +245,21 @@ const routeItems = computed(() => [
 // The route's name, then the pattern's (a route can have several: there and
 // back, or by way of another stop). Only those the engine can follow: it needs
 // the line the bus drives.
-function usable(p: (typeof props.patterns)[number]) {
-  return !p.archived_at && !!p.shape_id && props.routes.find(r => r.id === p.route_id)?.active !== false
+/** On the trip's day (office#234); without a day yet: today or later on. */
+function usedThen(p: (typeof props.patterns)[number]) {
+  return serviceDate.value ? patternUse(p, serviceDate.value) === 'now' : inUse(p, todayNow())
 }
-const patternItems = computed(() => props.patterns
+function usable(p: (typeof props.patterns)[number]) {
+  return usedThen(p) && !!p.shape_id && props.routes.find(r => r.id === p.route_id)?.active !== false
+}
+const patternItems = computed(() => byUse(props.patterns, todayNow())
   .filter(p => p.id === patternId.value || usable(p))
-  .map(p => ({ value: p.id, title: [text(props.routes.find(r => r.id === p.route_id)?.name), p.name].filter(Boolean).join(' · ') })))
+  .map(p => ({ value: p.id, title: [text(props.routes.find(r => r.id === p.route_id)?.name), nameWithDays(p)].filter(Boolean).join(' · ') })))
+/** The day was changed to one on which the chosen route pattern is not used. */
+const patternNotThen = computed(() => {
+  const p = !tripId.value && serviceDate.value ? props.patterns.find(x => x.id === patternId.value) : undefined
+  return !!p && !p.archived_at && !usedThen(p)
+})
 // Places added here that the page's list does not have yet.
 const addedStops = shallowRef<{ id: string, name: unknown }[]>([])
 watch(op.currentId, () => {
@@ -456,7 +466,7 @@ const valid = computed(() =>
   !!cleanI18nText(title.value)
   && !!serviceDate.value
   && (!isDriver.value || !!vehicleId.value || driverKeepsAnyVehicle.value)
-  && (kind.value === 'route' ? !!patternId.value : stopRows.value.length > 0 && stopRows.value.every(r => !!r.stopId))
+  && (kind.value === 'route' ? !!patternId.value && !patternNotThen.value : stopRows.value.length > 0 && stopRows.value.every(r => !!r.stopId))
   && !timesMissing.value
   && returnOk.value
   && !tooManyStops.value
@@ -615,7 +625,7 @@ const timeErrorText = (e: StopTimeError | null | undefined) => (e ? t(`live.erro
 
         <v-row v-if="kind === 'route'" dense>
           <v-col cols="12" sm="8">
-            <v-autocomplete v-model="patternId" :items="patternItems" :label="t('live.pattern')" :disabled="!!tripId" :hint="tripId ? t('live.patternFixed') : t('live.patternHint')" persistent-hint :no-data-text="t('live.noPatterns')" data-testid="live-pattern" />
+            <v-autocomplete v-model="patternId" :items="patternItems" :label="t('live.pattern')" :disabled="!!tripId" :error-messages="patternNotThen ? [t('live.patternNotThen')] : []" :hint="tripId ? t('live.patternFixed') : t('live.patternHint')" persistent-hint :no-data-text="t('live.noPatterns')" data-testid="live-pattern" />
             <p v-if="copy && trip?.pattern_id && !patternId" class="text-caption mt-1" data-testid="live-route-gone">{{ t('live.routeGone') }}</p>
           </v-col>
           <v-col cols="12" sm="4">

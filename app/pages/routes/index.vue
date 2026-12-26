@@ -5,7 +5,7 @@ definePageMeta({ roles: ['owner', 'editor'] })
 
 type T = Database['public']['Tables']
 type RouteRow = T['route']['Row'] & {
-  trip_pattern: { id: string, archived_at: string | null }[]
+  trip_pattern: { id: string, archived_at: string | null, valid_from: string | null, valid_until: string | null }[]
   audience_route: { can_see_map: boolean, audience: { name: unknown } | null }[]
 }
 
@@ -13,6 +13,7 @@ const { t } = useI18n()
 const supabase = useSupabaseClient<Database>()
 const op = useOperator()
 const text = useText()
+const { today } = usePatternDays()
 
 const routes = shallowRef<RouteRow[]>([])
 const dialog = ref(false)
@@ -20,7 +21,7 @@ const dialog = ref(false)
 const { loading, error } = useOperatorLoader(async (operatorId, isStale) => {
   const { data, error: err } = await supabase
     .from('route')
-    .select('*, trip_pattern(id, archived_at), audience_route(can_see_map, audience(name))')
+    .select('*, trip_pattern(id, archived_at, valid_from, valid_until), audience_route(can_see_map, audience(name))')
     .eq('operator_id', operatorId)
     .order('sort_order')
     .order('short_name')
@@ -86,7 +87,7 @@ async function created(id: string) {
               </v-chip>
               <span v-if="r.audience_route.length === 0" class="text-medium-emphasis">—</span>
             </td>
-            <td class="tabular">{{ r.trip_pattern.filter(p => !p.archived_at).length }}</td>
+            <td class="tabular">{{ r.trip_pattern.filter(p => inUse(p, today())).length }}</td>
             <td><v-icon :icon="r.active ? 'mdi-check' : 'mdi-minus'" :aria-label="r.active ? t('common.yes') : t('common.no')" /></td>
           </tr>
         </tbody>

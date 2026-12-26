@@ -7,6 +7,7 @@ import type { LngLat } from './wkb'
 import { tryParseWkb } from './wkb'
 import { fetchAllPages } from './paging'
 import { cachedReference } from './referenceCache'
+import { inUse } from './patternDates'
 
 type RouteRow = Database['public']['Tables']['route']['Row']
 export type StopRoute = Pick<RouteRow, 'id' | 'name' | 'short_name' | 'color' | 'text_color' | 'visibility' | 'active'>
@@ -32,19 +33,20 @@ interface StopRow {
 
 interface PatternRow {
   route_id: string
+  valid_until?: string | null
   pattern_stop: { stop_id: string }[]
 }
 
 /**
  * The stops of an operator with their positions and, unless `routes` is
- * false, the routes that serve them. Each route is read once and the
+ * false, the routes that serve them on `today` or later. Each route is read once and the
  * patterns bring only stop ids (office#118), instead of every stop
  * repeating its routes once per pattern.
  */
 export async function loadStops(
   supabase: SupabaseClient<Database>,
   operatorId: string,
-  { routes: withRoutes = true }: { routes?: boolean } = {},
+  { routes: withRoutes = true, today }: { routes?: boolean, today?: string } = {},
 ): Promise<{ stops: StopItem[], truncated: boolean }> {
   const [s, l, p, r] = await Promise.all([
     fetchAllPages<StopRow>((from, to) => supabase
@@ -64,7 +66,7 @@ export async function loadStops(
     withRoutes
       ? fetchAllPages<PatternRow>((from, to) => supabase
           .from('trip_pattern')
-          .select('route_id, pattern_stop(stop_id)')
+          .select('route_id, valid_until, pattern_stop(stop_id)')
           .eq('operator_id', operatorId)
           .is('archived_at', null)
           .order('id')
@@ -85,7 +87,7 @@ export async function loadStops(
     const g = tryParseWkb(row.location)
     if (row.id && g?.type === 'Point') where.set(row.id, g.coordinates)
   }
-  const routesAt = stopRoutes(p.rows, r.rows)
+  const routesAt = stopRoutes(today ? p.rows.filter(pt => inUse(pt, today)) : p.rows, r.rows)
   const stops = s.rows.map((row): StopItem => ({
     id: row.id,
     name: row.name,
@@ -129,7 +131,7 @@ export function isPublicStop(stop: Pick<StopItem, 'routes'>, defaultVisibility: 
 export function cachedStops(
   supabase: SupabaseClient<Database>,
   operatorId: string,
-  { routes: withRoutes = true }: { routes?: boolean } = {},
+  { routes: withRoutes = true, today }: { routes?: boolean, today?: string } = {},
 ): Promise<{ stops: StopItem[], truncated: boolean }> {
-  return cachedReference(operatorId, withRoutes ? 'stops' : 'stopsBare', () => loadStops(supabase, operatorId, { routes: withRoutes }))
+  return cachedReference(operatorId, withRoutes ? 'stops' : 'stopsBare', () => loadStops(supabase, operatorId, { routes: withRoutes, today }))
 }
