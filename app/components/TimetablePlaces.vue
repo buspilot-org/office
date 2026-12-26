@@ -18,6 +18,8 @@ const props = defineProps<{
   busy: boolean
   /** Saves; true when it is done. */
   change: (values: DocChange) => Promise<boolean>
+  /** Takes the last answer back; null: there is none. */
+  undo: (() => Promise<boolean>) | null
 }>()
 
 const { t, locale } = useI18n()
@@ -62,13 +64,14 @@ function say(p: Place): string {
   const trip = tripsOf(c)[0]
   const at = typeof c.stop_index === 'number' ? doc.value.trips[trip ?? -1]?.stops[c.stop_index] : undefined
   const ids = Array.isArray(c.stop_ids) ? c.stop_ids : []
-  return t(`newTimetable.place.${c.code}`, {
+  const code = c.code === 'long_wait' && c.level === 'must_fix' ? 'far_too_long_wait' : c.code
+  return t(`newTimetable.place.${code}`, {
     name: p.about === 'stop' ? stopName(c.stop ?? (c.stops as unknown[] | undefined)?.[0]) : p.about === 'days' ? dayName(c.days) : p.about === 'route' ? routeName(c.route) : '',
     others: list(ids.slice(0, 3).map(id => text(stops.value.find(s => s.id === id)?.name) || '—')),
     trip: tripName(trip),
     stop: at ? stopName(at[0]) : '',
     time: at ? [...new Set([at[1], at[2]].filter(Boolean))].join('–') : '',
-    n: tripsOf(c).length,
+    n: c.code === 'stops_same_name' ? (c.stops as unknown[]).length : tripsOf(c).length,
   })
 }
 function whereStop(key: unknown): string {
@@ -94,6 +97,25 @@ const sameRoutes = (p: Place) => {
   return ownRoutes.value.filter(r => free.includes(r.id))
 }
 
+// After an answer its card is gone, and with it the focus: on to what is left.
+const box = ref<HTMLElement | null>(null)
+let opener: HTMLElement | null = null
+const uid = useId()
+async function goOn() {
+  await nextTick()
+  if (opener?.isConnected && !(opener as HTMLButtonElement).disabled) opener.focus()
+  else box.value?.querySelector<HTMLElement>('h2')?.focus()
+  opener = null
+}
+async function act(values: DocChange | null): Promise<boolean> {
+  const done = values ? await props.change(values) : await props.undo?.() ?? false
+  if (done) await goOn()
+  return done
+}
+const remember = () => {
+  opener = document.activeElement as HTMLElement | null
+}
+
 // Dialogs. They keep what they were opened for while they close.
 const stopKey = ref<string | null>(null)
 const candidates = ref<string[]>([])
@@ -110,15 +132,17 @@ const near = computed<LngLat | null>(() => {
 function openStop(p: Place) {
   stopKey.value = String(p.check.stop)
   candidates.value = (Array.isArray(p.check.stop_ids) ? p.check.stop_ids : []) as string[]
+  remember()
   stopOpen.value = true
 }
 async function chooseStop(choice: StopChoice) {
-  if (await props.change(withStop(doc.value, stopKey.value!, choice))) stopOpen.value = false
+  if (await props.change(withStop(doc.value, stopKey.value!, choice, stops.value, candidates.value))) stopOpen.value = false
 }
 const daysKey = ref<string | null>(null)
 const daysOpen = ref(false)
 function openDays(key: unknown) {
   daysKey.value = String(key)
+  remember()
   daysOpen.value = true
 }
 async function saveDays(rule: Pick<DocDay, 'weekdays' | 'holidays'>) {
@@ -128,12 +152,17 @@ const tripIndex = ref(-1)
 const tripOpen = ref(false)
 function openTrip(i: number) {
   tripIndex.value = i
+  remember()
   tripOpen.value = true
 }
 async function saveTrip(times: Parameters<typeof withTripTimes>[2]) {
   if (await props.change(withTripTimes(doc.value, tripIndex.value, times))) tripOpen.value = false
 }
-const right = (p: Place) => props.change(withAnswer(props.draft.answers, p.check.id))
+// Saved or cancelled: back to where the dialog was opened, if that is still there.
+watch([stopOpen, daysOpen, tripOpen], (now, before) => {
+  if (before.some((was, i) => was && !now[i])) goOn()
+})
+const right = (p: Place) => act(withAnswer(props.draft.answers, p.check.id))
 
 function daysText(d: DocDay): string {
   if (d.weekdays === null || d.weekdays === undefined) return t('newTimetable.days.unknown')
@@ -161,52 +190,55 @@ const hints = computed(() => {
 </script>
 
 <template>
-  <div>
+  <div ref="box">
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
     <section v-if="places.length > 0" class="mb-6" data-testid="timetable-places">
-      <h2 class="text-subtitle-1">{{ t('newTimetable.place.title', { n: places.length }, places.length) }}</h2>
+      <h2 class="text-subtitle-1" tabindex="-1">{{ t('newTimetable.place.title', { n: places.length }, places.length) }}</h2>
       <p class="text-body-2 text-medium-emphasis mb-2">{{ t('newTimetable.place.text') }}</p>
       <v-card v-for="p in shown" :key="p.key" border flat class="mb-2" data-testid="timetable-place" :data-code="p.check.code">
         <v-card-text class="d-flex flex-wrap align-center ga-2">
           <div class="flex-grow-1" style="flex-basis: 280px">
-            <div>{{ say(p) }}</div>
+            <div :id="`${uid}-${p.key}`">{{ say(p) }}</div>
             <div v-if="p.about === 'stop'" class="text-caption text-medium-emphasis">{{ whereStop(p.check.stop ?? (p.check.stops as unknown[])[0]) }}</div>
           </div>
           <template v-if="p.check.code === 'stops_same_name'">
-            <v-btn variant="tonal" :disabled="busy" @click="change(withOneStop(doc, p.check.stops as string[]))">{{ t('newTimetable.place.oneStop') }}</v-btn>
-            <v-btn variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.otherStops') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" @click="act(withOneStop(doc, p.check.stops as string[], stops))">{{ t('newTimetable.place.oneStop') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.otherStops') }}</v-btn>
           </template>
-          <v-btn v-else-if="p.about === 'stop' && readingAt(p)" variant="tonal" :to="`/stops?stop=${readingAt(p)!.id}`">{{ t('newTimetable.place.toStop') }}</v-btn>
+          <v-btn v-else-if="p.about === 'stop' && readingAt(p)" :aria-describedby="`${uid}-${p.key}`" variant="tonal" :to="`/stops?stop=${readingAt(p)!.id}`">{{ t('newTimetable.place.toStop') }}</v-btn>
           <template v-else-if="p.about === 'stop'">
-            <v-btn v-if="similar(p)" variant="tonal" :disabled="busy" data-testid="same-stop" @click="change(withStop(doc, String(p.check.stop), { id: similar(p)!.id, name: similar(p)!.name }))">{{ t('newTimetable.place.sameStop') }}</v-btn>
-            <v-btn :variant="similar(p) ? 'text' : 'tonal'" :disabled="busy" data-testid="open-stop" @click="openStop(p)">{{ p.check.code === 'stop_without_place' || p.check.code === 'stop_without_reading' ? t('newTimetable.place.setStop') : similar(p) ? t('newTimetable.place.notSame') : t('newTimetable.place.pickStop') }}</v-btn>
+            <v-btn v-if="similar(p)" :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" data-testid="same-stop" @click="act(withStop(doc, String(p.check.stop), { id: similar(p)!.id, name: similar(p)!.name }, stops))">{{ t('newTimetable.place.sameStop') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" :variant="similar(p) ? 'text' : 'tonal'" :disabled="busy" data-testid="open-stop" @click="openStop(p)">{{ p.check.code === 'stop_without_place' || p.check.code === 'stop_without_reading' ? t('newTimetable.place.setStop') : similar(p) ? t('newTimetable.place.notSame') : t('newTimetable.place.pickStop') }}</v-btn>
           </template>
-          <v-btn v-else-if="p.about === 'days'" variant="tonal" :disabled="busy" data-testid="open-days" @click="openDays(p.check.days)">{{ t('newTimetable.place.setDays') }}</v-btn>
+          <v-btn v-else-if="p.about === 'days'" :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" data-testid="open-days" @click="openDays(p.check.days)">{{ t('newTimetable.place.setDays') }}</v-btn>
           <template v-else-if="p.check.code === 'route_same_name'">
-            <v-btn v-for="r in sameRoutes(p)" :key="r.id" variant="tonal" :disabled="busy" @click="change(withRoute(doc, draft.answers, String(p.check.route), r))">{{ t('newTimetable.place.useRoute', { name: [text(r.name), r.short_name].filter(Boolean).join(' · ') }) }}</v-btn>
-            <v-btn variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.newRoute') }}</v-btn>
+            <v-btn v-for="r in sameRoutes(p)" :key="r.id" :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" @click="act(withRoute(doc, draft.answers, String(p.check.route), r))">{{ t('newTimetable.place.useRoute', { name: [text(r.name), r.short_name].filter(Boolean).join(' · ') }) }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.newRoute') }}</v-btn>
           </template>
           <template v-else-if="p.check.code === 'route_without_trips'">
-            <v-btn variant="tonal" :disabled="busy" @click="change(withoutRoute(doc, String(p.check.route)))">{{ t('newTimetable.place.keepRoute') }}</v-btn>
-            <v-btn variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.endRoute') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" @click="act(withoutRoute(doc, String(p.check.route)))">{{ t('newTimetable.place.keepRoute') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.endRoute') }}</v-btn>
           </template>
           <template v-else-if="p.check.code === 'trips_twice'">
-            <v-btn variant="tonal" :disabled="busy" data-testid="one-trip" @click="change(withoutTrips(doc, draft.answers, tripsOf(p.check).slice(1)))">{{ t('newTimetable.place.oneTrip') }}</v-btn>
-            <v-btn variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.right') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" data-testid="one-trip" @click="act(withoutTrips(doc, draft.answers, tripsOf(p.check).slice(1)))">{{ t('newTimetable.place.oneTrip') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" variant="text" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.right') }}</v-btn>
           </template>
           <template v-else-if="p.about === 'trip'">
-            <v-btn v-if="p.check.level === 'question'" variant="tonal" :disabled="busy" data-testid="it-is-right" @click="right(p)">{{ t('newTimetable.place.right') }}</v-btn>
-            <v-btn :variant="p.check.level === 'question' ? 'text' : 'tonal'" :disabled="busy" data-testid="open-trip" @click="openTrip(tripsOf(p.check)[0]!)">{{ t('newTimetable.place.setTimes') }}</v-btn>
-            <v-btn variant="text" :disabled="busy" data-testid="leave-out-trip" @click="change(withoutTrips(doc, draft.answers, tripsOf(p.check)))">{{ t('newTimetable.place.leaveOut') }}</v-btn>
+            <v-btn v-if="p.check.level === 'question'" :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" data-testid="it-is-right" @click="right(p)">{{ t('newTimetable.place.right') }}</v-btn>
+            <!-- With one stop there is no time to put right. -->
+            <v-btn v-if="p.check.code !== 'trip_too_short'" :aria-describedby="`${uid}-${p.key}`" :variant="p.check.level === 'question' ? 'text' : 'tonal'" :disabled="busy" data-testid="open-trip" @click="openTrip(tripsOf(p.check)[0]!)">{{ t('newTimetable.place.setTimes') }}</v-btn>
+            <v-btn :aria-describedby="`${uid}-${p.key}`" :variant="p.check.code === 'trip_too_short' ? 'tonal' : 'text'" :disabled="busy" data-testid="leave-out-trip" @click="act(withoutTrips(doc, draft.answers, tripsOf(p.check)))">{{ t('newTimetable.place.leaveOut') }}</v-btn>
           </template>
-          <v-btn v-else-if="p.check.level === 'question'" variant="tonal" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.right') }}</v-btn>
+          <v-btn v-else-if="p.check.level === 'question'" :aria-describedby="`${uid}-${p.key}`" variant="tonal" :disabled="busy" @click="right(p)">{{ t('newTimetable.place.right') }}</v-btn>
         </v-card-text>
       </v-card>
       <v-btn v-if="places.length > shown.length" variant="text" @click="all = true">{{ t('newTimetable.place.showAll', { n: places.length }) }}</v-btn>
     </section>
 
+    <v-btn v-if="undo" variant="text" prepend-icon="mdi-undo" class="mb-4" :disabled="busy" data-testid="undo-answer" @click="act(null)">{{ t('newTimetable.place.undo') }}</v-btn>
+
     <section class="mb-6" data-testid="timetable-day-kinds">
-      <h2 class="text-subtitle-1 mb-2">{{ t('newTimetable.days.heading') }}</h2>
+      <h2 class="text-subtitle-1 mb-2" tabindex="-1">{{ t('newTimetable.days.heading') }}</h2>
       <v-card border flat>
         <v-list density="compact">
           <v-list-item v-for="d in doc.days" :key="d.key" :title="d.name" :subtitle="daysText(d)">

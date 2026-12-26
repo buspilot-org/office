@@ -20,15 +20,19 @@ const route = { id: 'r1', operator_id: 'op1', name: { en: 'Kitano' }, short_name
 let routes: unknown[]
 let insertError: { message: string } | null
 let plan: unknown
+let ownStopId: string
+let next: boolean
 function rows(table: string, ops: Call[]) {
   if (table === 'timetable_draft' && ops.some(o => o.op === 'insert')) return { id: 'd9' }
   if (table === 'route') return routes
   if (routes.length === 0) return table === 'national_holiday' ? [{ date: '2027-11-23', name: { en: 'x' } }] : []
-  if (table === 'trip_pattern') return [{ id: 'p1', name: 'Loop', route_id: 'r1', direction: 0, shape_id: null, archived_at: null, valid_from: null, valid_until: null, route, pattern_stop: [{ stop_id: 'S' }, { stop_id: 'H' }] }]
-  if (table === 'pattern_stop') return [['S', 0], ['H', 600]].map(([s, o], i) => ({ pattern_id: 'p1', stop_id: s, stop_sequence: i + 1, arrival_offset: o, departure_offset: o }))
-  if (table === 'service_calendar') return [{ id: 'c1', name: 'Weekdays', weekdays: 31, start_date: '2026-04-01', end_date: '2027-12-31', skip_national_holidays: true, run_on_national_holidays: false, calendar_exception: [] }]
+  if (table === 'trip_pattern') return [{ id: 'p1', name: 'Loop', route_id: 'r1', direction: 0, shape_id: null, archived_at: null, valid_from: null, valid_until: null, route, pattern_stop: [{ stop_id: 'S' }, { stop_id: ownStopId }] }]
+  if (table === 'pattern_stop') return [['S', 0], [ownStopId, 600]].map(([s, o], i) => ({ pattern_id: 'p1', stop_id: s, stop_sequence: i + 1, arrival_offset: o, departure_offset: o }))
+  const calendar = { id: 'c1', name: 'Weekdays', weekdays: 31, start_date: '2026-04-01', end_date: next ? '2027-03-31' : '2027-12-31', skip_national_holidays: true, run_on_national_holidays: false, calendar_exception: [] }
+  if (table === 'service_calendar') return next ? [calendar, { ...calendar, id: 'c2', start_date: '2027-04-01', end_date: '2027-12-31' }] : [calendar]
+  if (table === 'staff_trip' && next) return [['t1', 'c1', 27000], ['t2', 'c2', 28800]].map(([id, c, s]) => ({ id, pattern_id: 'p1', service_calendar_id: c, start_time: s, headsign: null, vehicle_id: null }))
   if (table === 'staff_trip') return [{ id: 't1', pattern_id: 'p1', service_calendar_id: 'c1', start_time: 27000, headsign: { ja: '病院', en: 'Hospital' }, vehicle_id: null }]
-  if (table === 'stop') return [{ id: 'S', name: { ja: '駅' }, notes: null, gtfs_id: null }, { id: 'H', name: { ja: '病院' }, notes: null, gtfs_id: null }]
+  if (table === 'stop') return [{ id: 'S', name: { ja: '駅' }, notes: null, gtfs_id: null }, { id: ownStopId, name: { ja: '病院' }, notes: null, gtfs_id: null }]
   if (table === 'national_holiday') return [{ date: '2027-11-23', name: { en: 'x' } }]
   return []
 }
@@ -41,6 +45,8 @@ beforeEach(() => {
   routes = [route]
   insertError = null
   plan = { plan: 'x', limited: false }
+  ownStopId = 'H'
+  next = false
   fake = fakeSupabase(rows)
   const from = fake.client.from
   fake.client.from = (table: string) => {
@@ -119,6 +125,25 @@ describe('a new timetable from a file', () => {
     expect(w.find('[data-testid="route-twice"]').exists()).toBe(true)
     expect(w.find('[data-testid="file-next"]').attributes('disabled')).toBeDefined()
   })
+  it('where two routes are called the same, somebody has to choose', async () => {
+    routes = [route, { ...route, id: 'r2', short_name: 'N' }]
+    const w = await open()
+    await pick(w, csv(KITANO))
+    await dates(w)[0]!.setValue('2027-04-01')
+    expect(w.find('[data-testid="file-route"]').text()).toContain('More than one route has this name.')
+    expect(w.find('[data-testid="file-next"]').attributes('disabled')).toBeDefined()
+    w.find('[data-testid="file-route"]').findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', null)
+    await flushPromises()
+    await w.find('[data-testid="file-next"]').trigger('click')
+    await flushPromises()
+    expect(inserted()[0]).toMatchObject({ answers: { 'route_same_name:r1': true } })
+  })
+  it('a new name beside the ID of an existing stop is said', async () => {
+    ownStopId = 'a0000000-0000-4000-8000-000000000001'
+    const w = await open()
+    await pick(w, csv(KITANO.replace('病院', '新病院')), csv(`Stop,ID\n新病院,${ownStopId}\n`, 'stops.csv'))
+    expect(w.find('[data-testid="file-problems"]').text()).toContain('The ID of "新病院" belongs to the stop "病院".')
+  })
   it('says what to correct in the file, and what can\'t be read', async () => {
     const w = await open()
     await pick(w, csv(KITANO.replace('Route,Kitano\n', '')), csv('a,b', 'notes.csv'))
@@ -164,6 +189,16 @@ describe('the template', () => {
     const sheets = await readSpreadsheet(new File([saved[0]![1]], 'x.xlsx'))
     expect(sheets.map(s => s.name)).toEqual(['How to use', 'Kitano Outbound Weekdays', 'Stop', 'Running days', 'Closed and extra days'])
     expect(sheets[1]!.rows.slice(-2)).toEqual([['駅', '7:30'], ['病院', '7:40']])
+  })
+  it('or the next one, where one is set already', async () => {
+    next = true
+    const w = await open()
+    w.findAllComponents({ name: 'VSelect' })[1]!.vm.$emit('update:modelValue', '2027-04-01')
+    await flushPromises()
+    expect(w.find('[data-testid="download-current"]').text()).toBe('Download the next timetable')
+    await w.find('[data-testid="download-current"]').trigger('click')
+    await vi.waitFor(() => expect(saved).toHaveLength(1))
+    expect((await readSpreadsheet(new File([saved[0]![1]], 'x.xlsx')))[1]!.rows.slice(-2)).toEqual([['駅', '8:00'], ['病院', '8:10']])
   })
   it('is empty with an example for a new operator', async () => {
     routes = []

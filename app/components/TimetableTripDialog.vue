@@ -33,10 +33,13 @@ const valid = computed(() => rows.value.every(r => !wrong(r.arrival) && !wrong(r
           <span style="width: 110px">{{ t('newTimetable.trip.time') }}</span>
           <span style="width: 110px">{{ t('newTimetable.trip.departure') }}</span>
         </div>
-        <div v-for="(r, i) in rows" :key="i" class="d-flex align-center ga-2 mb-2">
-          <span class="flex-grow-1">{{ stopName(r.key) }}</span>
-          <v-text-field v-model="r.arrival" single-line :aria-label="`${stopName(r.key)} ${t('newTimetable.trip.time')}`" :error="wrong(r.arrival)" density="compact" hide-details style="width: 110px; flex: none" />
-          <v-text-field v-model="r.departure" single-line :aria-label="`${stopName(r.key)} ${t('newTimetable.trip.departure')}`" :error="wrong(r.departure)" density="compact" hide-details style="width: 110px; flex: none" />
+        <!-- On a phone the name stands on a line of its own. -->
+        <div v-for="(r, i) in rows" :key="i" class="d-flex flex-wrap align-center ga-2 mb-2">
+          <span style="flex: 1 1 160px">{{ stopName(r.key) }}</span>
+          <div class="d-flex ga-2 ms-auto">
+            <v-text-field v-model="r.arrival" single-line :aria-label="`${stopName(r.key)} ${t('newTimetable.trip.time')}`" :error="wrong(r.arrival)" density="compact" hide-details style="width: 110px; flex: none" />
+            <v-text-field v-model="r.departure" single-line :aria-label="`${stopName(r.key)} ${t('newTimetable.trip.departure')}`" :error="wrong(r.departure)" density="compact" hide-details style="width: 110px; flex: none" />
+          </div>
         </div>
       </v-card-text>
       <v-card-actions>

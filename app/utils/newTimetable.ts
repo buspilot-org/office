@@ -196,13 +196,13 @@ export function routesWithoutLine(doc: TimetableDoc, preview: ReadyPreview, patt
 const GENERAL = ['no_dates', 'date_too_early', 'until_beyond_holidays', 'plan_without_timetables', 'running_route_not_yet', 'no_trips', 'route_gone', 'days_empty', 'too_many', 'waiting_timetable'] as const
 export type GeneralPoint = TimetableCheck & { code: typeof GENERAL[number] }
 
-/** What stands in the way of using it: points with a sentence of their own. Places in the timetable: placesToCheck (utils/timetableAnswers). */
 /** Without "no running day" for days nobody has said yet: that question covers it. */
 export function relevantChecks(checks: readonly TimetableCheck[]): TimetableCheck[] {
   const unsaid = new Set(checks.filter(c => c.code === 'days_unknown' && !c.answered).map(c => c.days))
   return checks.filter(c => c.code !== 'days_empty' || !unsaid.has(c.days))
 }
 
+/** What stands in the way of using it: points with a sentence of their own. Places in the timetable: placesToCheck (utils/timetableAnswers). */
 export function openPoints(checks: readonly TimetableCheck[]): { general: GeneralPoint[] } {
   const open = checks.filter(c => c.level === 'must_fix' || (c.level === 'question' && !c.answered))
   const general = open.filter((c): c is GeneralPoint => (GENERAL as readonly string[]).includes(c.code))

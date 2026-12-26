@@ -5,7 +5,8 @@
 // refuses to start one that is no longer what the page shows.
 import type { Database } from '~/types/database.types'
 import type { GeneralPoint } from '~/utils/newTimetable'
-import type { ShiftLoss } from '~/composables/useNewTimetable'
+import type { DocChange } from '~/utils/timetableAnswers'
+import type { NewTimetable, ShiftLoss } from '~/composables/useNewTimetable'
 
 definePageMeta({ roles: ['owner', 'editor'] })
 
@@ -89,7 +90,26 @@ async function change(values: Parameters<typeof save>[0]) {
   await refresh()
   if (!saved) notify.info(t('newTimetable.changedMeanwhile'))
 }
-const answer = (values: Parameters<typeof save>[0]) => run(() => change(values))
+// Answers can be taken back one by one, as long as nobody has changed the timetable since.
+const UNDO_MAX = 20
+const undoable = shallowRef<{ before: Pick<NewTimetable, 'content' | 'answers'>, after: string }[]>([])
+const stateOf = (d: NewTimetable) => JSON.stringify([d.content, d.answers])
+const answer = (values: DocChange) => run(async () => {
+  const d = draft.value
+  const saved = await save(values)
+  await refresh()
+  if (!saved) return notify.info(t('newTimetable.changedMeanwhile'))
+  if (d && draft.value) undoable.value = [...undoable.value, { before: { content: d.content, answers: d.answers }, after: stateOf(draft.value) }].slice(-UNDO_MAX)
+})
+const canUndo = computed(() => undoable.value.length > 0 && !!draft.value && stateOf(draft.value) === undoable.value.at(-1)!.after)
+const undo = () => run(async () => {
+  const last = undoable.value.at(-1)
+  if (!last || !canUndo.value) return
+  const saved = await save({ content: last.before.content, answers: last.before.answers ?? {} })
+  await refresh()
+  undoable.value = saved ? undoable.value.slice(0, -1) : []
+  if (!saved) notify.info(t('newTimetable.changedMeanwhile'))
+})
 const saveDates = () => run(() => change({ valid_from: from.value, valid_until: until.value }))
 const choosePair = (tripId: string, trip: number | null) => run(() => change({ answers: withPair(draft.value!.answers, tripId, trip) }))
 
@@ -219,7 +239,7 @@ const appliedText = computed(() => {
           <v-alert v-for="p in points.general" :key="p.id" type="warning" variant="tonal" density="compact" class="mb-2">{{ pointText(p) }}</v-alert>
         </section>
 
-        <TimetablePlaces :draft="draft" :checks="checks" :general="points.general" :busy="busy || loading" :change="answer" />
+        <TimetablePlaces :draft="draft" :checks="checks" :general="points.general" :busy="busy || loading" :change="answer" :undo="canUndo ? undo : null" />
 
         <section v-if="ready" class="mb-6">
           <h2 class="text-subtitle-1 mb-2">{{ t('newTimetable.whatChanges') }}</h2>

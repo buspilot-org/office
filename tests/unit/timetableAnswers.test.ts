@@ -12,11 +12,27 @@ const doc: TimetableDoc = {
 
 describe('answers to what is open', () => {
   it('a stop: an existing one, or a new one at a place', () => {
-    expect(withStop(doc, 'b', { id: 'B', name: { ja: '港' } }).content!.stops[1]).toEqual({ key: 'b', name: { ja: '港' }, stop_id: 'B' })
-    expect(withStop(doc, 'a', { name: { ja: '駅前' }, point: [135, 35] }).content!.stops[0]).toEqual({ key: 'a', name: { ja: '駅前' }, lat: 35, lng: 135, new: true })
+    expect(withStop(doc, 'b', { id: 'B', name: { ja: '港' } }, []).content!.stops[1]).toEqual({ key: 'b', name: { ja: '港' }, stop_id: 'B' })
+    expect(withStop(doc, 'a', { name: { ja: '駅前' }, point: [135, 35] }, []).content!.stops[0]).toEqual({ key: 'a', name: { ja: '駅前' }, lat: 35, lng: 135 })
+  })
+  it('a new stop is new for good only where an existing one was seen', () => {
+    const fresh = { name: { ja: '駅前' }, point: [135, 35] as [number, number] }
+    expect(withStop(doc, 'a', fresh, [{ id: 'X', name: { ja: '駅前' } }]).content!.stops[0]).toMatchObject({ new: true })
+    expect(withStop(doc, 'a', fresh, [], ['Y']).content!.stops[0]).toMatchObject({ new: true })
+  })
+  it('two entries in a row that are now one stop become one; a loop stays', () => {
+    const d: TimetableDoc = { ...doc, stops: [{ key: 'a', name: { ja: '三宮' } }, { key: 'b', name: { ja: '三宮駅' } }, { key: 'c', name: { ja: '港' } }],
+      trips: [{ route: 'r', days: 'd', stops: [['a', '8:00'], ['b', '8:05'], ['c', '8:20'], ['a', '8:40']] }] }
+    const own = [{ id: 'S', name: { ja: '三宮' } }]
+    expect(withStop(d, 'b', own[0]!, own).content!.trips[0]!.stops).toEqual([['a', '8:00', '8:05'], ['c', '8:20'], ['a', '8:40']])
+    expect(withOneStop(d, ['a', 'b'], []).content!.trips[0]!.stops).toEqual([['a', '8:00', '8:05'], ['c', '8:20'], ['a', '8:40']])
+  })
+  it('of two stops that are one, the existing one stays', () => {
+    const d: TimetableDoc = { ...doc, stops: [{ key: 's10', name: { ja: '駅' }, new: true }, { key: 's2', name: { ja: '駅' } }], trips: [] }
+    expect(withOneStop(d, ['s10', 's2'], [{ id: 'S', name: { ja: '駅' } }]).content!.stops.map(s => s.key)).toEqual(['s2'])
   })
   it('two stops that are one', () => {
-    const { content } = withOneStop(doc, ['a', 'c'])
+    const { content } = withOneStop(doc, ['a', 'c'], [])
     expect(content!.stops.map(s => s.key)).toEqual(['a', 'b'])
     expect(content!.trips[0]!.stops).toEqual([['a', '8:00'], ['b', '8:00'], ['a', '8:00', '8:00']])
   })

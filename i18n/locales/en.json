@@ -2627,7 +2627,8 @@
       "trouble": {
         "too_big": "\"{name}\" is too large. Remove sheets or pictures you do not need and choose it again.",
         "old_excel": "\"{name}\" can't be read. It is in the old format (.xls) or has a password. Save it in Excel as .xlsx without a password.",
-        "not_readable": "\"{name}\" could not be read. Choose an .xlsx or CSV file."
+        "not_readable": "\"{name}\" could not be read. Choose an .xlsx or CSV file.",
+        "too_wide": "\"{name}\" has something written far away from the table. Delete the rows and columns outside the table and choose it again."
       },
       "problems": "Please correct these places in the file and choose it again.",
       "moreProblems": "and {n} more",
@@ -2645,9 +2646,11 @@
         "bad_position": "The latitude and longitude of \"{value}\" are not right. Leave them empty if you do not know them.",
         "bad_date": "The date \"{value}\" is not right. Write it with the year first, such as 2027-08-13. The last day can't be before the first.",
         "unknown_days": "The running days \"{value}\" are neither on the sheet of running days nor in the timetable.",
-        "too_many": "There are too many trips or stops. Please use a file per route."
+        "too_many": "There are too many trips or stops. Please use a file per route.",
+        "bad_cell": "A calculation in Excel did not work ({value}). Please write the time or name itself instead of a formula.",
+        "stop_renamed": "The ID of \"{value}\" belongs to the stop \"{other}\". If it is another stop, delete the ID. To change only the name, do it in Buspilot on the page \"Stops\" and write \"{other}\" here."
       },
-      "unread": "No timetable was found on these sheets, so they were left out: {names}",
+      "unread": "These sheets were not read: {names}. Hidden sheets, the example and sheets that do not look like a timetable are left out.",
       "step3": "3. Choose routes and dates",
       "step3Text": "Routes that are not in the file keep their timetable.",
       "trips": "{n} trip | {n} trips",
@@ -2658,7 +2661,12 @@
       "noClosedDays": "There are no days without service in the file. If you close for Obon or New Year, add the dates on the sheet \"Closed and extra days\" and choose the file again.",
       "next": "Save and check",
       "nextText": "Nothing starts yet. You can stop and go on later, and a colleague can go on too.",
-      "tooManyOpen": "20 timetables are being prepared already. Set those you do not need to \"Don't use it\", then save again."
+      "tooManyOpen": "20 timetables are being prepared already. Set those you do not need to \"Do not use\", then save again.",
+      "which": "Which timetable to put in",
+      "usedNow": "The one in use now",
+      "usedFrom": "The one from {day}",
+      "downloadNext": "Download the next timetable",
+      "chooseRoute": "More than one route has this name. Please choose one."
     },
     "place": {
       "title": "To check ({n} place) | To check ({n} places)",
@@ -2673,7 +2681,7 @@
       "stop_without_reading": "The stop \"{name}\" has no reading in kana. It is needed because you publish your timetable data.",
       "stop_several": "There is more than one stop called \"{name}\". Choose the right one.",
       "stop_similar": "Is \"{name}\" the same stop as \"{others}\"?",
-      "stops_same_name": "\"{name}\" is there twice. Is it the same stop?",
+      "stops_same_name": "\"{name}\" is there {n} times. Is it the same stop?",
       "days_unknown": "On which days do the trips of \"{name}\" run?",
       "route_same_name": "There is already a route called \"{name}\". Is this its timetable?",
       "route_without_trips": "The route \"{name}\" has no trips. Do all its trips end?",
@@ -2700,7 +2708,9 @@
       "right": "That is right",
       "setTimes": "Correct the times",
       "leaveOut": "Leave this trip out",
-      "showAll": "Show all {n}"
+      "showAll": "Show all {n}",
+      "far_too_long_wait": "{trip}: the wait around \"{stop}\" ({time}) is far too long. Please correct the times.",
+      "undo": "Undo the last answer"
     },
     "stop": {
       "title": "Which stop is \"{name}\"?",
@@ -2715,7 +2725,12 @@
       "heading": "Running days",
       "title": "Days of \"{name}\"",
       "unknown": "Not set yet",
-      "dates": "{n} date set | {n} dates set"
+      "dates": "{n} date set | {n} dates set",
+      "holidays": {
+        "skip": "No service",
+        "weekday": "As on the weekday",
+        "also": "Service, whatever the weekday"
+      }
     },
     "trip": {
       "hint": "Write times like 8:30. Leave stops empty where the bus does not stop. Fill in \"Departure\" only when it differs from the arrival.",

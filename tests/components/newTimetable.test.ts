@@ -287,6 +287,29 @@ describe('the page of a new timetable', () => {
     await click(w, 'leave-out-trip')
     expect(contents()[3]!.content.trips).toHaveLength(1)
   })
+  it('the last answer can be taken back', async () => {
+    preview = { can_apply: false, checks: [{ level: 'question', code: 'trip_far_from_others', id: 'far:1', trip: 1, answered: false }] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    expect(w.find('[data-testid="undo-answer"]').exists()).toBe(false)
+    await click(w, 'leave-out-trip')
+    await click(w, 'undo-answer')
+    expect(updates('timetable_draft')[1]).toEqual({ content, answers: { kept: 'yes' } })
+    expect(w.find('[data-testid="undo-answer"]').exists()).toBe(false)
+  })
+  it('a trip with one stop can only be left out; a wait that is far too long is no question', async () => {
+    preview = { can_apply: false, checks: [
+      { level: 'must_fix', code: 'trip_too_short', id: 'short:0', trip: 0 },
+      { level: 'must_fix', code: 'long_wait', id: 'wait:1', trip: 1, stop_index: 1 },
+    ] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    const [short, wait] = w.findAll('[data-testid="timetable-place"]')
+    expect(short!.findAll('button').map(b => b.text())).toEqual(['Leave this trip out'])
+    expect(wait!.text()).toContain('far too long')
+    expect(wait!.find('[data-testid="it-is-right"]').exists()).toBe(false)
+    // Buttons with the same words say which place they belong to.
+    const said = short!.find('button').attributes('aria-describedby')!
+    expect(short!.find(`[id="${said}"]`).text()).toContain('at least two stops')
+  })
   it('an answer that somebody else was faster with is not kept, and the dialog closes', async () => {
     preview = { can_apply: false, checks: [similar] }
     saveFinds = false

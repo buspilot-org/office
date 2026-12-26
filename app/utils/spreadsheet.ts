@@ -7,8 +7,10 @@ import type { TemplateSheet } from './timetableTemplate'
 export const FILE_MAX_BYTES = 5_000_000
 /** An .xlsx file is packed; a small one can unpack to more than a browser can hold. */
 const UNPACKED_MAX_BYTES = 60_000_000
+/** One cell far outside makes a sheet of all cells up to it. */
+const SHEET_MAX = { rows: 5000, columns: 3000, cells: 2_000_000 } as const
 
-export type FileTrouble = 'too_big' | 'not_readable' | 'old_excel'
+export type FileTrouble = 'too_big' | 'too_wide' | 'not_readable' | 'old_excel'
 export class FileError extends Error {
   constructor(public trouble: FileTrouble, public file: string) {
     super(trouble)
@@ -25,7 +27,7 @@ export async function readSpreadsheet(file: File): Promise<FileSheet[]> {
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) throw new FileError('not_readable', file.name)
     return [{ name: file.name, rows: parseCsv(decodeText(bytes)) }]
   }
-  const [{ unzipSync }, { default: readXlsx }] = await Promise.all([import('fflate'), import('read-excel-file/universal-single-thread')])
+  const [{ unzipSync, strFromU8 }, { default: readXlsx }] = await Promise.all([import('fflate'), import('read-excel-file/universal-single-thread')])
   let unpacked = 0
   try {
     unzipSync(bytes, {
@@ -40,12 +42,49 @@ export async function readSpreadsheet(file: File): Promise<FileSheet[]> {
   }
   if (unpacked > UNPACKED_MAX_BYTES) throw new FileError('too_big', file.name)
   try {
+    const parts = unzipSync(bytes, { filter: f => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/i.test(f.name) })
+    const about = sheetFacts(new Map(Object.entries(parts).map(([name, part]) => [name, strFromU8(part)])))
+    if ([...about.values()].some(s => s.rows > SHEET_MAX.rows || s.columns > SHEET_MAX.columns || s.rows * s.columns > SHEET_MAX.cells)) throw new FileError('too_wide', file.name)
     const sheets = await readXlsx(bytes.buffer)
-    return sheets.map(s => ({ name: s.sheet, rows: s.data as Cell[][] }))
+    return sheets.map((s): FileSheet => ({ name: s.sheet, rows: s.data as Cell[][], broken: about.get(s.sheet)?.broken ?? [], hidden: about.get(s.sheet)?.hidden ?? false }))
   }
-  catch {
-    throw new FileError('not_readable', file.name)
+  catch (err) {
+    throw err instanceof FileError ? err : new FileError('not_readable', file.name)
   }
+}
+
+interface SheetFacts { rows: number, columns: number, hidden: boolean, broken: NonNullable<FileSheet['broken']> }
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' }
+const unescapeXml = (s: string) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : ENTITIES[name] ?? all))
+const attribute = (tag: string, name: string) => unescapeXml(new RegExp(`\\s(?:\\w+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)?.slice(1).find(x => x !== undefined) ?? '')
+
+/**
+ * What the library doesn't say about the sheets, by name: their size, whether
+ * they are hidden, and cells it gives as empty although something is in them,
+ * which would read as "the bus passes": errors, and formulas without a value.
+ */
+export function sheetFacts(files: ReadonlyMap<string, string>): Map<string, SheetFacts> {
+  const part = (name: string) => files.get(name) ?? [...files].find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? ''
+  const targets = new Map([...part('xl/_rels/workbook.xml.rels').matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)].map(([tag]) => [attribute(tag, 'Id'), attribute(tag, 'Target')]))
+  const out = new Map<string, SheetFacts>()
+  for (const [tag] of part('xl/workbook.xml').matchAll(/<(?:\w+:)?sheet\s[^>]*>/g)) {
+    const target = targets.get(/\s\w+:id\s*=\s*["']([^"']*)/.exec(tag)?.[1] ?? '') ?? ''
+    const xml = part(target.startsWith('/') ? target.slice(1) : `xl/${target}`)
+    const facts: SheetFacts = { rows: 0, columns: 0, hidden: /hidden/i.test(attribute(tag, 'state')), broken: [] }
+    for (const [, open = '', inside = ''] of xml.matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+      const at = /^([A-Z]{1,3})(\d+)$/.exec(attribute(open, 'r'))
+      if (!at) continue
+      const row = Number(at[2])
+      const column = [...at[1]!].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)
+      facts.rows = Math.max(facts.rows, row)
+      facts.columns = Math.max(facts.columns, column)
+      const value = /<(?:\w+:)?v\b[^>]*>([^<]*)</.exec(inside)?.[1]
+      if (attribute(open, 't') === 'e') facts.broken.push({ row, column, value: unescapeXml(value ?? '') })
+      else if (/<(?:\w+:)?f\b/.test(inside) && !/<(?:\w+:)?v\b/.test(inside)) facts.broken.push({ row, column, value: '=' })
+    }
+    out.set(attribute(tag, 'name'), facts)
+  }
+  return out
 }
 
 /** UTF-8, or Shift_JIS as Excel in Japan saves it. */

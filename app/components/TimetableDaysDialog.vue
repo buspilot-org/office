@@ -16,8 +16,8 @@ watch(open, (isOpen) => {
   weekdays.value = weekdaysToIndexes(props.days?.weekdays ?? 0)
   holidays.value = props.days?.holidays ?? 'skip'
 }, { immediate: true })
-const valid = computed(() => weekdays.value.length > 0 || holidays.value === 'also')
-const labels = { skip: 'skip', weekday: 'weekday', also: 'always' } as const
+// Without a weekday only where it runs on dates of its own.
+const valid = computed(() => weekdays.value.length > 0 || holidays.value === 'also' || (props.days?.extra?.length ?? 0) > 0)
 </script>
 
 <template>
@@ -29,7 +29,7 @@ const labels = { skip: 'skip', weekday: 'weekday', also: 'always' } as const
           <v-btn v-for="i in 7" :key="i" :value="i - 1">{{ t(`weekday.short.${i - 1}`) }}</v-btn>
         </v-btn-toggle>
         <v-radio-group v-model="holidays" :label="t('schedule.calendars.holidays')" hide-details>
-          <v-radio v-for="m in MODES" :key="m" :value="m" :label="t(`schedule.calendars.holidayMode.${labels[m]}`)" />
+          <v-radio v-for="m in MODES" :key="m" :value="m" :label="t(`newTimetable.days.holidays.${m}`)" />
         </v-radio-group>
       </v-card-text>
       <v-card-actions>

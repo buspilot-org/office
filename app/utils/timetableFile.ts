@@ -7,7 +7,8 @@ import type { I18nText } from './i18nText'
 import { documentTime } from './newTimetable'
 
 export type Cell = string | number | boolean | Date | null
-export interface FileSheet { name: string, rows: Cell[][] }
+/** `broken`: cells whose value the file doesn't hold (an error such as #REF!, a formula never worked out). `hidden`: not shown in Excel. */
+export interface FileSheet { name: string, rows: Cell[][], broken?: { row: number, column: number, value: string }[], hidden?: boolean }
 
 /** What the server takes in one timetable (server: timetable_content_problem). */
 export const FILE_MAX = { trips: 2000, stops: 2000, routes: 100, days: 50, dates: 1000, stopsPerTrip: 500 } as const
@@ -87,6 +88,8 @@ const is = (c: Cell | undefined, w: FileWord) => WORDS.get(w)!.has(norm(c).repla
 const filled = (c: Cell | undefined) => c !== null && c !== undefined && (c instanceof Date || String(c).trim() !== '')
 const textOf = (c: Cell | undefined) => (filled(c) && !(c instanceof Date) ? String(c).normalize('NFC').replace(/\s+/g, ' ').trim() : '')
 
+const shown = (c: Cell | undefined) => (c instanceof Date && !Number.isNaN(c.getTime()) ? c.toISOString().slice(0, 10) : textOf(c))
+
 /** A name for comparing: width, case, spaces and small ヶ/ヵ don't count (server: timetable_name_key). */
 export const nameKey = (name: string) => name.normalize('NFKC').toLowerCase().replace(/\s/g, '').replace(/ヶ/g, 'ケ').replace(/ヵ/g, 'カ')
 /** The name the server compares. */
@@ -127,7 +130,8 @@ export function cellTime(cell: Cell | undefined): string | null {
   const s = String(cell).normalize('NFKC').trim()
   if (PASSES.test(s)) return null
   if (documentTime(s) !== null) return s
-  const m = /^(\d{1,2})\s*[時.,;：]\s*(\d{1,2})\s*分?$/.exec(s) ?? /^(\d{1,2})\s*時()$/.exec(s) ?? /^(\d{1,2})(\d{2})$/.exec(s)
+  // Two digits after a point: "8.3" may be 8:30, kept as a number.
+  const m = /^(\d{1,2})\s*時\s*(\d{1,2})\s*分?$/.exec(s) ?? /^(\d{1,2})\s*[.,;:]\s*(\d{2})$/.exec(s) ?? /^(\d{1,2})\s*時()$/.exec(s) ?? /^(\d{1,2})(\d{2})$/.exec(s)
   const t = m ? `${Number(m[1])}:${(m[2] || '0').padStart(2, '0')}` : null
   return t && documentTime(t) !== null ? t : s.slice(0, 20)
 }
@@ -176,12 +180,34 @@ export function daysByName(name: string): DayRule | null {
 // ---------------------------------------------------------------------------
 // Sheets
 
-export type FileProblemCode = 'no_timetable' | 'no_route' | 'no_days' | 'no_stop_name' | 'second_table' | 'third_direction' | 'bad_choice' | 'bad_position' | 'bad_date' | 'unknown_days' | 'too_many'
+/** The example of the template, below its heading. */
+export const exampleRows = (lang: 'ja' | 'en'): Cell[][] => {
+  const ja = lang === 'ja'
+  const w = FILE_WORDS[lang]
+  return [
+    [w.route[0], ja ? '本線' : 'Main line'],
+    [w.direction[0], w.out[0]],
+    [w.days[0], ja ? '平日' : 'Weekdays'],
+    [w.headsign[0], ja ? '市民病院' : 'City Hospital'],
+    [],
+    [w.stop[0], 1, 2, 3],
+    ...(ja ? ['駅前', '図書館前', '市民病院'] : ['Station', 'Library', 'City Hospital']).map((s, i): Cell[] => [s, ...[['8:30', '9:00', '9:30'], ['8:36', 'レ', '9:36'], ['8:45', '9:12', '9:45']][i]!]),
+  ]
+}
+const written = (rows: Cell[][]) => rows.map(r => r.filter(filled).map(norm).join('|')).filter(Boolean).join('\n')
+const EXAMPLES = new Set((['ja', 'en'] as const).map(l => written(exampleRows(l))))
+
+/** Columns beside the stops that are no trips. */
+const NO_TRIP = /^((停留所|バス停|標柱)?(番号|no\.?|id|コード|code|記号)|#|(累計|区間)?(キロ程?|距離)|km|運賃|料金|所要(時間|分)?|分|備考|注|よみがな|ふりがな|フリガナ|読み|英語名?|緯度|経度|のりば|乗り場|stopid|number|distance|fare|minutes|notes?|platform)([(].*[)])?$/
+const RUNS = /^([○〇◯◎●⭕o✓✔☑レv1月火水木金土日]|true|はい|有|あり|運行|運行する|yes|y|runs?)$/
+const RUNS_NOT = /^([-‐–—ー×✕✖xn0/]|false|いいえ|無|なし|休|休み|運休|運休する|no|nobus|noservice)$/
+
+export type FileProblemCode = 'no_timetable' | 'no_route' | 'no_days' | 'no_stop_name' | 'second_table' | 'third_direction' | 'bad_choice' | 'bad_position' | 'bad_date' | 'bad_cell' | 'stop_renamed' | 'unknown_days' | 'too_many'
 /** Something in the file that has to be put right there first. row and column as Excel counts. */
-export interface FileProblem { code: FileProblemCode, sheet: string, row?: number, column?: number, value?: string }
+export interface FileProblem { code: FileProblemCode, sheet: string, row?: number, column?: number, value?: string, other?: string }
 
 /** A stop as the sheet of stops gives it. */
-interface StopRow { name: string, reading: string, english: string, id: string | null, lat: number | null, lng: number | null }
+interface StopRow { name: string, reading: string, english: string, id: string | null, lat: number | null, lng: number | null, at?: { sheet: string, row: number } }
 export interface TimetableFile {
   doc: TimetableDoc
   problems: FileProblem[]
@@ -191,22 +217,28 @@ export interface TimetableFile {
   stated: string[]
   /** No day without buses anywhere in the file: お盆 and 年末年始 may be missing. */
   noClosedDays: boolean
+  /** Where the sheet of stops has a stop, by key. */
+  stopAt: Record<string, { sheet: string, row: number }>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const JAPANESE = /[\u3040-\u30FF\u3400-\u9FFF]/
 const HEAD_ROWS = 20
+const WEEK = new Set([...FILE_WORDS.ja.week, ...FILE_WORDS.en.week].map(norm))
 
-type SheetKind = 'skip' | 'timetable' | 'stops' | 'days' | 'dates' | null
+type SheetKind = 'skip' | 'example' | 'timetable' | 'stops' | 'days' | 'dates' | null
 function kindOf(rows: Cell[][]): { kind: SheetKind, head: number } {
   const first = rows.find(r => r.some(filled))?.find(filled)
-  if (first === undefined || is(first, 'howTo') || norm(first).startsWith('記入例') || is(first, 'example')) return { kind: 'skip', head: -1 }
-  for (let i = 0; i < Math.min(rows.length, HEAD_ROWS); i++) {
-    const r = rows[i]!
-    const has = (w: FileWord) => r.slice(1).some(c => is(c, w))
-    if (is(r[0], 'stop')) return { kind: has('reading') || has('lat') || has('id') || has('english') ? 'stops' : 'timetable', head: i }
-    if (is(r[0], 'days') && has('kind') && has('from')) return { kind: 'dates', head: i }
-    if (is(r[0], 'days') && r.slice(1).some(c => norm(c) === '月' || norm(c) === 'mon')) return { kind: 'days', head: i }
+  if (first === undefined || is(first, 'howTo')) return { kind: 'skip', head: -1 }
+  if (norm(first).startsWith('記入例') || is(first, 'example')) return { kind: 'example', head: -1 }
+  const top = rows.slice(0, HEAD_ROWS)
+  // The stops first: "運行日 | 月" may also stand above a timetable.
+  const stops = top.findIndex(r => is(r[0], 'stop'))
+  const has = (r: Cell[], w: FileWord) => r.slice(1).some(c => is(c, w))
+  if (stops >= 0) return { kind: (['reading', 'lat', 'id', 'english'] as const).some(w => has(top[stops]!, w)) && !has(top[stops]!, 'arrDep') && !top[stops]!.slice(1).some(c => /^\d+$/.test(norm(c))) ? 'stops' : 'timetable', head: stops }
+  for (const [i, r] of top.entries()) {
+    if (is(r[0], 'days') && has(r, 'kind') && has(r, 'from')) return { kind: 'dates', head: i }
+    if (is(r[0], 'days') && r.slice(1).filter(c => WEEK.has(norm(c)) || is(c, 'holidays')).length > 1) return { kind: 'days', head: i }
   }
   return { kind: null, head: -1 }
 }
@@ -220,21 +252,35 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
   const unread: string[] = []
   const stopRows = new Map<string, StopRow>()
   const dayRows = new Map<string, DayRule>()
+  const unmarked = new Map<string, DayRule>()
   const dates: { sheet: string, row: number, days: string, kind: 'extra' | 'closed', from: string, to: string, reason: string }[] = []
   const trips: SheetTrip[] = []
   let timetables = 0
 
-  for (const { name: sheet, rows } of sheets) {
+  for (const { name: sheet, rows, broken, hidden } of sheets) {
     const { kind, head } = kindOf(rows)
-    if (kind === null) unread.push(sheet)
-    else if (kind === 'stops') readStops(sheet, rows, head)
+    if (kind === 'skip') continue
+    if (kind === 'example') {
+      // Filled in or changed: somebody expects it to be read.
+      if (!EXAMPLES.has(written(rows.slice(rows.findIndex(r => r.some(filled)) + 1)))) unread.push(sheet)
+      continue
+    }
+    if (kind === null || hidden) {
+      unread.push(sheet)
+      continue
+    }
+    for (const b of broken ?? []) problems.push({ code: 'bad_cell', sheet, ...b })
+    if (kind === 'stops') readStops(sheet, rows, head)
     else if (kind === 'days') readDays(sheet, rows, head)
     else if (kind === 'dates') readDates(sheet, rows, head)
-    else if (kind === 'timetable') {
+    else {
       timetables++
       readGrid(sheet, rows, head)
     }
   }
+
+  // Nothing marked: a kind of day that runs on listed dates only, or a row still to be filled in.
+  for (const [name, rule] of unmarked) if (dates.some(d => d.kind === 'extra' && nameKey(d.days) === name)) dayRows.set(name, rule)
 
   function readStops(sheet: string, rows: Cell[][], head: number) {
     const [reading, english, lat, lng, id] = (['reading', 'english', 'lat', 'lng', 'id'] as const).map(w => columnOf(rows[head]!, w)) as [number, number, number, number, number]
@@ -247,7 +293,7 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
       const fine = at[0] !== null && at[1] !== null && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180
       if (!none && !fine) problems.push({ code: 'bad_position', sheet, row: head + i + 2, value: name })
       const given = textOf(r[id]).toLowerCase()
-      stopRows.set(nameKey(name), { name, reading: textOf(r[reading]), english: textOf(r[english]), id: UUID.test(given) ? given : null, lat: fine ? at[0] : null, lng: fine ? at[1] : null })
+      stopRows.set(nameKey(name), { name, reading: textOf(r[reading]), english: textOf(r[english]), id: UUID.test(given) ? given : null, lat: fine ? at[0] : null, lng: fine ? at[1] : null, at: { sheet, row: head + i + 2 } })
     })
   }
 
@@ -257,13 +303,17 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
     rows.slice(head + 1).forEach((r, i) => {
       const name = textOf(r[0])
       if (!name) return
-      const runs = (c: number) => filled(r[c]) && r[c] !== false && r[c] !== 0 && !/^([-‐–—ー×✕x0]|なし|no)$/.test(norm(r[c]))
+      const runs = (c: number) => {
+        const mark = norm(r[c]).replace(/\uFE0F/g, '')
+        if (!mark || RUNS_NOT.test(mark)) return false
+        if (!RUNS.test(mark)) problems.push({ code: 'bad_choice', sheet, row: head + i + 2, column: c + 1, value: textOf(r[c]) })
+        return true
+      }
       const weekdays = cols.reduce((m, c, d) => (c >= 0 && runs(c) ? m | (1 << d) : m), 0)
       const h = holidays < 0 ? undefined : r[holidays]
       const rule = is(h, 'also') ? 'also' : is(h, 'weekday') ? 'weekday' : is(h, 'skip') || !filled(h) ? 'skip' : null
       if (!rule) problems.push({ code: 'bad_choice', sheet, row: head + i + 2, column: holidays + 1, value: textOf(h) })
-      // Nothing marked: the row is there, but says nothing.
-      if (weekdays > 0 || rule === 'also') dayRows.set(nameKey(name), { weekdays, holidays: rule ?? 'skip' })
+      ;(weekdays > 0 || rule === 'also' ? dayRows : unmarked).set(nameKey(name), { weekdays, holidays: rule ?? 'skip' })
     })
   }
 
@@ -275,7 +325,7 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
       const row = head + i + 2
       const a = cellDate(r[from])
       const b = filled(r[to]) ? cellDate(r[to]) : a
-      if (!a || !b || b < a) return void problems.push({ code: 'bad_date', sheet, row, value: textOf(!a ? r[from] : r[to]) })
+      if (!a || !b || b < a) return void problems.push({ code: 'bad_date', sheet, row, value: shown(!a ? r[from] : r[to]) })
       const what = is(r[kind], 'closed') || !filled(r[kind]) ? 'closed' : is(r[kind], 'extra') ? 'extra' : null
       if (!what) return void problems.push({ code: 'bad_choice', sheet, row, column: kind + 1, value: textOf(r[kind]) })
       dates.push({ sheet, row, days: textOf(r[0]), kind: what, from: a, to: b, reason: textOf(r[reason]).slice(0, 200) })
@@ -288,8 +338,16 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
       return r ? textOf(r.slice(1).find(filled)) : ''
     }
     const [route, direction, days, headsign] = [above('route'), above('direction'), above('days'), above('headsign')]
-    const withArrDep = is(rows[head]![1], 'arrDep')
-    const firstTrip = withArrDep ? 2 : 1
+    const heading = rows[head]!
+    const sideAt = columnOf(heading, 'arrDep')
+    // The stops once more, at the right end to read along, or a second table beside the first.
+    const again = columnOf(heading, 'stop')
+    const isTrip = (x: number) => x > 0 && x !== sideAt && (again < 0 || x < again) && !NO_TRIP.test(norm(heading[x]))
+    const hasTime = (c: Cell | undefined) => documentTime(cellTime(c) ?? '') !== null
+    if (again > 0 && rows.slice(head + 1).some(r => r.slice(again + 1).some(hasTime))) {
+      problems.push({ code: 'second_table', sheet, row: head + 1, column: again + 1 })
+      return
+    }
     const signs: string[] = []
     const columns = new Map<number, SheetTrip['stops']>()
     /** The row before, when its times wait for the departure in the next one. */
@@ -301,17 +359,18 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
       const row = i + 1
       if (is(r[0], 'headsign')) {
         r.forEach((c, x) => {
-          if (x >= firstTrip) signs[x] = textOf(c)
+          if (isTrip(x)) signs[x] = textOf(c)
         })
         continue
       }
-      if (is(r[0], 'trip') || /^([※*]|備考|注)/.test(norm(r[0]))) continue
+      // A note, unless it has times: 注連寺 is a stop.
+      if (is(r[0], 'trip') || (/^([※*]|備考|注)/.test(norm(r[0])) && !r.some((c, x) => isTrip(x) && hasTime(c)))) continue
       if (is(r[0], 'stop')) {
         problems.push({ code: 'second_table', sheet, row })
         break
       }
       let label = textOf(r[0])
-      let side = withArrDep ? (is(r[1], 'arr') ? 'arr' : is(r[1], 'dep') ? 'dep' : '') : ''
+      let side = sideAt > 0 ? (is(r[sideAt], 'arr') ? 'arr' : is(r[sideAt], 'dep') ? 'dep' : '') : ''
       const suffix = side ? null : /^(.+?)(?:\s+|\s*[(（])(着|発|arr\.?|dep\.?)[)）]?$/i.exec(label)
       if (suffix) {
         label = suffix[1]!.trim()
@@ -319,7 +378,7 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
       }
       const times = new Map<number, string>()
       r.forEach((c, x) => {
-        const time = x >= firstTrip ? cellTime(c) : null
+        const time = isTrip(x) ? cellTime(c) : null
         if (time !== null) times.set(x, time)
       })
       // Merged cells: the name stands only at the first of its two rows.
@@ -366,8 +425,10 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
   }
   const stated: string[] = []
   const routes = numbered('r', (label, key): DocRoute => ({ key, name: named(label) }))
+  const stopAt: TimetableFile['stopAt'] = {}
   const stops = numbered('s', (label, key): DocStop => {
     const s = stopRows.get(nameKey(label))!
+    if (s.at) stopAt[key] = s.at
     const name = { ...named(s.name), ...(s.reading && { 'ja-Hrkt': s.reading }), ...(s.english && { en: s.english }) }
     return { key, name, ...(s.id && { stop_id: s.id }), ...(s.lat !== null && { lat: s.lat, lng: s.lng }) }
   })
@@ -394,7 +455,7 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
       }
       const free = ([0, 1] as const).find(d => !taken.has(d))
       if (free === undefined) {
-        problems.push({ code: 'third_direction', sheet: '', value: word })
+        if (!problems.some(p => p.code === 'third_direction' && p.value === word)) problems.push({ code: 'third_direction', sheet: '', value: word })
         return null
       }
       mine.set(k, free)
@@ -427,104 +488,6 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
     unread,
     stated,
     noClosedDays: days.list.every(d => d.closed!.length === 0),
+    stopAt,
   }
 }
-
-// ---------------------------------------------------------------------------
-// With what the operator already has
-
-export interface OwnStop { id: string, name: unknown }
-export interface OwnRoute { id: string, name: unknown, short_name?: string | null }
-
-/** A label per route that no other has: its name, with the short name or a number where two are called the same. */
-export function uniqueLabels<T extends { id: string }>(items: readonly T[], label: (x: T) => string, extra: (x: T) => string | null | undefined = () => null): Map<string, string> {
-  const count = new Map<string, number>()
-  for (const x of items) count.set(nameKey(label(x)), (count.get(nameKey(label(x))) ?? 0) + 1)
-  const used = new Set<string>()
-  const out = new Map<string, string>()
-  for (const x of items) {
-    const base = label(x)
-    let name = count.get(nameKey(base))! > 1 && extra(x) ? `${base} (${extra(x)})` : base
-    for (let n = 2; used.has(nameKey(name)); n++) name = `${base} (${n})`
-    used.add(nameKey(name))
-    out.set(x.id, name)
-  }
-  return out
-}
-
-/** The operator's route each route of the file most likely is: the one with the same label or name. */
-export function matchRoutes(doc: TimetableDoc, own: readonly OwnRoute[], label: (r: OwnRoute) => string): Record<string, string | null> {
-  const labels = uniqueLabels(own, label, r => r.short_name)
-  const out: Record<string, string | null> = {}
-  const taken = new Set<string>()
-  for (const r of doc.routes) {
-    const key = i18nNameKey(r.name)
-    const byLabel = own.find(o => !taken.has(o.id) && nameKey(labels.get(o.id)!) === key)
-    const byName = own.filter(o => !taken.has(o.id) && i18nNameKey(o.name) === key)
-    const found = byLabel ?? (byName.length === 1 ? byName[0] : undefined)
-    if (found) taken.add(found.id)
-    out[r.key] = found?.id ?? null
-  }
-  return out
-}
-
-/**
- * The document as it is saved: routes as chosen, stops by their ID, and the
- * names we already have. A stop name the operator has more than once becomes a
- * stop per direction, because each direction may use another one of them.
- * `headsigns`: those in use, so their translations stay.
- */
-export function withOwn(
-  file: TimetableFile,
-  chosen: Readonly<Record<string, string | null>>,
-  own: { routes: readonly OwnRoute[], stops: readonly OwnStop[], headsigns: readonly unknown[] },
-): { content: TimetableDoc, answers: Record<string, true> } {
-  const { doc } = file
-  const stopById = new Map(own.stops.map(s => [s.id, s]))
-  const sameName = new Map<string, number>()
-  for (const s of own.stops) sameName.set(i18nNameKey(s.name), (sameName.get(i18nNameKey(s.name)) ?? 0) + 1)
-  const signs = new Map<string, unknown>()
-  for (const h of own.headsigns) for (const v of Object.values((h ?? {}) as I18nText)) if (!signs.has(nameKey(v))) signs.set(nameKey(v), h)
-
-  const stops: DocStop[] = []
-  const several = new Set<string>()
-  for (const s of doc.stops) {
-    const known = s.stop_id ? stopById.get(s.stop_id) : undefined
-    if (known) stops.push({ key: s.key, name: known.name, stop_id: known.id })
-    // An ID of a stop that is gone, or of another operator: by its name.
-    else if ((sameName.get(i18nNameKey(s.name)) ?? 0) > 1) several.add(s.key)
-    else stops.push({ ...s, stop_id: undefined })
-  }
-  const byKey = new Map(doc.stops.map(s => [s.key, s]))
-  const split = new Map<string, string>()
-  const trips = doc.trips.map(t => ({
-    ...t,
-    headsign: t.headsign ? signs.get(i18nNameKey(t.headsign)) ?? t.headsign : null,
-    stops: t.stops.map(([key, ...times]): DocStopTime => {
-      if (!several.has(key)) return [key, ...times] as DocStopTime
-      const way = `${key}|${t.route}|${t.direction}`
-      let mine = split.get(way)
-      if (!mine) {
-        split.set(way, mine = `${key}-${split.size + 1}`)
-        stops.push({ ...byKey.get(key)!, key: mine, stop_id: undefined })
-      }
-      return [mine, ...times] as DocStopTime
-    }),
-  }))
-  const routeById = new Map(own.routes.map(r => [r.id, r]))
-  const routes = doc.routes.map((r): DocRoute => {
-    const mine = routeById.get(chosen[r.key] ?? '')
-    return mine ? { key: r.key, name: mine.name, route_id: mine.id } : { key: r.key, name: r.name }
-  })
-  return {
-    content: { ...doc, stops, routes, trips },
-    // Said by a person already: the days in the file, "a new route" on the page.
-    answers: Object.fromEntries([
-      ...doc.days.filter(d => file.stated.includes(d.key)).map((d): [string, true] => [daysQuestion(d), true]),
-      ...routes.filter(r => !r.route_id).map((r): [string, true] => [`route_same_name:${r.key}`, true]),
-    ]),
-  }
-}
-
-/** The id of the server's question about a kind of day with an unknown name (server: days_unknown). */
-export const daysQuestion = (d: DocDay) => `days_unknown:${d.key}:${d.weekdays ?? ''}:${d.holidays}`

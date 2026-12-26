@@ -6,7 +6,8 @@ import type { DocStop, DocStopTime, TimetableCheck, TimetableDoc } from './newTi
 import type { DayRule } from './timetableFile'
 import type { I18nText } from './i18nText'
 import type { LngLat } from './wkb'
-import { daysQuestion, i18nNameKey } from './timetableFile'
+import { i18nNameKey } from './timetableFile'
+import { daysQuestion } from './timetableOwn'
 
 export type Answers = Record<string, Json>
 export interface DocChange { content?: TimetableDoc, answers?: Answers }
@@ -15,24 +16,49 @@ const answersOf = (a: Json | null | undefined): Answers => (a && typeof a === 'o
 /** "This is right as it is." */
 export const withAnswer = (answers: Json | null, id: string): DocChange => ({ answers: { ...answersOf(answers), [id]: true } })
 
-/** The existing stop, or a new one at a place, for a stop of the timetable. */
-export type StopChoice = { id: string, name: unknown } | { name: I18nText, point: LngLat }
-export function withStop(doc: TimetableDoc, key: string, choice: StopChoice): DocChange {
-  const stop: DocStop = 'id' in choice
-    ? { key, name: choice.name, stop_id: choice.id }
-    : { key, name: choice.name, lat: choice.point[1], lng: choice.point[0], new: true }
-  return { content: { ...doc, stops: doc.stops.map(s => (s.key === key ? stop : s)) } }
+type OwnStop = { id: string, name: unknown }
+/**
+ * Entries one after the other that are now the same place become one, from the
+ * first arrival to the last departure. A stop served twice with others between stays.
+ */
+function joined(doc: TimetableDoc, own: readonly OwnStop[], changed: string): TimetableDoc {
+  const place = new Map(doc.stops.map(s => [s.key, ownStopOf(s, own)?.id ?? `key:${s.key}`]))
+  const mine = place.get(changed)
+  return {
+    ...doc,
+    trips: doc.trips.map(t => ({
+      ...t,
+      stops: t.stops.reduce<DocStopTime[]>((list, s) => {
+        const before = list.at(-1)
+        if (!before || place.get(s[0]) !== mine || place.get(before[0]) !== mine) return [...list, s]
+        const leaves = s[2] ?? s[1]
+        return [...list.slice(0, -1), leaves === before[1] ? [before[0], before[1]] : [before[0], before[1], leaves]]
+      }, []),
+    })),
+  }
 }
 
-/** Stops of the timetable that are one place: all become the first. */
-export function withOneStop(doc: TimetableDoc, keys: readonly string[]): DocChange {
-  const [first, ...others] = keys
+/** The existing stop, or a new one at a place, for a stop of the timetable. `candidates`: existing ones it might have been. */
+export type StopChoice = { id: string, name: unknown } | { name: I18nText, point: LngLat }
+export function withStop(doc: TimetableDoc, key: string, choice: StopChoice, own: readonly OwnStop[], candidates: readonly string[] = []): DocChange {
+  // "New" for good only where somebody has seen the existing one: another timetable may add this stop first.
+  const seen = !('id' in choice) && (candidates.length > 0 || own.some(s => i18nNameKey(s.name) === i18nNameKey(choice.name)))
+  const stop: DocStop = 'id' in choice
+    ? { key, name: choice.name, stop_id: choice.id }
+    : { key, name: choice.name, lat: choice.point[1], lng: choice.point[0], ...(seen && { new: true }) }
+  return { content: joined({ ...doc, stops: doc.stops.map(s => (s.key === key ? stop : s)) }, own, key) }
+}
+
+/** Stops of the timetable that are one place: all become the one that exists already, or the first. */
+export function withOneStop(doc: TimetableDoc, keys: readonly string[], own: readonly OwnStop[]): DocChange {
+  const kept = keys.find(k => ownStopOf(doc.stops.find(s => s.key === k), own)) ?? keys[0]!
+  const others = keys.filter(k => k !== kept)
   return {
-    content: {
+    content: joined({
       ...doc,
       stops: doc.stops.filter(s => !others.includes(s.key)),
-      trips: doc.trips.map(t => ({ ...t, stops: t.stops.map(([k, ...x]) => [others.includes(k) ? first! : k, ...x] as DocStopTime) })),
-    },
+      trips: doc.trips.map(t => ({ ...t, stops: t.stops.map(([k, ...x]) => [others.includes(k) ? kept : k, ...x] as DocStopTime) })),
+    }, own, kept),
   }
 }
 

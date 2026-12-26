@@ -6,7 +6,8 @@
 import type { Database, Json } from '~/types/database.types'
 import type { CalendarRow, PatternRow, TripRow } from '~/composables/useScheduleData'
 import type { StopItem } from '~/utils/stopList'
-import type { FileProblem, FileSheet, OwnRoute, TimetableFile } from '~/utils/timetableFile'
+import type { FileProblem, FileSheet, TimetableFile } from '~/utils/timetableFile'
+import type { OwnRoute, OwnSign } from '~/utils/timetableOwn'
 import type { TemplatePattern } from '~/utils/timetableTemplate'
 
 definePageMeta({ roles: ['owner', 'editor'] })
@@ -33,7 +34,8 @@ const picked = ref<File[]>([])
 const file = shallowRef<TimetableFile | null>(null)
 const trouble = ref('')
 const reading = ref(false)
-const chosen = ref<Record<string, string | null>>({})
+/** null: a new route; undefined: somebody has to choose. */
+const chosen = ref<Record<string, string | null | undefined>>({})
 let read = 0
 const from = ref('')
 const until = ref('')
@@ -69,7 +71,7 @@ const { loading, error } = useOperatorLoader(async (operatorId, isStale) => {
   loadedFor.value = operatorId
 })
 const ready = computed(() => !!loadedFor.value && loadedFor.value === op.currentId.value)
-const routeLabels = computed(() => uniqueLabels(routes.value, r => text(r.name) || r.short_name || '—', r => r.short_name))
+const labels = computed(() => routeLabels(routes.value, locale.value))
 
 // ---- Routes with a timetable today or later
 const running = computed(() => {
@@ -80,11 +82,18 @@ const running = computed(() => {
 
 // ---- The template
 const lang = computed(() => (locale.value === 'ja' ? 'ja' : 'en'))
-const withTimetable = computed(() => routes.value.filter(r => running.value.has(r.id)).map(r => ({ value: r.id, title: routeLabels.value.get(r.id)! })))
+const withTimetable = computed(() => routes.value.filter(r => running.value.has(r.id)).map(r => ({ value: r.id, title: labels.value.get(r.id)! })))
 const wanted = ref<string[]>([])
 watch(withTimetable, (list) => {
   wanted.value = list.map(r => r.value)
 })
+// Where a next timetable is already set, one of them is chosen.
+const days = computed(() => timetableDays({ routes: wanted.value.map(id => ({ id })), patterns: patterns.value.filter(p => !p.archived_at), trips: trips.value, calendars: calendars.value }, today()))
+const dayItems = computed(() => days.value.map(d => ({ value: d, title: d === today() ? t('newTimetable.file.usedNow') : t('newTimetable.file.usedFrom', { day: day(d) }) })))
+const usedOn = ref<string | null>(null)
+watch(days, (list) => {
+  if (!usedOn.value || !list.includes(usedOn.value)) usedOn.value = list[0] ?? null
+}, { immediate: true })
 const making = ref(false)
 async function download(empty: boolean) {
   if (making.value) return
@@ -118,7 +127,7 @@ async function currentSheets() {
     trips: trips.value,
     calendars: calendars.value,
     stops: stops.value,
-  }, text, lang.value, today())
+  }, labels.value, text, lang.value, today(), usedOn.value ?? today())
 }
 
 // ---- The file
@@ -137,8 +146,8 @@ async function choose(value: File | File[] | null | undefined) {
     const sheets: FileSheet[] = (await Promise.all(files.map(readSpreadsheet))).flat()
     if (mine !== read) return
     const result = readTimetable(sheets, op.languages.value)
-    chosen.value = matchRoutes(result.doc, routes.value, r => text(r.name))
-    file.value = result
+    chosen.value = matchRoutes(result.doc, routes.value)
+    file.value = { ...result, problems: [...result.problems, ...renamedStops(result, stops.value)] }
   }
   catch (err) {
     if (mine !== read) return
@@ -148,10 +157,10 @@ async function choose(value: File | File[] | null | undefined) {
     if (mine === read) reading.value = false
   }
 }
-const column = (n: number) => (n > 26 ? '' : String.fromCharCode(64 + n))
+const column = (n: number): string => (n > 0 ? column(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + (n - 1) % 26) : '')
 function problemText(p: FileProblem): string {
   const where = [p.sheet && t('newTimetable.file.sheet', { name: p.sheet }), p.row && t('newTimetable.file.cell', { cell: `${p.column ? column(p.column) : ''}${p.row}` })].filter(Boolean).join(' ')
-  const what = t(`newTimetable.file.problem.${p.code}`, { value: p.value ?? '' })
+  const what = t(`newTimetable.file.problem.${p.code}`, { value: p.value ?? '', other: p.other ?? '' })
   return where ? t('newTimetable.file.at', { where, what }) : what
 }
 const SHOWN = 10
@@ -161,13 +170,14 @@ const fine = computed(() => !!file.value && problems.value.length === 0)
 // ---- Routes and days
 const routeItems = computed(() => [
   { value: null, title: t('newTimetable.file.newRoute') },
-  ...routes.value.map(r => ({ value: r.id, title: routeLabels.value.get(r.id)! })),
+  ...routes.value.map(r => ({ value: r.id, title: labels.value.get(r.id)! })),
 ])
 const tripCount = (key: string) => file.value!.doc.trips.filter(x => x.route === key).length
 const twice = computed(() => {
-  const ids = Object.values(chosen.value).filter(x => x !== null)
+  const ids = Object.values(chosen.value).filter(x => !!x)
   return new Set(ids).size !== ids.length
 })
+const allChosen = computed(() => !!file.value?.doc.routes.every(r => chosen.value[r.key] !== undefined))
 const replacing = computed(() => Object.values(chosen.value).some(id => id && running.value.has(id)))
 /** Runs are made for today and tomorrow already. */
 const earliest = computed(() => addDays(today(), replacing.value ? 2 : 0))
@@ -181,13 +191,20 @@ watch(from, (now, before) => {
 const datesValid = computed(() => !!from.value && from.value >= earliest.value && !!until.value && until.value >= from.value && until.value <= addDays(from.value, 731))
 
 const saving = ref(false)
-const canSave = computed(() => fine.value && ready.value && !twice.value && datesValid.value && !saving.value)
+function signs(): OwnSign[] {
+  const patternOf = new Map(patterns.value.map(p => [p.id, p]))
+  return trips.value.flatMap((x) => {
+    const p = patternOf.get(x.pattern_id)
+    return p && x.headsign ? [{ route_id: p.route_id, direction: p.direction, start: x.start_time, headsign: x.headsign }] : []
+  })
+}
+const canSave = computed(() => fine.value && ready.value && allChosen.value && !twice.value && datesValid.value && !saving.value)
 async function save() {
   const operatorId = op.currentId.value
   if (!canSave.value || !operatorId) return
   saving.value = true
   try {
-    const { content, answers } = withOwn(file.value!, chosen.value, { routes: routes.value, stops: stops.value, headsigns: trips.value.map(x => x.headsign) })
+    const { content, answers } = withOwn(file.value!, chosen.value, { routes: routes.value, stops: stops.value, signs: signs() })
     const { data, error: err } = await supabase.from('timetable_draft').insert({
       operator_id: operatorId,
       source: 'template',
@@ -230,8 +247,9 @@ async function save() {
           <template v-if="withTimetable.length > 0">
             <p class="mb-3">{{ t('newTimetable.file.step1Current') }}</p>
             <v-select v-model="wanted" :items="withTimetable" multiple chips closable-chips :label="t('newTimetable.file.routes')" hide-details class="mb-3" data-testid="template-routes" />
+            <v-select v-if="dayItems.length > 1" v-model="usedOn" :items="dayItems" :label="t('newTimetable.file.which')" hide-details class="mb-3" data-testid="template-day" />
             <div class="d-flex flex-wrap ga-2">
-              <v-btn color="primary" variant="tonal" prepend-icon="mdi-download" :loading="making" :disabled="wanted.length === 0" data-testid="download-current" @click="download(false)">{{ t('newTimetable.file.downloadCurrent') }}</v-btn>
+              <v-btn color="primary" variant="tonal" prepend-icon="mdi-download" :loading="making" :disabled="wanted.length === 0" data-testid="download-current" @click="download(false)">{{ usedOn && usedOn > today() ? t('newTimetable.file.downloadNext') : t('newTimetable.file.downloadCurrent') }}</v-btn>
               <v-btn variant="text" :disabled="making" data-testid="download-empty" @click="download(true)">{{ t('newTimetable.file.downloadEmpty') }}</v-btn>
             </div>
           </template>
@@ -279,7 +297,7 @@ async function save() {
           <p class="mb-3">{{ t('newTimetable.file.step3Text') }}</p>
           <div v-for="r in file.doc.routes" :key="r.key" class="d-flex flex-wrap align-center ga-3 mb-3" data-testid="file-route">
             <span style="flex: 1 1 200px">{{ text(r.name) }} <span class="text-medium-emphasis">{{ t('newTimetable.file.trips', { n: tripCount(r.key) }, tripCount(r.key)) }}</span></span>
-            <v-select v-model="chosen[r.key]" :items="routeItems" :label="t('newTimetable.file.replaces', { name: text(r.name) })" hide-details style="flex: 1 1 260px" :disabled="saving" />
+            <v-select v-model="chosen[r.key]" :items="routeItems" :label="t('newTimetable.file.replaces', { name: text(r.name) })" :hide-details="chosen[r.key] !== undefined" :error-messages="chosen[r.key] === undefined ? [t('newTimetable.file.chooseRoute')] : []" style="flex: 1 1 260px" :disabled="saving" />
           </div>
           <v-alert v-if="twice" type="warning" variant="tonal" density="compact" class="mb-3" data-testid="route-twice">{{ t('newTimetable.file.twice') }}</v-alert>
           <div class="d-flex flex-wrap ga-3 mt-5">

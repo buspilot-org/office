@@ -2,12 +2,14 @@
 // sheets to edit in Excel and read back (utils/timetableFile), or empty sheets
 // with an example. One sheet per route, direction and kind of day, stops in
 // rows and trips in columns.
-import type { Cell, FileSheet, OwnRoute } from './timetableFile'
+import type { Cell, FileSheet } from './timetableFile'
+import type { OwnRoute } from './timetableOwn'
 import type { DocDay } from './newTimetable'
 import type { LngLat } from './wkb'
-import { holidayMode } from './calendar'
+import { addDays, holidayMode } from './calendar'
 import { KANA } from './gtfs'
-import { FILE_WORDS, fileTime, nameKey, uniqueLabels } from './timetableFile'
+import { exampleRows, FILE_WORDS, fileTime, nameKey } from './timetableFile'
+import { uniqueLabels } from './timetableOwn'
 
 export interface TemplatePattern { id: string, route_id: string, direction: number | null, stops: { stop_id: string, arrival: number, departure: number }[] }
 export interface TemplateTrip { pattern_id: string, service_calendar_id: string, start_time: number, headsign: unknown }
@@ -92,21 +94,48 @@ function kindsOfDay(calendars: readonly TemplateCalendar[], today: string) {
   return { list, of: new Map(list.flatMap(k => k.calendars.map((id): [string, DocDay] => [id, k]))) }
 }
 
-/** The timetable of these routes as sheets; the latest one where a next timetable is already set. */
-export function currentTemplate(data: TemplateData, text: (v: unknown) => string, lang: Lang, today: string): TemplateSheet[] {
+/**
+ * The trips in the timetable on a day: of calendars that hold then, and of
+ * those that start within a week where nothing else runs on their weekdays (the
+ * first Sunday). A route without any on that day: from its next first day.
+ */
+function tripsOn<T extends { route: string, calendar: TemplateCalendar }>(trips: readonly T[], on: string): T[] {
+  const left = trips.filter(t => lastDay(t.calendar) >= on)
+  return [...new Set(left.map(t => t.route))].flatMap((route) => {
+    const mine = left.filter(t => t.route === route)
+    const from = mine.some(t => t.calendar.start_date <= on) ? on : mine.reduce((d, t) => (t.calendar.start_date < d ? t.calendar.start_date : d), '9999')
+    const now = mine.filter(t => t.calendar.start_date <= from)
+    const taken = now.reduce((m, t) => m | t.calendar.weekdays, 0)
+    return mine.filter(t => now.includes(t) || (t.calendar.start_date <= addDays(from, 6) && (t.calendar.weekdays & taken) === 0))
+  })
+}
+
+type Usable = Pick<TemplateData, 'trips' | 'calendars'> & { routes: readonly { id: string }[], patterns: readonly { id: string, route_id: string }[] }
+function usableTrips<P extends { id: string, route_id: string }>(data: { routes: readonly { id: string }[], patterns: readonly P[], trips: readonly TemplateTrip[], calendars: readonly TemplateCalendar[] }) {
   const patterns = new Map(data.patterns.map(p => [p.id, p]))
   const calendars = new Map(data.calendars.map(c => [c.id, c]))
   const chosen = new Set(data.routes.map(r => r.id))
-  const usable = data.trips.flatMap((trip) => {
+  return data.trips.flatMap((trip) => {
     const pattern = patterns.get(trip.pattern_id)
     const calendar = calendars.get(trip.service_calendar_id)
-    return pattern && calendar && chosen.has(pattern.route_id) && lastDay(calendar) >= today && pattern.stops.length > 0 ? [{ ...trip, pattern, calendar }] : []
+    return pattern && calendar && chosen.has(pattern.route_id) ? [{ ...trip, pattern, calendar, route: pattern.route_id }] : []
   })
-  // Over before the next one starts: that timetable is replaced already.
-  const trips = usable.filter(t => !usable.some(o => o.pattern.route_id === t.pattern.route_id && o.calendar.start_date > lastDay(t.calendar)
-    && (o.calendar.weekdays & t.calendar.weekdays) !== 0))
+}
+
+/** The days from which these routes have another timetable: today, and later ones that are already set. */
+export function timetableDays(data: Usable, today: string): string[] {
+  const trips = usableTrips(data)
+  const seen = new Set<string>()
+  return [today, ...new Set(trips.map(t => t.calendar.start_date).filter(d => d > today).sort())].filter((day) => {
+    const key = [...new Set(tripsOn(trips, day).map(t => `${t.route} ${t.calendar.id}`))].sort().join()
+    return key !== '' && !seen.has(key) && !!seen.add(key)
+  })
+}
+
+/** The timetable these routes have on a day, as sheets. `labels`: what each route is called, unlike any other of the operator. */
+export function currentTemplate(data: TemplateData, labels: ReadonlyMap<string, string>, text: (v: unknown) => string, lang: Lang, today: string, on = today): TemplateSheet[] {
+  const trips = tripsOn(usableTrips(data).filter(t => t.pattern.stops.length > 0), on)
   const kinds = kindsOfDay(data.calendars.filter(c => trips.some(t => t.calendar.id === c.id)), today)
-  const routeNames = uniqueLabels(data.routes, r => text(r.name) || r.short_name || r.id, r => r.short_name)
   const used = new Set(trips.flatMap(t => t.pattern.stops.map(s => s.stop_id)))
   const stops = data.stops.filter(s => used.has(s.id))
   const stopNames = uniqueLabels(stops, s => fileName(s.name, text))
@@ -118,7 +147,7 @@ export function currentTemplate(data: TemplateData, text: (v: unknown) => string
       for (const kind of kinds.list) {
         const list = mine.filter(t => t.pattern.direction === direction && kinds.of.get(t.calendar.id) === kind).sort((a, b) => a.start_time - b.start_time)
         if (list.length === 0) continue
-        out.push(grid(list, routeNames.get(route.id)!, direction, kind.name))
+        out.push(grid(list, labels.get(route.id) ?? text(route.name), direction, kind.name))
       }
     }
   }
@@ -134,7 +163,7 @@ export function currentTemplate(data: TemplateData, text: (v: unknown) => string
       return at
     })
     const waits = new Set(placed.flatMap(at => [...at].filter(([, x]) => x.arr !== x.dep).map(([row]) => row)))
-    const signs = list.map(t => text(t.headsign))
+    const signs = list.map(t => fileName(t.headsign, text))
     const same = new Set(signs).size === 1
     const pad = waits.size > 0 ? [''] : []
     const way = direction === 0 ? word(lang, 'out') : direction === 1 ? word(lang, 'back') : ''
@@ -169,7 +198,7 @@ export function currentTemplate(data: TemplateData, text: (v: unknown) => string
   ])
 }
 
-/** Stops are compared by their Japanese name. */
+/** Stops and signs are compared by their Japanese name. */
 const fileName = (name: unknown, text: (v: unknown) => string) => ((name ?? {}) as Record<string, string>).ja || text(name)
 
 /** Empty sheets, with one filled in as an example (which is never read). */
@@ -185,16 +214,7 @@ export function emptyTemplate(lang: Lang): TemplateSheet[] {
   })
   const example: TemplateSheet = {
     name: word(lang, 'example'),
-    rows: [
-      [word(lang, 'example')],
-      [word(lang, 'route'), ja ? '本線' : 'Main line'],
-      [word(lang, 'direction'), word(lang, 'out')],
-      [word(lang, 'days'), weekday],
-      [word(lang, 'headsign'), ja ? '市民病院' : 'City Hospital'],
-      [],
-      [word(lang, 'stop'), 1, 2, 3],
-      ...(ja ? ['駅前', '図書館前', '市民病院'] : ['Station', 'Library', 'City Hospital']).map((s, i): Cell[] => [s, ...[['8:30', '9:00', '9:30'], ['8:36', 'レ', '9:36'], ['8:45', '9:12', '9:45']][i]!]),
-    ],
+    rows: [[word(lang, 'example')], ...exampleRows(lang)],
     heads: [0, 1, 2, 3, 4, 6],
     widths: [24],
   }
@@ -207,20 +227,22 @@ function howTo(lang: Lang): TemplateSheet {
         '路線・方向・運行日ごとに、1枚のシートを使います。足りないときは、シートをコピーしてください。',
         '停留所を縦に、便を横に並べます。便は、列をいくつでも増やせます。',
         '止まらない停留所は「レ」にするか、空けておきます。',
-        '着く時刻と出る時刻が違うときは、「停留所 着」「停留所 発」のように2行に分けます。',
+        '着く時刻と出る時刻が違うときは、同じ停留所を2行に分け、停留所の右に「着発」の列を作って「着」「発」と書きます。',
         '夜12時を過ぎる便は、24:10 のように書けます。',
         '「停留所」のシートの ID は、そのままにしてください。新しい停留所の ID は空けておきます。',
-        '「運行日」のシートで、走る曜日に ○ をつけます。',
+        'いまある停留所の名前や場所は、このファイルでは変わりません。Buspilot の「停留所」の画面で直してください。',
+        '「運行日」のシートで、走る曜日に ○ をつけます。走らない曜日は空けておきます。',
         '「運休・臨時」のシートに、お盆や年末年始などの日付を入れます。運行日を空けておくと、すべての運行日に使われます。',
       ]
     : [
         'Use one sheet for each route, direction and kind of day. Copy a sheet if you need more.',
         'Stops go down, trips go across. Add as many columns as you need.',
         'Where a trip does not stop, write レ or leave the cell empty.',
-        'If a bus arrives and leaves at different times, use two rows: "Station arr." and "Station dep.".',
+        'If a bus arrives and leaves at different times, write the stop in two rows, with "arr." and "dep." in a column "Arr./dep." beside the stops.',
         'After midnight you can write 24:10.',
         'Leave the IDs on the sheet of stops as they are. New stops have no ID.',
-        'On the sheet of running days, mark the weekdays with ○.',
+        'Names and places of existing stops do not change with this file. Change them in Buspilot, on the page "Stops".',
+        'On the sheet of running days, mark the weekdays with ○ and leave the others empty.',
         'Add closed or extra days, such as the New Year holidays, on the last sheet. Without a kind of day they apply to all.',
       ]
   return { name: word(lang, 'howTo'), rows: [[word(lang, 'howTo')], ...lines.map(l => [l])], heads: [0], widths: [110] }

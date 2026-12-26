@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Cell, FileSheet } from '../../app/utils/timetableFile'
 import type { TemplateData } from '../../app/utils/timetableTemplate'
-import { cellDate, cellTime, daysByName, matchRoutes, readTimetable, withOwn } from '../../app/utils/timetableFile'
-import { currentTemplate, emptyTemplate, mergeStops } from '../../app/utils/timetableTemplate'
-import { decodeText, FileError, parseCsv, readSpreadsheet, writeSpreadsheet } from '../../app/utils/spreadsheet'
+import { cellDate, cellTime, daysByName, readTimetable } from '../../app/utils/timetableFile'
+import { matchRoutes, renamedStops, routeLabels, withOwn } from '../../app/utils/timetableOwn'
+import { currentTemplate, emptyTemplate, mergeStops, timetableDays } from '../../app/utils/timetableTemplate'
+import { decodeText, FileError, parseCsv, readSpreadsheet, sheetFacts, writeSpreadsheet } from '../../app/utils/spreadsheet'
 import { pickText } from '../../app/utils/i18nText'
 
 const JA = ['ja', 'en']
@@ -21,7 +22,7 @@ describe('a cell', () => {
     expect([null, '', ' ', 'レ', 'ﾚ', '通過', '｜', '|', '↓', '-', '―', '…'].map(cellTime)).toEqual(Array.from({ length: 12 }, () => null))
   })
   it('what is no time stays as written, for the check', () => {
-    expect(['運休', '8:75', 5, true, new Date(Date.UTC(2027, 3, 1))].map(cellTime)).toEqual(['運休', '8:75', '5', 'true', '2027-04-01'])
+    expect(['運休', '8:75', '8.3', 5, true, new Date(Date.UTC(2027, 3, 1))].map(cellTime)).toEqual(['運休', '8:75', '8.3', '5', 'true', '2027-04-01'])
   })
   it('as a date', () => {
     expect(['2027-08-13', '2027/8/13', '2027年8月13日', new Date(Date.UTC(2027, 7, 13)), '8/13', '2027-02-30', null].map(cellDate))
@@ -92,6 +93,41 @@ describe('reading a timetable', () => {
     expect(f.stated).toEqual(['d1'])
     expect(f.noClosedDays).toBe(false)
   })
+  it('a row that starts like a note is a stop when it has times', () => {
+    expect(read(grid(['駅', '8:00'], ['注連寺', '8:05'], ['※市役所', '8:07'], ['注 学休日は運休'])).doc.stops.map(s => pickText(s.name, 'ja'))).toEqual(['駅', '注連寺', '※市役所'])
+  })
+  it('a sheet for Mondays is a timetable', () => {
+    const f = read([['路線', '本線'], ['運行日', '月'], ['停留所', 1], ['駅', '8:00'], ['港', '8:10']])
+    expect(times(f)).toEqual(['s1 8:00, s2 8:10'])
+    expect(f.doc.days[0]).toMatchObject({ name: '月', weekdays: 1 })
+  })
+  it('a second table beside the first is said; the stops once more at the end are fine', () => {
+    const top: Cell[][] = [['路線', '本線'], ['運行日', '平日']]
+    expect(read([...top, ['停留所', 1, null, '停留所', 1], ['駅', '8:00', null, '港', '8:30'], ['港', '8:10', null, '駅', '8:40']]).problems).toEqual([{ code: 'second_table', sheet: 'S1', row: 3, column: 4 }])
+    const f = read([...top, ['停留所', 1, '停留所'], ['駅', '8:00', '駅'], ['港', '8:10', '港']])
+    expect(f.problems).toEqual([])
+    expect(times(f)).toEqual(['s1 8:00, s2 8:10'])
+  })
+  it('columns with stop numbers or distances are no trips', () => {
+    expect(times(read([['路線', '本線'], ['運行日', '平日'], ['停留所', '番号', '着発', 'キロ', 1], ['駅', 101, '発', 0, '8:00'], ['港', 102, '着', 3, '8:10']]))).toEqual(['s1 8:00, s2 8:10'])
+  })
+  it('cells without a value, hidden sheets and a changed example are said', () => {
+    const rows = grid(['駅', '8:00'], ['港', '8:10'])
+    const f = readTimetable([{ name: 'A', rows, broken: [{ row: 7, column: 3, value: '#REF!' }] }, { name: 'B', rows, hidden: true }, { name: 'C', rows: [['記入例'], ...rows] }], JA)
+    expect(f.problems).toEqual([{ code: 'bad_cell', sheet: 'A', row: 7, column: 3, value: '#REF!' }])
+    expect(f.unread).toEqual(['B', 'C'])
+    expect(f.doc.trips).toHaveLength(1)
+  })
+  it('運休 on a weekday means no bus; other words are said', () => {
+    const f = read(grid(['駅', '8:00'], ['港', '8:10']), [['運行日', '月', '火', '土', '日', '祝日'], ['平日', '○', '✔', '休', '運休', '運休']])
+    expect(f.doc.days[0]).toMatchObject({ weekdays: 3, holidays: 'skip' })
+    expect(read(grid(['駅', '8:00'], ['港', '8:10']), [['運行日', '月', '火'], ['平日', '○', '△']]).problems).toEqual([{ code: 'bad_choice', sheet: 'S2', row: 2, column: 3, value: '△' }])
+  })
+  it('a kind of day that runs only on dates stays so', () => {
+    const f = read(grid(['駅', '8:00'], ['港', '8:10']).map(r => (r[0] === '運行日' ? ['運行日', '休日'] : r)), [['運行日', '月', '火', '祝日'], ['休日', '', '', '運休']], [['運行日', '種類', 'から', 'まで'], ['休日', '運行', '2027-05-03', '2027-05-05']])
+    expect(f.doc.days[0]).toMatchObject({ weekdays: 0, holidays: 'skip', extra: [{ from: '2027-05-03', to: '2027-05-05' }] })
+    expect(f.stated).toEqual(['d1'])
+  })
   it('says where something is missing', () => {
     expect(read([['停留所', 1], ['駅', '8:00'], ['港', '8:10']]).problems.map(p => p.code)).toEqual(['no_route', 'no_days'])
     expect(read(grid(['駅', '8:00'], [null, '8:05'], ['港', '8:10'])).problems).toEqual([{ code: 'no_stop_name', sheet: 'S1', row: 8 }])
@@ -118,14 +154,31 @@ describe('with what the operator has', () => {
     [['運行日', '月', '祝日'], ['スクール', '○', '運休']])
   const routes = [{ id: 'R', name: { ja: '本線', en: 'Main' }, short_name: 'M' }]
   it('routes by name; two of the same name only by their label', () => {
-    const label = (r: { name: unknown }) => pickText(r.name, 'ja')
-    expect(matchRoutes(file().doc, routes, label)).toEqual({ r1: 'R' })
+    const called = (name: string) => ({ ...file().doc, routes: [{ key: 'r1', name: { ja: name } }] })
+    expect(matchRoutes(file().doc, routes)).toEqual({ r1: 'R' })
+    // Downloaded in English, read in Japanese.
+    expect(matchRoutes(called('Main'), routes)).toEqual({ r1: 'R' })
+    expect(matchRoutes(called('山手線'), routes)).toEqual({ r1: null })
     const two = [...routes, { id: 'R2', name: { ja: '本線' }, short_name: 'N' }]
-    expect(matchRoutes(file().doc, two, label)).toEqual({ r1: null })
-    expect(matchRoutes({ ...file().doc, routes: [{ key: 'r1', name: { ja: '本線 (N)' } }] }, two, label)).toEqual({ r1: 'R2' })
+    expect(matchRoutes(file().doc, two)).toEqual({ r1: undefined })
+    expect(matchRoutes(called('本線 (N)'), two)).toEqual({ r1: 'R2' })
+    // Without short names: every one has a number, so the bare name means none of them.
+    const same = [{ id: 'b', name: { ja: '本線' } }, { id: 'a', name: { ja: '本線' } }]
+    expect([...routeLabels(same, 'ja')]).toEqual([['a', '本線 (1)'], ['b', '本線 (2)']])
+    expect(matchRoutes(called('本線'), same)).toEqual({ r1: undefined })
+    expect(matchRoutes(called('本線 (2)'), same)).toEqual({ r1: 'b' })
+  })
+  it('an ID with another name is said', () => {
+    const f = file()
+    f.doc.stops[1]!.stop_id = 'C'
+    f.stopAt.s2 = { sheet: '停留所', row: 3 }
+    expect(renamedStops(f, [{ id: 'C', name: { ja: '港' } }])).toEqual([])
+    expect(renamedStops(f, [{ id: 'C', name: { ja: '病院' } }])).toEqual([{ code: 'stop_renamed', sheet: '停留所', row: 3, value: '港', other: '病院' }])
+    f.doc.stops[1]!.name = { ja: '港 (2)' }
+    expect(renamedStops(f, [{ id: 'C', name: { ja: '港' } }])).toEqual([])
   })
   it('keeps the names we have, and asks per direction where a stop name is there twice', () => {
-    const { content, answers } = withOwn(file(), { r1: 'R' }, { routes, stops: [{ id: 'A', name: { ja: '駅' } }, { id: 'B', name: { ja: '駅' } }, { id: 'C', name: { ja: '港' } }], headsigns: [{ ja: '病院', en: 'Hospital' }] })
+    const { content, answers } = withOwn(file(), { r1: 'R' }, { routes, stops: [{ id: 'A', name: { ja: '駅' } }, { id: 'B', name: { ja: '駅' } }, { id: 'C', name: { ja: '港' } }], signs: [{ route_id: 'X', direction: 0, start: 28800, headsign: { ja: '病院' } }, { route_id: 'R', direction: 0, start: 100, headsign: { ja: '病院', en: 'Hospital' } }] })
     expect(content.routes).toEqual([{ key: 'r1', name: { ja: '本線', en: 'Main' }, route_id: 'R' }])
     expect(content.stops.map(s => s.key)).toEqual(['s2', 's1-1', 's1-2'])
     expect(content.trips.map(t => t.stops.map(s => s[0]))).toEqual([['s1-1', 's2'], ['s2', 's1-2']])
@@ -136,10 +189,12 @@ describe('with what the operator has', () => {
     const f = file()
     f.doc.stops[0]!.stop_id = 'gone'
     f.doc.stops[1]!.stop_id = 'C'
-    const { content, answers } = withOwn(f, { r1: null }, { routes, stops: [{ id: 'C', name: { ja: '港（北）' } }], headsigns: [] })
+    const { content, answers } = withOwn(f, { r1: null }, { routes, stops: [{ id: 'C', name: { ja: '港（北）' } }], signs: [] })
     expect(content.stops).toEqual([{ key: 's1', name: { ja: '駅' }, stop_id: undefined }, { key: 's2', name: { ja: '港（北）' }, stop_id: 'C' }])
     expect(content.routes[0]).toEqual({ key: 'r1', name: { ja: '本線' } })
     expect(answers['route_same_name:r1']).toBe(true)
+    // Nobody was asked where there is no such route yet: there may be one by the time it starts.
+    expect(withOwn(f, { r1: null }, { routes: [], stops: [], signs: [] }).answers).toEqual({ 'days_unknown:d2:1:skip': true })
   })
 })
 
@@ -178,9 +233,10 @@ describe('the template', () => {
     stops: [{ id: A, name: { 'ja': '駅', 'ja-Hrkt': 'えき' }, coordinates: [135, 35] }, { id: B, name: { ja: '港' }, coordinates: [135.1, 35] }, { id: C, name: { ja: '港' }, coordinates: null }],
   })
   const text = (v: unknown) => pickText(v, 'ja')
+  const labels = new Map([['R', '本線']])
 
   it.each(['ja', 'en'] as const)('comes back as the same timetable, through Excel (%s)', async (lang) => {
-    const sheets = currentTemplate(data(), text, lang, '2027-01-10')
+    const sheets = currentTemplate(data(), labels, text, lang, '2027-01-10')
     const blob = await writeSpreadsheet(sheets)
     const f = readTimetable(await readSpreadsheet(new File([blob], 'x.xlsx')), JA)
     expect(f.problems).toEqual([])
@@ -197,18 +253,37 @@ describe('the template', () => {
     ])
     expect(f.doc.stops.find(s => s.stop_id === A)).toMatchObject({ name: { 'ja': '駅', 'ja-Hrkt': 'えき' }, lat: 35, lng: 135 })
   })
-  it('only the next timetable where one is set', () => {
+  it('the timetable in use, or the next one where one is set', () => {
     const d = data()
     d.calendars = [...d.calendars.map(c => ({ ...c, end_date: c.end_date > '2027-03-31' ? '2027-03-31' : c.end_date })), calendar('next', '平日', 31, '2027-04-01', '2028-03-31')]
     d.trips = [...d.trips, { pattern_id: 'p', service_calendar_id: 'next', start_time: 28800, headsign: null }]
-    const f = readTimetable(currentTemplate(d, text, 'ja', '2027-01-10'), JA)
-    // The weekend has no next one yet, so it stays.
-    expect(f.doc.trips.map(t => [t.direction, t.stops[0]![1]])).toEqual([[0, '8:00'], [1, '10:00']])
+    const on = (day?: string) => readTimetable(currentTemplate(d, labels, text, 'ja', '2027-01-10', day), JA).doc.trips.map(t => [t.direction, t.stops[0]![1]])
+    expect(timetableDays(d, '2027-01-10')).toEqual(['2027-01-10', '2027-04-01'])
+    expect(on()).toEqual([[0, '9:00'], [0, '23:55'], [1, '10:00']])
+    expect(on('2027-04-01')).toEqual([[0, '8:00']])
+    // The first Sunday of the next one belongs to it.
+    d.calendars = [...d.calendars, calendar('nextwe', '土日', 96, '2027-04-03', '2028-03-31')]
+    d.trips = [...d.trips, { pattern_id: 'back', service_calendar_id: 'nextwe', start_time: 39600, headsign: null }]
+    expect(timetableDays(d, '2027-01-10')).toEqual(['2027-01-10', '2027-04-01'])
+    expect(on('2027-04-01')).toEqual([[0, '8:00'], [1, '11:00']])
+  })
+  it('a festival does not push the timetable out', () => {
+    const d = data()
+    d.calendars = [...d.calendars, calendar('fest', '祭り', 127, '2027-05-03', '2027-05-05')]
+    d.trips = [...d.trips, { pattern_id: 'p', service_calendar_id: 'fest', start_time: 28800, headsign: null }]
+    expect(readTimetable(currentTemplate(d, labels, text, 'ja', '2027-01-10'), JA).doc.trips).toHaveLength(3)
+  })
+  it('a route that has not started yet', () => {
+    const d = data()
+    expect(timetableDays(d, '2026-01-01')).toEqual(['2026-01-01', '2026-04-01'])
+    d.trips = d.trips.filter(t => t.service_calendar_id !== 'old')
+    expect(timetableDays(d, '2026-01-01')).toEqual(['2026-01-01'])
+    expect(readTimetable(currentTemplate(d, labels, text, 'ja', '2026-01-01'), JA).doc.trips).toHaveLength(3)
   })
   it('sheet names that Excel takes', () => {
     const d = data()
     d.routes = [{ id: 'R', name: { ja: `[a/b]${'長'.repeat(40)}` } }]
-    const names = currentTemplate(d, text, 'ja', '2027-01-10').map(s => s.name)
+    const names = currentTemplate(d, routeLabels(d.routes, 'ja'), text, 'ja', '2027-01-10').map(s => s.name)
     expect(new Set(names).size).toBe(names.length)
     for (const n of names) expect(n).toMatch(/^[^[\]:*?/\\]{1,31}$/)
   })
@@ -228,6 +303,23 @@ describe('files', () => {
     expect(await trouble(new Uint8Array([0xD0, 0xCF, 0x11]), 'a.xls')).toBe('old_excel')
     expect(await trouble('%PDF', 'a.pdf')).toBe('not_readable')
     expect(await trouble('PK broken', 'a.xlsx')).toBe('not_readable')
+  })
+  it('errors and formulas without a value are found, and hidden sheets', async () => {
+    const { strToU8, zipSync } = await import('fflate')
+    const make = (cells: string) => zipSync(Object.fromEntries(Object.entries({
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'xl/workbook.xml': '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A &amp; B" sheetId="1" state="hidden" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="16384"/></cols><sheetData>${cells}</sheetData></worksheet>`,
+    }).map(([k, v]) => [k, strToU8(v)])))
+    const open = (cells: string) => readSpreadsheet(new File([make(cells) as BlobPart], 'a.xlsx'))
+    const cells = '<row r="2"><c r="A2" t="e"><v>#VALUE!</v></c><c r="B2"><f>C9</f></c><c r="C2" s="1"/><c r="D2" t="str"><f>IF(1,"")</f><v></v></c><c r="AA2"><f>1+1</f><v>2</v></c></row>'
+    const [sheet] = await open(cells)
+    expect(sheet).toMatchObject({ name: 'A & B', hidden: true, broken: [{ row: 2, column: 1, value: '#VALUE!' }, { row: 2, column: 2, value: '=' }] })
+    // Rows count as in Excel, also below empty ones.
+    expect(sheet!.rows[1]![26]).toBe(2)
+    await expect(open('<row r="1"><c r="XFD1"><v>1</v></c></row><row r="3000"><c r="A3000"><v>1</v></c></row>')).rejects.toMatchObject({ trouble: 'too_wide' })
+    expect(sheetFacts(new Map()).size).toBe(0)
   })
   it('refuses a small file that unpacks to a huge one', async () => {
     const { zipSync } = await import('fflate')
