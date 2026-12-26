@@ -10,7 +10,7 @@ import type { RecordingRow } from '~/utils/routeRecording'
 import type { VehicleData } from '~/utils/tracker'
 import { FRESH_ENOUGH_MS, readDelay } from '~/utils/staffStream'
 
-interface LinePattern { id: string, name: string, shape_id: string | null, archived_at: string | null }
+interface LinePattern { id: string, name: string, shape_id: string | null, archived_at: string | null, valid_from?: string | null, valid_until?: string | null }
 const props = defineProps<{
   routeId: string
   patterns: readonly LinePattern[]
@@ -75,7 +75,7 @@ const { error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
 })
 watch(() => props.routeId, () => void refresh())
 
-const inUse = computed(() => props.patterns.filter(p => !p.archived_at))
+const usable = computed(() => props.patterns.filter(p => inUse(p, today.value)))
 // A drive of a pattern that is not in use cannot be decided on.
 const reviews = computed(() => rows.value.filter(r => r.status === 'review' && !r.pattern?.archived_at))
 const drives = computed(() => rows.value.filter(r => r.status === 'recording' && r.pattern_id === props.pattern?.id))
@@ -87,7 +87,7 @@ const patternName = (r: RecordingRow) => r.pattern?.name ?? ''
 
 // Changes from elsewhere. Only while something here can change: a drive that
 // is not decided, or a pattern that may be driven for its line.
-const relevant = () => rows.value.length > 0 || inUse.value.some(p => !p.shape_id)
+const relevant = () => rows.value.length > 0 || usable.value.some(p => !p.shape_id)
 let soon: ReturnType<typeof setTimeout> | undefined
 function readIn(ms: number) {
   if (soon !== undefined) return
@@ -175,7 +175,7 @@ async function endDrive() {
       </div>
     </v-alert>
 
-    <template v-if="loaded && pattern && !pattern.archived_at">
+    <template v-if="loaded && pattern && inUse(pattern, today)">
       <v-alert v-if="!pattern.shape_id && !hasReview" type="info" variant="tonal" icon="mdi-map-marker-path" class="mb-4" data-testid="line-missing">
         <div class="d-flex flex-wrap align-center ga-2">
           <span class="flex-grow-1" style="min-width: 14rem; flex-basis: 0">{{ t('routeLine.missing') }}</span>

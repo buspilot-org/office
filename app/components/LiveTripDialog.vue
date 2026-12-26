@@ -29,7 +29,7 @@ const props = defineProps<{
   vehicles: readonly { id: string, name: string, active?: boolean }[]
   routes: readonly { id: string, name: unknown, visibility: string | null, active?: boolean }[]
   /** For trips along a route, in the order to list them. */
-  patterns: readonly { id: string, name: string, route_id: string, shape_id: string | null, archived_at: string | null }[]
+  patterns: readonly { id: string, name: string, route_id: string, shape_id: string | null, archived_at: string | null, valid_from?: string | null, valid_until?: string | null }[]
   stops: readonly { id: string, name: unknown }[]
   /** Null when the user may not read audiences (drivers). */
   audiences: readonly { id: string, name: unknown }[] | null
@@ -58,6 +58,7 @@ const kind = ref<LiveTripKind>('stops')
 // The route chosen for a trip with planned stops; a trip along a route has its pattern's.
 const chosenRouteId = ref<string | null>(null)
 const patternId = ref<string | null>(null)
+const { today: todayNow, nameWithDays } = usePatternDays()
 const routeId = computed(() => (kind.value === 'route'
   ? props.patterns.find(p => p.id === patternId.value)?.route_id ?? edited.value?.route_id ?? null
   : chosenRouteId.value))
@@ -245,11 +246,11 @@ const routeItems = computed(() => [
 // back, or by way of another stop). Only those the engine can follow: it needs
 // the line the bus drives.
 function usable(p: (typeof props.patterns)[number]) {
-  return !p.archived_at && !!p.shape_id && props.routes.find(r => r.id === p.route_id)?.active !== false
+  return inUse(p, todayNow()) && !!p.shape_id && props.routes.find(r => r.id === p.route_id)?.active !== false
 }
-const patternItems = computed(() => props.patterns
+const patternItems = computed(() => byUse(props.patterns, todayNow())
   .filter(p => p.id === patternId.value || usable(p))
-  .map(p => ({ value: p.id, title: [text(props.routes.find(r => r.id === p.route_id)?.name), p.name].filter(Boolean).join(' · ') })))
+  .map(p => ({ value: p.id, title: [text(props.routes.find(r => r.id === p.route_id)?.name), nameWithDays(p)].filter(Boolean).join(' · ') })))
 // Places added here that the page's list does not have yet.
 const addedStops = shallowRef<{ id: string, name: unknown }[]>([])
 watch(op.currentId, () => {

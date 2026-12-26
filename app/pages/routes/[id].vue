@@ -5,7 +5,8 @@
 // PatternStopsDialog); the stops themselves are changed on the Stops page.
 // Patterns no longer used (archived, office#55) are hidden until staff ask
 // to see them, and can be used again from there. Their shapes and stops are
-// read only then (office#118).
+// read only then (office#118). Patterns of an old timetable that is over
+// (office#234) are hidden with them; those of the next one say from when.
 import type { Database } from '~/types/database.types'
 import type { MapStop } from '~/components/RouteMap.vue'
 
@@ -23,6 +24,7 @@ const supabase = useSupabaseClient<Database>()
 const routeParam = useRoute()
 const op = useOperator()
 const text = useText()
+const { today: todayNow, day, nameWithDays } = usePatternDays()
 
 const route = shallowRef<RouteRow | null>(null)
 const patterns = shallowRef<PatternRow[]>([])
@@ -36,6 +38,8 @@ const editingPattern = ref<PatternRow | null>(null)
 const showArchived = ref(false)
 const restoring = ref(false)
 const notify = useNotify()
+/** The operator's day when the page was read. */
+const today = ref(todayNow())
 const id = computed(() => String(routeParam.params.id))
 
 // Patterns in use come with their shape and stops; archived ones with
@@ -82,11 +86,13 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
   if (p.error) throw p.error
   if (a.error) throw a.error
   route.value = r.data
+  today.value = todayNow()
   // In use first, each part in the database's name order.
   patterns.value = [...patternRows(p.data), ...patternRows(a.data)]
   archivedDetails.value = withArchived
   archivedRun++
   loadingArchived.value = false
+  showLinked()
   pickVisible()
 
   const map = await stopLocations(stopIdsOf(patterns.value))
@@ -123,11 +129,18 @@ async function loadArchived(fromLoad = false) {
 }
 
 const archivedCount = computed(() => patterns.value.filter(p => p.archived_at).length)
-// In use first; archived ones (when shown) after them.
-const shown = computed(() => [
-  ...patterns.value.filter(p => !p.archived_at),
-  ...(showArchived.value ? patterns.value.filter(p => p.archived_at) : []),
-])
+// Today's first, then upcoming ones; ended and archived ones (when shown) after them.
+const sorted = computed(() => byUse(patterns.value, today.value))
+const used = computed(() => sorted.value.filter(p => inUse(p, today.value)))
+const hiddenCount = computed(() => patterns.value.length - used.value.length)
+const shown = computed(() => (showArchived.value ? sorted.value : used.value))
+/** A link to a pattern that is over: shown at first, until staff hide it. */
+let linked = queryId('pattern')
+function showLinked() {
+  const pt = patterns.value.find(p => p.id === linked)
+  linked = null
+  if (pt && patternUse(pt, today.value) === 'over') showArchived.value = true
+}
 function pickVisible() {
   if (!shown.value.some(pt => pt.id === selected.value)) selected.value = shown.value[0]?.id ?? null
 }
@@ -138,6 +151,8 @@ watch(showArchived, (on) => {
 /** An archived pattern on screen whose stops are still being read. */
 const waitingArchived = computed(() => !!pattern.value?.archived_at && !archivedDetails.value)
 const pattern = computed(() => shown.value.find(p => p.id === selected.value) ?? null)
+const use = computed(() => (pattern.value ? patternUse(pattern.value, today.value) : null))
+const TAB_ICONS = { now: undefined, later: 'mdi-calendar-start', over: 'mdi-calendar-end', archived: 'mdi-archive-outline' }
 const line = computed<LngLat[] | null>(() => {
   const g = tryParseWkb(pattern.value?.shape?.geom)
   return g?.type === 'LineString' ? g.coordinates : null
@@ -166,10 +181,11 @@ function endTag(index: number): 'start' | 'destination' | null {
   return index === n - 1 ? 'destination' : null
 }
 // Each stop once, in the order of the patterns in use, for the QR codes
-// card (riders do not see archived patterns).
+// card: today's, then those only the next timetable has (riders do not see
+// archived patterns, and an ended one serves no stop).
 const routeStops = computed(() => {
   const seen = new Map<string, { id: string, name: unknown }>()
-  for (const pt of patterns.value.filter(p => !p.archived_at)) {
+  for (const pt of used.value) {
     for (const ps of pt.pattern_stop) {
       if (ps.stop && !seen.has(ps.stop.id)) seen.set(ps.stop.id, { id: ps.stop.id, name: ps.stop.name })
     }
@@ -229,8 +245,8 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
       <EmptyState
         v-if="shown.length === 0"
         icon="mdi-map-marker-plus"
-        :title="archivedCount > 0 ? t('patterns.noneInUse') : t('routes.noPatterns')"
-        :text="archivedCount > 0 ? t('patterns.noneInUseText') : t('routes.noPatternsText')"
+        :title="hiddenCount > 0 ? t('patterns.noneInUse') : t('routes.noPatterns')"
+        :text="hiddenCount > 0 ? t('patterns.noneInUseText') : t('routes.noPatternsText')"
       >
         <v-btn color="primary" prepend-icon="mdi-map-marker-plus" class="mt-2" data-testid="pick-stops" @click="editStops(null)">{{ t('patterns.pickStops') }}</v-btn>
       </EmptyState>
@@ -238,9 +254,9 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
       <template v-else>
         <div class="d-flex flex-wrap align-center ga-2 mb-4">
           <v-tabs v-if="shown.length > 1" v-model="selected" class="flex-grow-1">
-            <v-tab v-for="p in shown" :key="p.id" :value="p.id" :prepend-icon="p.archived_at ? 'mdi-archive-outline' : undefined">{{ p.name }}</v-tab>
+            <v-tab v-for="p in shown" :key="p.id" :value="p.id" :prepend-icon="TAB_ICONS[patternUse(p, today)]">{{ nameWithDays(p) }}</v-tab>
           </v-tabs>
-          <h2 v-else class="text-subtitle-1 flex-grow-1">{{ pattern?.name }}</h2>
+          <h2 v-else class="text-subtitle-1 flex-grow-1">{{ pattern ? nameWithDays(pattern) : '' }}</h2>
           <v-btn variant="tonal" prepend-icon="mdi-map-marker-multiple" data-testid="edit-stops" :disabled="waitingArchived" @click="editStops(pattern)">{{ t('patterns.editStops') }}</v-btn>
           <v-btn variant="text" prepend-icon="mdi-plus" data-testid="new-pattern" @click="editStops(null)">{{ t('patterns.new') }}</v-btn>
         </div>
@@ -250,6 +266,14 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
             <span class="flex-grow-1">{{ t('patterns.archivedNote') }}</span>
             <v-btn color="primary" variant="flat" prepend-icon="mdi-restore" :loading="restoring" data-testid="pattern-use-again" @click="useAgain(pattern)">{{ t('patterns.useAgain') }}</v-btn>
           </div>
+        </v-alert>
+
+        <v-alert v-else-if="pattern && use === 'over'" type="info" variant="tonal" icon="mdi-calendar-end" class="mb-4" data-testid="pattern-over">
+          {{ t('patterns.overNote', { day: day(lastDay(pattern)!) }) }}
+          <NuxtLink :to="{ path: '/schedule', query: { pattern: pattern.id } }" class="ms-1">{{ t('patterns.openSchedule') }}</NuxtLink>
+        </v-alert>
+        <v-alert v-else-if="pattern && use === 'later'" type="info" variant="tonal" icon="mdi-calendar-start" class="mb-4" data-testid="pattern-later">
+          {{ t('patterns.laterNote', { day: day(pattern.valid_from!) }) }}
         </v-alert>
 
         <RouteLineCard
@@ -305,14 +329,14 @@ const visibility = computed(() => route.value?.visibility ?? op.operator.value?.
         </v-row>
       </template>
 
-      <div v-if="archivedCount > 0" class="mt-2 mb-4">
+      <div v-if="hiddenCount > 0" class="mt-2 mb-4">
         <v-switch
           v-model="showArchived"
           color="primary"
           density="compact"
           hide-details
           inset
-          :label="t('patterns.showArchived', { n: archivedCount })"
+          :label="t('patterns.showArchived', { n: hiddenCount })"
           data-testid="show-archived"
         />
       </div>

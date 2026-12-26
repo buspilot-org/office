@@ -1977,14 +1977,14 @@ isOneToOne: false
                   ]
                 },"trip_pattern": {
                   Row: {
-                    "archived_at": string | null,"created_at": string,"direction": number | null,"id": string,"import_key": string | null,"name": string,"operator_id": string,"route_id": string,"shape_id": string | null,"updated_at": string
+                    "archived_at": string | null,"created_at": string,"direction": number | null,"id": string,"import_key": string | null,"name": string,"operator_id": string,"route_id": string,"shape_id": string | null,"updated_at": string,"valid_from": string | null,"valid_until": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"created_at"?: string,"direction"?: number | null,"id"?: string,"import_key"?: string | null,"name": string,"operator_id": string,"route_id": string,"shape_id"?: string | null,"updated_at"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"direction"?: number | null,"id"?: string,"import_key"?: string | null,"name": string,"operator_id": string,"route_id": string,"shape_id"?: string | null,"updated_at"?: string,"valid_from"?: string | null,"valid_until"?: string | null
                   }
                   Update: {
-                    "archived_at"?: string | null,"created_at"?: string,"direction"?: number | null,"id"?: string,"import_key"?: string | null,"name"?: string,"operator_id"?: string,"route_id"?: string,"shape_id"?: string | null,"updated_at"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"direction"?: number | null,"id"?: string,"import_key"?: string | null,"name"?: string,"operator_id"?: string,"route_id"?: string,"shape_id"?: string | null,"updated_at"?: string,"valid_from"?: string | null,"valid_until"?: string | null
                   }
                   Relationships: [
                     {

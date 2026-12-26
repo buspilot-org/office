@@ -95,6 +95,16 @@ export function fromLocalInput(value: string, timeZone: string): string | null {
   return zonedInstant(m[1]!, Number(m[2]) * 3600 + Number(m[3]) * 60, timeZone).toISOString()
 }
 
+/** A day (YYYY-MM-DD) for people, with the year when it is not this one: "4月1日", "1 Apr 2027". */
+export function formatDay(date: string, locale: string, today: string): string {
+  return new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', {
+    ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' as const }),
+    month: locale === 'ja' ? 'long' : 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`))
+}
+
 /** A service date (YYYY-MM-DD) for people: "12月26日(土)", "Sat 26 Dec". */
 export function formatServiceDay(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', { month: locale === 'ja' ? 'long' : 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' })

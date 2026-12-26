@@ -15,6 +15,7 @@ export function useWeekPlan() {
   const reference = useReferenceData()
   const { loadSchedule } = useScheduleData()
   const staffNames = useStaffNames()
+  const { nameWithDays } = usePatternDays()
 
   const data = shallowRef<{
     operatorId: string
@@ -81,7 +82,7 @@ export function useWeekPlan() {
       const runs = !!pattern && !pattern.archived_at && d.activeRoutes.has(pattern.route_id) && !!calendar && calendar.end_date >= d.today
       return [x.id, {
         id: x.id,
-        label: timetableTripLabel(x.start_time, pattern, text),
+        label: timetableTripLabel(x.start_time, pattern && { ...pattern, name: nameWithDays(pattern) }, text),
         vehicle_id: x.vehicle_id,
         start: x.start_time,
         end: x.start_time + (d.durations.get(x.pattern_id) ?? 0),

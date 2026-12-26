@@ -18,13 +18,16 @@ const { holidays, loadHolidays, holidayOn } = useNationalHolidays()
 
 const tab = ref<'trips' | 'calendars' | 'preview'>('trips')
 const patterns = shallowRef<PatternRow[]>([])
+const { today: todayNow, day, nameWithDays } = usePatternDays()
 // Archived patterns (office#55) have no trips and get none: not offered.
-const pickable = computed(() => patterns.value.filter(p => !p.archived_at))
+// Those of a timetable that is over (office#234) only by a link to them.
+const pickable = computed(() => byUse(patterns.value.filter(p => inUse(p, todayNow()) || (p.id === linkedId && !p.archived_at)), todayNow()))
 const trips = shallowRef<TripRow[]>([])
 const calendars = shallowRef<CalendarRow[]>([])
 // ?pattern= from a link (e.g. "this pattern can't be deleted" on a route page).
 const pageRoute = useRoute()
-const patternId = ref<string | null>(typeof pageRoute.query.pattern === 'string' ? pageRoute.query.pattern : null)
+const linkedId = typeof pageRoute.query.pattern === 'string' ? pageRoute.query.pattern : null
+const patternId = ref<string | null>(linkedId)
 
 interface ExceptionForm { start: string, end: string, type: 'removed' | 'added', reason: string }
 const emptyException = (): ExceptionForm => ({ start: '', end: '', type: 'removed', reason: '' })
@@ -52,10 +55,12 @@ const { loading, error, reload } = useOperatorLoader(async (operatorId, isStale)
 
 const patternItems = computed(() => pickable.value.map(p => ({
   value: p.id,
-  title: `${p.route ? text(p.route.name) : ''} · ${p.name}`,
+  title: `${p.route ? text(p.route.name) : ''} · ${nameWithDays(p)}`,
 })))
+const picked = computed(() => pickable.value.find(p => p.id === patternId.value) ?? null)
+const pickedUse = computed(() => (picked.value ? patternUse(picked.value, todayNow()) : null))
 // Times without a live bus (office#219): the route's page says what to do.
-const withoutLine = computed(() => pickable.value.find(p => p.id === patternId.value && !p.shape_id) ?? null)
+const withoutLine = computed(() => (picked.value && !picked.value.shape_id && pickedUse.value !== 'over' ? picked.value : null))
 const calendarName = (id: string) => calendars.value.find(c => c.id === id)?.name ?? '—'
 const patternTrips = computed(() => trips.value.filter(tr => tr.pattern_id === patternId.value))
 
@@ -192,10 +197,11 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
         <EmptyState v-if="!loading && pickable.length === 0" icon="mdi-timetable" :title="t('schedule.noPatterns')" :text="t('schedule.noPatternsText')" />
         <template v-else>
           <div class="d-flex flex-wrap ga-3 align-center mb-2">
-            <v-select v-model="patternId" :items="patternItems" :label="t('schedule.pattern')" style="max-width: 480px" hide-details />
+            <v-select v-model="patternId" :items="patternItems" :label="t('schedule.pattern')" style="max-width: 480px" hide-details data-testid="pattern-select" />
             <v-btn color="primary" prepend-icon="mdi-plus" :disabled="!patternId || calendars.length === 0" @click="openTrip('new')">{{ t('schedule.trip.new') }}</v-btn>
           </div>
           <v-alert v-if="calendars.length === 0" type="info" variant="tonal" density="compact" class="mb-2">{{ t('schedule.needCalendar') }}</v-alert>
+          <v-alert v-if="picked && pickedUse === 'over'" type="info" variant="tonal" density="compact" icon="mdi-calendar-end" class="mb-2" data-testid="schedule-pattern-over">{{ t('patterns.overNote', { day: day(lastDay(picked)!) }) }}</v-alert>
           <v-alert v-if="withoutLine" type="info" variant="tonal" density="compact" icon="mdi-map-marker-path" class="mb-2" data-testid="schedule-line-missing">
             {{ t('routeLine.missing') }}
             <NuxtLink :to="{ path: `/routes/${withoutLine.route_id}`, query: { pattern: withoutLine.id } }" class="ms-1">{{ t('routeLine.openRoute') }}</NuxtLink>
@@ -336,7 +342,7 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
       </v-window-item>
     </v-window>
 
-    <TripDialog v-model="tripDialog" :mode="tripMode" :pattern-id="patternId" :trip="tripSelected" :calendars="calendars" @saved="reload" />
+    <TripDialog v-model="tripDialog" :mode="tripMode" :pattern-id="patternId" :pattern="picked" :trip="tripSelected" :calendars="calendars" @saved="reload" />
     <CalendarDialog v-model="calendarDialog" :calendar="calendarSelected" :holidays="holidays ?? []" @saved="reload" />
     <ConfirmDialog
       v-model="deleteOpen"
