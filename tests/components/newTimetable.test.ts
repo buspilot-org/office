@@ -7,6 +7,8 @@ import TimetablePage from '~/pages/timetable/[id].vue'
 import { forgetReferences } from '~/utils/referenceCache'
 import { fakeSupabase, type Call } from './fakeSupabase'
 
+vi.mock('~/components/StopMap.vue', () => ({ default: { name: 'StopMap', props: ['point', 'stops'], emits: ['update:point'], template: '<div />', methods: { show() {}, resize() {} } } }))
+
 // office#217: a new timetable before it starts, and one that runs out.
 
 let fake: ReturnType<typeof fakeSupabase>
@@ -58,6 +60,7 @@ function rows(table: string, ops: Call[]) {
     if (ops.some(o => o.op === 'eq' && o.args[1] === 'applied')) return applied
     return draft ? [{ ...draft, routes: content.routes }] : []
   }
+  if (table === 'stop') return [{ id: 'H', name: { en: 'Hospital North' }, notes: null, gtfs_id: null }, { id: 'S', name: { en: 'Station' }, notes: null, gtfs_id: null }]
   if (table === 'gtfs_publication') return { enabled: published }
   if (table === 'trip_pattern') return [pattern]
   if (table === 'route') return [route]
@@ -117,6 +120,7 @@ const press = async (label: string) => {
 const notices = () => useState<{ text: string }[]>('notices').value.map(n => n.text).join()
 const dialogText = () => [...document.body.querySelectorAll('.v-dialog')].map(d => d.textContent).join()
 type Page = Awaited<ReturnType<typeof open>>
+const placeTexts = (w: Page) => w.findAll('[data-testid="timetable-place"]').map(p => p.text())
 const click = async (w: Page, id: string) => {
   await w.find(`[data-testid="${id}"]`).trigger('click')
   await flushPromises()
@@ -212,14 +216,106 @@ describe('the page of a new timetable', () => {
   it('what must be fixed is said in plain words, and it can\'t start', async () => {
     preview = { can_apply: false, checks: [
       { level: 'must_fix', code: 'date_too_early', id: 'date_too_early', earliest: '2027-04-03' },
-      { level: 'must_fix', code: 'time_backwards', id: 'time_backwards:1', trip: 1 },
-      { level: 'question', code: 'days_unknown', id: 'q', answered: false },
+      { level: 'must_fix', code: 'time_backwards', id: 'time_backwards:1', trip: 1, stop_index: 1 },
+      { level: 'question', code: 'days_unknown', id: 'q', days: 'wk', answered: false },
+      { level: 'hint', code: 'too_fast', id: 'f', trip: 0, stop: 'h', trips: 2 },
     ] }
     const w = await open(TimetablePage, '/timetable/d1')
     expect(w.find('[data-testid="timetable-points"]').text()).toContain('The first day must be 3 Apr or later.')
-    expect(w.find('[data-testid="timetable-points"]').text()).toContain('2 places in the timetable need a look.')
+    expect(w.find('[data-testid="timetable-places"]').text()).toContain('To check (2 places)')
+    expect(placeTexts(w)[0]).toContain('9:00 · Kitano · Weekdays: the time at "Hospital" (9:10) is earlier than the one before it.')
+    expect(placeTexts(w)[1]).toContain('On which days do the trips of "Weekdays" run?')
+    expect(w.find('[data-testid="timetable-hints"]').text()).toContain('Good to know (1)')
     expect(w.find('[data-testid="start-timetable"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-testid="route-changes"]').exists()).toBe(false)
+  })
+
+  const similar = { level: 'question', code: 'stop_similar', id: 'stop_similar:h', stop: 'h', stop_ids: ['H'], answered: false }
+  const noPlace = { level: 'must_fix', code: 'stop_without_place', id: 'stop_without_place:h', stop: 'h' }
+  const contents = () => updates('timetable_draft').map(u => u as { content: typeof content, answers?: object })
+  it('a similar stop: the same one with one click, once for all that is open about it', async () => {
+    preview = { can_apply: false, checks: [noPlace, similar] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    expect(placeTexts(w)).toHaveLength(1)
+    expect(placeTexts(w)[0]).toContain('Is "Hospital" the same stop as "Hospital North"?')
+    expect(placeTexts(w)[0]).toContain('after "Station"')
+    preview = ready
+    await click(w, 'same-stop')
+    expect(contents()[0]!.content.stops[1]).toEqual({ key: 'h', name: { en: 'Hospital North' }, stop_id: 'H' })
+    expect(w.find('[data-testid="timetable-places"]').exists()).toBe(false)
+    expect(w.find('[data-testid="start-timetable"]').attributes('disabled')).toBeUndefined()
+  })
+  it('a new stop is placed on the map', async () => {
+    preview = { can_apply: false, checks: [noPlace, similar] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    await click(w, 'open-stop')
+    // Nothing is chosen for the person where an existing one may be meant.
+    const save = () => document.body.querySelector<HTMLButtonElement>('[data-testid="stop-choose"]')!
+    expect(save().disabled).toBe(true)
+    w.findComponent({ name: 'VRadioGroup' }).vm.$emit('update:modelValue', 'new')
+    await flushPromises()
+    expect(save().disabled).toBe(true)
+    w.findComponent({ name: 'StopMap' }).vm.$emit('update:point', [135.7, 35])
+    await flushPromises()
+    save().click()
+    await flushPromises()
+    expect(contents()[0]!.content.stops[1]).toEqual({ key: 'h', name: { en: 'Hospital' }, lat: 35, lng: 135.7, new: true })
+  })
+  it('days, a trip\'s times, a trip that is right, one left out', async () => {
+    preview = { can_apply: false, checks: [
+      { level: 'question', code: 'days_unknown', id: 'q', days: 'wk', answered: false },
+      { level: 'question', code: 'trip_far_from_others', id: 'far:1', trip: 1, answered: false },
+    ] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    await click(w, 'open-days')
+    await press('Save')
+    expect(contents()[0]!.answers).toEqual({ 'kept': 'yes', 'days_unknown:wk:31:skip': true })
+    await click(w, 'it-is-right')
+    expect(updates('timetable_draft')[1]).toEqual({ answers: { 'kept': 'yes', 'far:1': true } })
+    await click(w, 'open-trip')
+    const field = document.body.querySelector<HTMLInputElement>('input[aria-label="Hospital Time"]')!
+    field.value = 'x'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(document.body.querySelector<HTMLButtonElement>('[data-testid="save-trip"]')!.disabled).toBe(true)
+    field.value = '9:20'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('[data-testid="save-trip"]')!.click()
+    await flushPromises()
+    expect(contents()[2]!.content.trips[1]!.stops).toEqual([['s', '9:00'], ['h', '9:20']])
+    await click(w, 'leave-out-trip')
+    expect(contents()[3]!.content.trips).toHaveLength(1)
+  })
+  it('the last answer can be taken back', async () => {
+    preview = { can_apply: false, checks: [{ level: 'question', code: 'trip_far_from_others', id: 'far:1', trip: 1, answered: false }] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    expect(w.find('[data-testid="undo-answer"]').exists()).toBe(false)
+    await click(w, 'leave-out-trip')
+    await click(w, 'undo-answer')
+    expect(updates('timetable_draft')[1]).toEqual({ content, answers: { kept: 'yes' } })
+    expect(w.find('[data-testid="undo-answer"]').exists()).toBe(false)
+  })
+  it('a trip with one stop can only be left out; a wait that is far too long is no question', async () => {
+    preview = { can_apply: false, checks: [
+      { level: 'must_fix', code: 'trip_too_short', id: 'short:0', trip: 0 },
+      { level: 'must_fix', code: 'long_wait', id: 'wait:1', trip: 1, stop_index: 1 },
+    ] }
+    const w = await open(TimetablePage, '/timetable/d1')
+    const [short, wait] = w.findAll('[data-testid="timetable-place"]')
+    expect(short!.findAll('button').map(b => b.text())).toEqual(['Leave this trip out'])
+    expect(wait!.text()).toContain('far too long')
+    expect(wait!.find('[data-testid="it-is-right"]').exists()).toBe(false)
+    // Buttons with the same words say which place they belong to.
+    const said = short!.find('button').attributes('aria-describedby')!
+    expect(short!.find(`[id="${said}"]`).text()).toContain('at least two stops')
+  })
+  it('an answer that somebody else was faster with is not kept, and the dialog closes', async () => {
+    preview = { can_apply: false, checks: [similar] }
+    saveFinds = false
+    const w = await open(TimetablePage, '/timetable/d1')
+    await click(w, 'same-stop')
+    expect(notices()).toContain('changed while you were looking')
   })
 
   it('a take back that is refused says why, and the timetable stays', async () => {
