@@ -40,11 +40,15 @@ const {
 // Notes from the crew and late messages: owners and editors, not Buspilot support (the server keeps them closed to it).
 const crewToday = ref<{ changed: () => void, refresh: () => Promise<void> } | null>(null)
 const seesCrewMessages = computed(() => op.canEdit.value && !op.supportUntil.value)
-const refreshAll = () => Promise.all([reloadAll(), crewToday.value?.refresh(), linesToCheck.value?.refresh()])
+const refreshAll = () => Promise.all([reloadAll(), crewToday.value?.refresh(), linesToCheck.value?.refresh(), timetableEnds.value?.refresh()])
 
 // Recorded drives to check (office#219): one more when a live trip ends.
 const linesToCheck = ref<{ changed: () => void, refresh: () => Promise<void> } | null>(null)
 const linesCount = ref(0)
+// Timetables that run out soon (office#217).
+const timetableEnds = ref<{ refresh: () => Promise<void> } | null>(null)
+const endsCount = ref(0)
+const needsAttention = computed(() => warnings.value.length + (op.canEdit.value ? linesCount.value + endsCount.value : 0) > 0)
 const liveStates = computed(() => instances.value.filter(i => i.kind === 'live' && !i.pattern_id).map(i => `${i.id} ${i.status}`).sort().join())
 watch(liveStates, () => linesToCheck.value?.changed())
 
@@ -195,8 +199,9 @@ function openLive(inst: InstanceRow | null, copy = false) {
             : t('today.noPosition', { vehicle: vehicleName(w.vehicleId) }) }}
         </template>
       </v-alert>
+      <TimetableEnds v-if="op.canEdit.value" ref="timetableEnds" v-model:count="endsCount" />
       <LinesToCheck v-if="op.canEdit.value" ref="linesToCheck" v-model:count="linesCount" />
-      <div v-if="warnings.length === 0 && (linesCount === 0 || !op.canEdit.value)" class="text-body-2 text-medium-emphasis">{{ t('today.noWarnings') }}</div>
+      <div v-if="!needsAttention" class="text-body-2 text-medium-emphasis">{{ t('today.noWarnings') }}</div>
     </section>
 
     <CrewToday v-if="seesCrewMessages" ref="crewToday" />

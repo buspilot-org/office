@@ -4,6 +4,7 @@
 import type { Database } from '~/types/database.types'
 import type { CalendarRow, PatternRow, TripRow } from '~/composables/useScheduleData'
 import type { NationalHoliday } from '~/composables/useNationalHolidays'
+import type { TripDays } from '~/utils/patternDates'
 import type { PlanUsage } from '~/utils/plan'
 
 definePageMeta({ roles: ['owner', 'editor'] })
@@ -63,6 +64,16 @@ const pickedUse = computed(() => (picked.value ? patternUse(picked.value, todayN
 const withoutLine = computed(() => (picked.value && !picked.value.shape_id && pickedUse.value !== 'over' ? picked.value : null))
 const calendarName = (id: string) => calendars.value.find(c => c.id === id)?.name ?? '—'
 const patternTrips = computed(() => trips.value.filter(tr => tr.pattern_id === patternId.value))
+// Trips whose calendar is over are folded away; upcoming ones say from when (office#217).
+const calendarById = computed(() => new Map(calendars.value.map(c => [c.id, c])))
+const tripRows = computed(() => patternTrips.value.map(tr => ({ tr, days: tripDays(calendarById.value.get(tr.service_calendar_id), todayNow()) })))
+const endedCount = computed(() => tripRows.value.filter(r => r.days.use === 'over').length)
+const showEnded = ref(false)
+// All of them ended (a link to an old timetable): then there is nothing to fold.
+const allEnded = computed(() => endedCount.value > 0 && endedCount.value === tripRows.value.length)
+const shownTrips = computed(() => (showEnded.value || allEnded.value ? tripRows.value : tripRows.value.filter(r => r.days.use !== 'over')))
+/** "from 1 Apr", "until 31 Mar"; nothing for a trip that simply runs. */
+const tripNote = (d: TripDays) => (d.from ? t('patterns.from', { day: day(d.from) }) : d.until ? t('patterns.until', { day: day(d.until) }) : '')
 
 // Trip dialogs
 const tripDialog = ref(false)
@@ -203,6 +214,8 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
       <NuxtLink to="/plan" class="ms-1">{{ t('plan.seePlan') }}</NuxtLink>
     </v-alert>
 
+    <NewTimetables />
+
     <v-tabs v-model="tab" class="mb-4">
       <v-tab value="trips">{{ t('schedule.tabs.trips') }}</v-tab>
       <v-tab value="calendars">{{ t('schedule.tabs.calendars') }}</v-tab>
@@ -234,9 +247,12 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="tr in patternTrips" :key="tr.id">
+                <tr v-for="{ tr, days } in shownTrips" :key="tr.id" :class="{ 'text-medium-emphasis': days.use === 'over' }">
                   <td class="tabular">{{ formatTimeOfDay(tr.start_time) }}</td>
-                  <td>{{ calendarName(tr.service_calendar_id) }}</td>
+                  <td>
+                    {{ calendarName(tr.service_calendar_id) }}
+                    <div v-if="tripNote(days)" class="text-caption text-medium-emphasis" data-testid="trip-days">{{ tripNote(days) }}</div>
+                  </td>
                   <td>{{ text(tr.headsign) || '—' }}</td>
                   <td class="text-right text-no-wrap">
                     <v-btn size="small" variant="text" prepend-icon="mdi-content-copy" @click="openTrip('copy', tr)">{{ t('schedule.trip.copy') }}</v-btn>
@@ -250,6 +266,7 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
               </tbody>
             </v-table>
           </v-card>
+          <v-switch v-if="endedCount > 0 && !allEnded" v-model="showEnded" :label="t('schedule.endedTrips', { n: endedCount })" color="primary" density="compact" hide-details data-testid="show-ended-trips" />
         </template>
       </v-window-item>
 

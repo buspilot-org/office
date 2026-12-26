@@ -61,3 +61,19 @@ export function widenedDays(p: PatternDates, calendar: CalendarDays): { first: s
   const last = until && end > until ? end : null
   return first || last ? { first, last } : null
 }
+
+export interface TripDays { use: 'now' | 'later' | 'over', from: string | null, until: string | null }
+/** A last day this close is said. */
+const SAY_UNTIL_DAYS = 30
+/** When a trip runs, by its calendar: `from` for one that has not begun, `until` for one that is over or soon will be. */
+export function tripDays(calendar: (CalendarDays & { weekdays?: number, run_on_national_holidays?: boolean }) | undefined, today: string): TripDays {
+  if (!calendar) return { use: 'now', from: null, until: null }
+  const added = (calendar.calendar_exception ?? []).filter(e => e.type === 'added')
+  // No day at all: a new timetable ended it before it began.
+  if (calendar.weekdays === 0 && !calendar.run_on_national_holidays && added.length === 0) return { use: 'over', from: null, until: null }
+  const first = added.reduce((d, e) => (e.start_date < d ? e.start_date : d), calendar.start_date)
+  const last = added.reduce((d, e) => (e.end_date > d ? e.end_date : d), calendar.end_date)
+  if (last < today) return { use: 'over', from: null, until: last }
+  if (first > today) return { use: 'later', from: first, until: null }
+  return { use: 'now', from: null, until: last <= addDays(today, SAY_UNTIL_DAYS) ? last : null }
+}
