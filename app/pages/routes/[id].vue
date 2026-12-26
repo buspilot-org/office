@@ -215,9 +215,11 @@ async function useAgain(p: PatternRow) {
     const { data, error } = await supabase.from('trip_pattern').update({ archived_at: null }).eq('id', p.id).select('id')
     if (error) throw error
     if (data.length === 0) notify.info(t('patterns.alreadyGone'))
-    else notify.success(t('patterns.inUseAgain'))
+    // Its days are over (office#234): it stays among the hidden ones, so keep them on screen.
+    const over = patternUse({ ...p, archived_at: null }, todayNow()) === 'over'
+    if (data.length > 0) notify.success(t(over ? 'patterns.inUseAgainOver' : 'patterns.inUseAgain'))
     selected.value = p.id
-    showArchived.value = false
+    showArchived.value = over
     await reload()
   }
   catch (err) {

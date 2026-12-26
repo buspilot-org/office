@@ -75,6 +75,8 @@ const { error, refresh } = useOperatorLoader(async (operatorId, isStale) => {
 })
 watch(() => props.routeId, () => void refresh())
 
+/** No new drive for one that is over (office#234); a planned one can still be called off. */
+const plannable = computed(() => !!props.pattern && inUse(props.pattern, today.value))
 const usable = computed(() => props.patterns.filter(p => inUse(p, today.value)))
 // A drive of a pattern that is not in use cannot be decided on.
 const reviews = computed(() => rows.value.filter(r => r.status === 'review' && !r.pattern?.archived_at))
@@ -175,8 +177,8 @@ async function endDrive() {
       </div>
     </v-alert>
 
-    <template v-if="loaded && pattern && inUse(pattern, today)">
-      <v-alert v-if="!pattern.shape_id && !hasReview" type="info" variant="tonal" icon="mdi-map-marker-path" class="mb-4" data-testid="line-missing">
+    <template v-if="loaded && pattern && !pattern.archived_at">
+      <v-alert v-if="plannable && !pattern.shape_id && !hasReview" type="info" variant="tonal" icon="mdi-map-marker-path" class="mb-4" data-testid="line-missing">
         <div class="d-flex flex-wrap align-center ga-2">
           <span class="flex-grow-1" style="min-width: 14rem; flex-basis: 0">{{ t('routeLine.missing') }}</span>
           <v-btn v-if="drives.length === 0" color="primary" variant="flat" data-testid="line-plan" @click="planOpen = true">{{ t('routeLine.plan') }}</v-btn>
@@ -197,7 +199,7 @@ async function endDrive() {
         </v-card-text>
       </v-card>
 
-      <div v-if="pattern.shape_id || hasReview || drives.length > 0" class="mb-4">
+      <div v-if="plannable && (pattern.shape_id || hasReview || drives.length > 0)" class="mb-4">
         <v-btn size="small" variant="text" prepend-icon="mdi-map-marker-path" data-testid="line-plan-again" @click="planOpen = true">{{ t(pattern.shape_id ? 'routeLine.recordAgain' : 'routeLine.planAnother') }}</v-btn>
       </div>
       <RecordingPlanDialog v-model="planOpen" :pattern="pattern" :vehicles="vehicles" @planned="refresh" />

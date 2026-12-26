@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import CalendarDialog from '~/components/CalendarDialog.vue'
+import LiveTripDialog from '~/components/LiveTripDialog.vue'
 import TripDialog from '~/components/TripDialog.vue'
 import RoutePage from '~/pages/routes/[id].vue'
 import SchedulePage from '~/pages/schedule.vue'
@@ -37,10 +39,20 @@ const oldTrip = { id: 't1', pattern_id: 'Old', service_calendar_id: 'c0', start_
 
 const memberships = [{ role: 'owner', operator: { id: 'op1', slug: 'demo', name: { en: 'Demo' }, timezone: 'Asia/Tokyo', languages: ['ja', 'en'], branding: {}, default_visibility: 'invited_eta', updated_at: '' } }]
 
+let oldArchived = false
+const c0 = { ...calendar, id: 'c0', name: 'Old weekdays', end_date: '2027-03-31' }
+
 function rows(table: string, ops: Call[]) {
-  if (table === 'trip_pattern') return ops.some(o => o.op === 'not') ? [] : patterns
+  if (table === 'trip_pattern') {
+    const old = (p: { id: string }) => p.id === 'Old' && oldArchived
+    if (ops.some(o => o.op === 'update')) {
+      oldArchived = false
+      return [{ id: 'Old' }]
+    }
+    return ops.some(o => o.op === 'not') ? patterns.filter(old).map(p => ({ ...p, archived_at: '2027-04-02' })) : patterns.filter(p => !old(p))
+  }
   if (table === 'route') return ops.some(o => o.op === 'maybeSingle') ? route : [route]
-  if (table === 'service_calendar') return [calendar]
+  if (table === 'service_calendar') return [calendar, c0]
   if (table === 'staff_trip') return [oldTrip]
   if (table === 'stop') return ['Station', 'Hospital', 'Market'].map(id => ({ ...stop(id), notes: null, gtfs_id: null }))
   return []
@@ -50,6 +62,7 @@ const wrappers: { unmount: () => void }[] = []
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
+  oldArchived = false
   fake = fakeSupabase(rows)
   // The page rules ask who is signed in.
   Object.assign(fake.client, { auth: { getSession: async () => ({ data: { session: { user: { id: 'me' } } } }) } })
@@ -82,7 +95,7 @@ describe('a route\'s page', () => {
   it('before the change: the old one, and the new one with its first day', async () => {
     vi.setSystemTime(BEFORE)
     const w = await open(RoutePage, '/routes/r1')
-    expect(w.findAll('.v-tab').map(x => x.text())).toEqual(['Old', 'New (from 1 Apr)'])
+    expect(w.findAll('.v-tab').map(x => x.text())).toEqual(['Old (until 31 Mar)', 'New (from 1 Apr)'])
     expect(stopsShown(w)).toContain('Market')
     expect(qrStops(w)).toEqual(['Station', 'Market', 'Hospital'])
     expect(w.find('[data-testid="show-archived"]').exists()).toBe(false)
@@ -107,12 +120,64 @@ describe('a route\'s page', () => {
   })
 })
 
+it('an archived pattern that is over stays on screen when it is used again, and says so', async () => {
+  vi.setSystemTime(AFTER)
+  oldArchived = true
+  const w = await open(RoutePage, '/routes/r1')
+  await w.find('[data-testid="show-archived"] input').setValue(true)
+  await flushPromises()
+  await w.findAll('.v-tab').find(x => x.text() === 'Old')!.trigger('click')
+  await flushPromises()
+  await w.find('[data-testid="pattern-archived"]').findAll('button').at(-1)!.trigger('click')
+  await flushPromises()
+  expect(w.findAll('.v-tab').map(x => x.text())).toEqual(['New', 'Old (until 31 Mar)'])
+  expect(w.find('[data-testid="pattern-over"]').exists()).toBe(true)
+})
+
+describe('a calendar of the old timetable', () => {
+  const click = async (label: string) => {
+    [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!.click()
+    await flushPromises()
+  }
+  const QUESTION = 'these patterns are used on more days: Kitano · Old (until 30 Jun)'
+
+  it('asks before it is extended', async () => {
+    vi.setSystemTime(AFTER)
+    const update = () => fake.calls.filter(c => c.table === 'service_calendar' && c.op === 'update')
+    const w = await mountSuspended(CalendarDialog, { props: { modelValue: true, calendar: { ...c0, end_date: '2027-06-30' }, holidays: [], patterns: [patterns[1]] } as never })
+    wrappers.push(w)
+    await flushPromises()
+    await click('Save')
+    expect(document.body.textContent).toContain(QUESTION)
+    expect(update()).toHaveLength(0)
+    await click('Save the calendar')
+    expect(update()).toHaveLength(1)
+  })
+
+  it('asks before an extra day, not before a day off', async () => {
+    vi.setSystemTime(AFTER)
+    const w = await open(SchedulePage, '/schedule')
+    const vm = w.vm as unknown as { exceptionForm: Record<string, object>, addException: (c: object) => Promise<void> }
+    const inserts = () => fake.calls.filter(c => c.table === 'calendar_exception' && c.op === 'insert').length
+    vm.exceptionForm.c0 = { start: '2027-06-30', end: '', type: 'removed', reason: '' }
+    await vm.addException(c0)
+    expect(inserts()).toBe(1)
+    vm.exceptionForm.c0 = { start: '2027-06-30', end: '', type: 'added', reason: '' }
+    await vm.addException(c0)
+    await flushPromises()
+    expect(inserts()).toBe(1)
+    expect(document.body.textContent).toContain(QUESTION)
+    await click('Add the day')
+    expect(inserts()).toBe(2)
+  })
+})
+
 describe('the schedule page', () => {
   const offered = (w: Awaited<ReturnType<typeof open>>) => (w.findComponent({ name: 'VSelect' }).props('items') as { title: string }[]).map(i => i.title)
 
   it('offers ended patterns only by a link', async () => {
     vi.setSystemTime(BEFORE)
-    expect(offered(await open(SchedulePage, '/schedule'))).toEqual(['Kitano · Old', 'Kitano · New (from 1 Apr)'])
+    expect(offered(await open(SchedulePage, '/schedule'))).toEqual(['Kitano · Old (until 31 Mar)', 'Kitano · New (from 1 Apr)'])
     vi.setSystemTime(AFTER)
     expect(offered(await open(SchedulePage, '/schedule'))).toEqual(['Kitano · New'])
     const w = await open(SchedulePage, '/schedule?pattern=Old')
@@ -154,6 +219,23 @@ describe('a trip on days its pattern is not used on', () => {
     await mountDialog('2027-03-31')
     expect(inserts()).toHaveLength(1)
   })
+})
+
+it('an extra trip offers the patterns of its day', async () => {
+  vi.setSystemTime(BEFORE)
+  const w = await mountSuspended(LiveTripDialog, { props: { modelValue: true, trip: null, vehicles: [], routes: [route], patterns, stops: [], audiences: [], ownVehicleIds: null } as never })
+  wrappers.push(w)
+  await flushPromises()
+  const vm = w.vm as unknown as { serviceDate: string, patternId: string | null, patternItems: { value: string }[], patternNotThen: boolean }
+  expect(vm.patternItems.map(i => i.value)).toEqual(['Old'])
+  vm.patternId = 'Old'
+  vm.serviceDate = '2027-04-05'
+  await flushPromises()
+  expect(vm.patternNotThen).toBe(true)
+  vm.patternId = 'New'
+  await flushPromises()
+  expect(vm.patternItems.map(i => i.value)).toEqual(['New'])
+  expect(vm.patternNotThen).toBe(false)
 })
 
 it('a stop only the old timetable has is served by no route from the day of the change', async () => {

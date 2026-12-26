@@ -87,7 +87,7 @@ async function created(id: string) {
               </v-chip>
               <span v-if="r.audience_route.length === 0" class="text-medium-emphasis">—</span>
             </td>
-            <td class="tabular">{{ r.trip_pattern.filter(p => patternUse(p, today()) === 'now').length }}</td>
+            <td class="tabular">{{ r.trip_pattern.filter(p => inUse(p, today())).length }}</td>
             <td><v-icon :icon="r.active ? 'mdi-check' : 'mdi-minus'" :aria-label="r.active ? t('common.yes') : t('common.no')" /></td>
           </tr>
         </tbody>

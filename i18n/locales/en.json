@@ -329,7 +329,11 @@
       "holidayExceptionHint": "To run on one of them anyway, add that date as an \"Extra service\" exception.",
       "holidayRemovedHint": "To cancel service on one of them, add that date as a \"No service\" exception.",
       "noHolidaysInRange": "No national holidays fall on these weekdays in this period.",
-      "noHolidaysAtAll": "No national holidays fall in this period."
+      "noHolidaysAtAll": "No national holidays fall in this period.",
+      "widenText": "With this change, these patterns are used on more days: {names}. Riders then see them on those days too, next to any other timetable of the route.",
+      "widenTextMore": "With this change, these patterns are used on more days: {names} and {n} more. Riders then see them on those days too, next to any other timetable of the route.",
+      "widenConfirm": "Save the calendar",
+      "widenConfirmDay": "Add the day"
     },
     "exceptions": {
       "title": "Exceptions",
@@ -920,7 +924,8 @@
     "gone": {
       "vehicle": "The vehicle of the original trip is no longer in use, or none was chosen. Please choose one.",
       "route": "The route of the original trip is no longer in use. Choose another one if you need it."
-    }
+    },
+    "patternNotThen": "This route pattern is not used on that day. Choose another one or another day."
   },
   "staff": {
     "title": "Drivers and assistants",
@@ -1708,8 +1713,9 @@
     "from": "from {day}",
     "until": "until {day}",
     "nameWithDays": "{name} ({days})",
-    "overNote": "This pattern was used until {day}. A trip added on the Schedule page brings it back into use.",
-    "laterNote": "This pattern is for the new timetable from {day}. You can prepare it before then."
+    "overNote": "This pattern was used until {day}. A trip for later days, added on the Schedule page, brings it back into use.",
+    "laterNote": "This pattern is for the new timetable from {day}. You can prepare it before then.",
+    "inUseAgainOver": "The pattern is back, but its last day has passed. To use it again, add a trip for the coming days on the Schedule page."
   },
   "routeLine": {
     "missing": "The bus isn't shown yet. Drive the route once and it will be.",

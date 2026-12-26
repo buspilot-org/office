@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // Create or edit a service calendar: weekdays, validity, national holidays.
+// Days that would bring an old timetable back are asked first (office#234).
 import type { Database } from '~/types/database.types'
 import type { CalendarRow } from '~/composables/useScheduleData'
+import type { DatedPattern } from '~/composables/usePatternDays'
 import type { NationalHoliday } from '~/composables/useNationalHolidays'
 
-const props = defineProps<{ calendar: CalendarRow | null, holidays: readonly NationalHoliday[] }>()
+const props = defineProps<{ calendar: CalendarRow | null, holidays: readonly NationalHoliday[], /** With trips on this calendar. */ patterns?: readonly DatedPattern[] }>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ saved: [] }>()
 
@@ -21,8 +23,12 @@ const endDate = ref('')
 const mode = ref<HolidayMode>('skip')
 const HOLIDAY_MODES: readonly HolidayMode[] = ['skip', 'weekday', 'always']
 const busy = ref(false)
+const { widenQuestion } = usePatternDays()
+const asking = ref(false)
+const question = ref('')
 
 watch(open, (isOpen) => {
+  asking.value = false
   if (!isOpen) return
   const c = props.calendar
   name.value = c?.name ?? ''
@@ -45,8 +51,16 @@ const affectedHolidays = computed(() => {
 
 const valid = computed(() => !!name.value.trim() && !!startDate.value && !!endDate.value && endDate.value >= startDate.value)
 
-async function save() {
-  if (!valid.value || !op.currentId.value) return
+async function save(sure = false) {
+  if (!valid.value || !op.currentId.value || busy.value) return
+  const ask = props.calendar && !sure
+    ? widenQuestion(props.patterns ?? [], { start_date: startDate.value, end_date: endDate.value, calendar_exception: props.calendar.calendar_exception })
+    : null
+  if (ask) {
+    question.value = ask
+    asking.value = true
+    return
+  }
   busy.value = true
   const values = {
     name: name.value.trim(),
@@ -59,6 +73,7 @@ async function save() {
     ? await supabase.from('service_calendar').update(values).eq('id', props.calendar.id)
     : await supabase.from('service_calendar').insert({ ...values, operator_id: op.currentId.value })
   busy.value = false
+  asking.value = false
   if (error) return notify.error(error)
   notify.success(t('common.saved'))
   open.value = false
@@ -97,8 +112,17 @@ async function save() {
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="open = false">{{ t('common.cancel') }}</v-btn>
-        <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save">{{ t('common.save') }}</v-btn>
+        <v-btn color="primary" variant="flat" :loading="busy" :disabled="!valid" @click="save()">{{ t('common.save') }}</v-btn>
       </v-card-actions>
     </v-card>
+    <ConfirmDialog
+      v-model="asking"
+      :title="t('schedule.trip.widenTitle')"
+      :text="question"
+      :confirm-label="t('schedule.calendars.widenConfirm')"
+      confirm-color="primary"
+      :busy="busy"
+      @confirm="save(true)"
+    />
   </v-dialog>
 </template>

@@ -18,7 +18,7 @@ const { holidays, loadHolidays, holidayOn } = useNationalHolidays()
 
 const tab = ref<'trips' | 'calendars' | 'preview'>('trips')
 const patterns = shallowRef<PatternRow[]>([])
-const { today: todayNow, day, nameWithDays } = usePatternDays()
+const { today: todayNow, day, nameWithDays, widenQuestion } = usePatternDays()
 // Archived patterns (office#55) have no trips and get none: not offered.
 // Those of a timetable that is over (office#234) only by a link to them.
 const pickable = computed(() => byUse(patterns.value.filter(p => inUse(p, todayNow()) || (p.id === linkedId && !p.archived_at)), todayNow()))
@@ -95,6 +95,10 @@ function openCalendar(c: CalendarRow | null) {
   calendarDialog.value = true
 }
 const tripsUsing = (calendarId: string) => trips.value.filter(tr => tr.service_calendar_id === calendarId).length
+const patternsOn = (calendarId: string) => {
+  const ids = new Set(trips.value.filter(tr => tr.service_calendar_id === calendarId).map(tr => tr.pattern_id))
+  return patterns.value.filter(p => ids.has(p.id))
+}
 async function deleteCalendar(c: CalendarRow) {
   const { error: err } = await supabase.from('service_calendar').delete().eq('id', c.id)
   if (err) return notify.error(err)
@@ -105,10 +109,21 @@ async function deleteCalendar(c: CalendarRow) {
 function formFor(calendarId: string) {
   return exceptionForm.value[calendarId] ?? emptyException()
 }
-async function addException(c: CalendarRow) {
+// An extra day on which an old timetable would run again (office#234): asked first.
+const extraDay = shallowRef<{ calendar: CalendarRow, question: string } | null>(null)
+const extraDayOpen = computed({ get: () => !!extraDay.value, set: (v) => { if (!v) extraDay.value = null } })
+async function addException(c: CalendarRow, sure = false) {
   const f = formFor(c.id)
   const end = f.end || f.start
-  if (!f.start || end < f.start || !op.currentId.value) return
+  if (!f.start || end < f.start || !op.currentId.value || busy.value) return
+  const question = f.type === 'added' && !sure
+    ? widenQuestion(patternsOn(c.id), { ...c, calendar_exception: [...c.calendar_exception, { type: 'added', start_date: f.start, end_date: end }] })
+    : null
+  if (question) {
+    extraDay.value = { calendar: c, question }
+    return
+  }
+  busy.value = true
   const { error: err } = await supabase.from('calendar_exception').insert({
     operator_id: op.currentId.value,
     calendar_id: c.id,
@@ -117,6 +132,8 @@ async function addException(c: CalendarRow) {
     type: f.type,
     reason: f.reason.trim() || null,
   })
+  busy.value = false
+  extraDay.value = null
   if (err) return notify.error(err)
   exceptionForm.value[c.id] = emptyException()
   await reload()
@@ -343,7 +360,16 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
     </v-window>
 
     <TripDialog v-model="tripDialog" :mode="tripMode" :pattern-id="patternId" :pattern="picked" :trip="tripSelected" :calendars="calendars" @saved="reload" />
-    <CalendarDialog v-model="calendarDialog" :calendar="calendarSelected" :holidays="holidays ?? []" @saved="reload" />
+    <CalendarDialog v-model="calendarDialog" :calendar="calendarSelected" :patterns="calendarSelected ? patternsOn(calendarSelected.id) : []" :holidays="holidays ?? []" @saved="reload" />
+    <ConfirmDialog
+      v-model="extraDayOpen"
+      :title="t('schedule.trip.widenTitle')"
+      :text="extraDay?.question"
+      :confirm-label="t('schedule.calendars.widenConfirmDay')"
+      confirm-color="primary"
+      :busy="busy"
+      @confirm="extraDay && addException(extraDay.calendar, true)"
+    />
     <ConfirmDialog
       v-model="deleteOpen"
       :title="t('schedule.trip.deleteTitle')"
