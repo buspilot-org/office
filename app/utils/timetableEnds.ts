@@ -12,47 +12,62 @@ export interface TimetableEnd {
   /** The first last day with trips among them. */
   lastDay: string
   routeIds: string[]
-  /** What to extend together. */
+  /** What ends, and would be extended together. */
   calendarIds: string[]
-  /** False: one of them is also used by a route that already has its next timetable, so staff decide. */
+  /** False: trips go on after that day, or others end on another one. */
+  whole: boolean
+  /** False: extending could bring back or prolong trips nobody asked for, so staff decide on the schedule page. */
   canExtend: boolean
   /** One of them looks at national holidays: it can't go beyond the days that are known. */
   needsHolidays: boolean
 }
 
+const isTimetable = (c: EndingCalendar) => daysInRange(c.start_date, c.end_date) >= TIMETABLE_DAYS
+const sameWeekday = (a: EndingCalendar, b: EndingCalendar) => (a.weekdays & b.weekdays) !== 0
+/** Another timetable comes after it on the route: it is over on purpose. */
+const followed = (c: EndingCalendar, set: ReadonlySet<EndingCalendar>) => [...set].some(o => isTimetable(o) && o.start_date > c.end_date)
+/** Both run on the same days: one of them may be an extra timetable for some weeks. */
+const sideBySide = (a: EndingCalendar, b: EndingCalendar) => a !== b && sameWeekday(a, b) && a.start_date <= b.end_date && b.start_date <= a.end_date
+
 /**
  * Calendars that end within ENDS_SOON_DAYS with nothing after them, with the
- * routes that then have no trips on those days; by last day. A calendar that a
- * later one follows on its route is over on purpose: extending it would bring
- * the old timetable back next to the new one.
+ * routes that then miss trips; by last day. `endedOnPurpose` are calendars a
+ * new timetable has ended; patterns with a last day were ended the same way.
  */
 export function timetableEnds(
   trips: readonly { pattern_id: string, service_calendar_id: string }[],
-  patterns: readonly { id: string, route_id: string, archived_at: string | null }[],
+  patterns: readonly { id: string, route_id: string, archived_at: string | null, valid_until: string | null }[],
   calendars: readonly EndingCalendar[],
   activeRoutes: ReadonlySet<string>,
   today: string,
+  endedOnPurpose: ReadonlySet<string> = new Set(),
 ): TimetableEnd[] {
   const soon = addDays(today, ENDS_SOON_DAYS)
-  const routeOf = new Map(patterns.filter(p => !p.archived_at && activeRoutes.has(p.route_id)).map(p => [p.id, p.route_id]))
+  const patternById = new Map(patterns.map(p => [p.id, p]))
   const byId = new Map(calendars.map(c => [c.id, c]))
   const used = new Map<string, Set<EndingCalendar>>()
+  // Calendars with trips that must not run longer: of a pattern that was
+  // ended, or on a route that is switched off.
+  const notLonger = new Set<EndingCalendar>()
   for (const trip of trips) {
-    const route = routeOf.get(trip.pattern_id)
+    const pattern = patternById.get(trip.pattern_id)
     const calendar = byId.get(trip.service_calendar_id)
-    if (!route || !calendar || calendar.end_date < today) continue
-    used.set(route, (used.get(route) ?? new Set()).add(calendar))
+    if (!calendar || calendar.end_date < today) continue
+    if (!pattern || pattern.archived_at || pattern.valid_until || !activeRoutes.has(pattern.route_id)) {
+      notLonger.add(calendar)
+      continue
+    }
+    used.set(pattern.route_id, (used.get(pattern.route_id) ?? new Set()).add(calendar))
   }
-  const followed = (c: EndingCalendar, set: ReadonlySet<EndingCalendar>) => [...set].some(o => o.start_date > c.end_date)
   // Trips on the same weekdays go on: an extra timetable for some weeks.
-  const goesOn = (c: EndingCalendar, set: ReadonlySet<EndingCalendar>) => [...set].some(o => o.end_date > soon && (o.weekdays & c.weekdays) !== 0)
+  const goesOn = (c: EndingCalendar, set: ReadonlySet<EndingCalendar>) => [...set].some(o => isTimetable(o) && o.start_date <= c.end_date && o.end_date > soon && sameWeekday(o, c))
 
-  const out: (TimetableEnd & { ids: Set<string> })[] = []
+  const out: { ids: Set<string>, routeIds: string[] }[] = []
   for (const [route, set] of used) {
-    const ending = [...set].filter(c => c.end_date <= soon && daysInRange(c.start_date, c.end_date) >= TIMETABLE_DAYS && !followed(c, set) && !goesOn(c, set))
+    const ending = [...set].filter(c => c.end_date <= soon && isTimetable(c) && !endedOnPurpose.has(c.id) && !followed(c, set) && !goesOn(c, set))
     if (ending.length === 0) continue
-    // Routes that share a calendar are extended together: else the rest of a
-    // route's timetable would end without another word.
+    // Routes that share a calendar are one entry: else the rest of a route's
+    // timetable would end without another word.
     const mine = { ids: new Set(ending.map(c => c.id)), routeIds: [route] }
     for (let i = out.length - 1; i >= 0; i--) {
       if (![...mine.ids].some(id => out[i]!.ids.has(id))) continue
@@ -60,16 +75,22 @@ export function timetableEnds(
       for (const id of other!.ids) mine.ids.add(id)
       mine.routeIds.unshift(...other!.routeIds)
     }
-    const all = [...mine.ids].map(id => byId.get(id)!)
-    out.push({
-      ...mine,
-      lastDay: all.reduce((d, c) => (c.end_date < d ? c.end_date : d), all[0]!.end_date),
-      calendarIds: [...mine.ids].sort(),
-      canExtend: all.every(c => [...used.values()].every(s => !s.has(c) || !followed(c, s))),
-      needsHolidays: all.some(c => c.skip_national_holidays || c.run_on_national_holidays),
-    })
+    out.push(mine)
   }
-  return out.map(({ ids: _, ...end }) => end).sort((a, b) => a.lastDay.localeCompare(b.lastDay))
+  return out.map(({ ids, routeIds }): TimetableEnd => {
+    const all = [...ids].map(id => byId.get(id)!)
+    const lastDay = all.reduce((d, c) => (c.end_date < d ? c.end_date : d), all[0]!.end_date)
+    return {
+      lastDay,
+      routeIds,
+      calendarIds: [...ids].sort(),
+      whole: routeIds.every(r => [...used.get(r)!].every(c => c.end_date <= lastDay)),
+      canExtend: all.every(c => !notLonger.has(c) && [...used].every(([route, set]) =>
+        // Every route it touches misses it, and it runs beside no other.
+        !set.has(c) || (routeIds.includes(route) && !followed(c, set) && !goesOn(c, set) && !all.some(o => set.has(o) && sideBySide(c, o))))),
+      needsHolidays: all.some(c => c.skip_national_holidays || c.run_on_national_holidays),
+    }
+  }).sort((a, b) => a.lastDay.localeCompare(b.lastDay))
 }
 
 /** The last day the national holidays are known for: the server's list is made for whole years. */

@@ -19,7 +19,7 @@ const { today, day } = usePatternDays()
 
 const ends = shallowRef<(TimetableEnd & { names: string })[]>([])
 let shownFor: string | null = null
-const { error, refresh, reloadKinds } = useOperatorLoader(async (operatorId, isStale) => {
+const { error, refresh, reload } = useOperatorLoader(async (operatorId, isStale) => {
   if (shownFor !== operatorId) {
     ends.value = []
     shownFor = operatorId
@@ -34,10 +34,20 @@ const { error, refresh, reloadKinds } = useOperatorLoader(async (operatorId, isS
     ends.value = []
     return
   }
-  const [schedule, routes] = await Promise.all([loadSchedule(operatorId), loadRoutes(operatorId), loadHolidays()])
+  const [schedule, routes, , drafts] = await Promise.all([
+    loadSchedule(operatorId),
+    loadRoutes(operatorId),
+    loadHolidays(),
+    supabase.from('timetable_draft').select('valid_from, changed:changes->calendar_changes').eq('operator_id', operatorId).eq('status', 'applied').gt('valid_from', now),
+  ])
   if (isStale()) return
+  if (drafts.error) throw drafts.error
+  // Calendars a new timetable has ended the day before it starts, or earlier.
+  const endOf = new Map(schedule.calendars.map(c => [c.id, c.end_date]))
+  const onPurpose = new Set((drafts.data as unknown as { valid_from: string, changed: { calendar_id: string }[] | null }[])
+    .flatMap(d => (d.changed ?? []).filter(c => (endOf.get(c.calendar_id) ?? '9') < d.valid_from).map(c => c.calendar_id)))
   const names = new Map(routes.map(r => [r.id, text(r.name)]))
-  ends.value = timetableEnds(schedule.trips, schedule.patterns, schedule.calendars, new Set(routes.filter(r => r.active).map(r => r.id)), now)
+  ends.value = timetableEnds(schedule.trips, schedule.patterns, schedule.calendars, new Set(routes.filter(r => r.active).map(r => r.id)), now, onPurpose)
     .map(e => ({ ...e, names: e.routeIds.map(id => names.get(id)).filter(Boolean).join(locale.value === 'ja' ? '、' : ', ') }))
 })
 watch([ends, error], () => {
@@ -52,6 +62,8 @@ const extending = shallowRef<(TimetableEnd & { names: string }) | null>(null)
 const open = computed({ get: () => !!extending.value, set: (v) => { if (!v) extending.value = null } })
 const until = ref('')
 const busy = ref(false)
+watch(op.currentId, () => { extending.value = null })
+const sameEnd = (a: TimetableEnd, b: TimetableEnd) => a.canExtend && b.canExtend && a.lastDay === b.lastDay && a.calendarIds.join() === b.calendarIds.join() && a.routeIds.join() === b.routeIds.join()
 function start(e: TimetableEnd & { names: string }) {
   extending.value = e
   until.value = suggestion(e) ?? ''
@@ -60,19 +72,32 @@ const max = computed(() => (extending.value?.needsHolidays ? knownUntil.value ??
 const valid = computed(() => !!extending.value && until.value > extending.value.lastDay && (!max.value || until.value <= max.value))
 async function extend() {
   const e = extending.value
-  if (!e || !valid.value || busy.value) return
+  const operatorId = op.currentId.value
+  const end = until.value
+  if (!e || !operatorId || !valid.value || busy.value) return
   busy.value = true
-  // Never shorter than somebody else has made it since.
-  const { error: err } = await supabase.from('service_calendar').update({ end_date: until.value })
-    .eq('operator_id', op.currentId.value!).in('id', e.calendarIds).lt('end_date', until.value)
-  if (err) {
-    busy.value = false
-    return notify.error(err)
+  try {
+    // The page may have been open for hours: somebody may have set the next
+    // timetable since, and this one would then run beside it.
+    await reload()
+    if (op.currentId.value !== operatorId) return
+    if (error.value) return notify.problem(t('common.loadFailed', { message: error.value }))
+    let saved = 0
+    if (ends.value.some(x => sameEnd(x, e))) {
+      // Never shorter than somebody else has made it since.
+      const { data, error: err } = await supabase.from('service_calendar').update({ end_date: end })
+        .eq('operator_id', operatorId).in('id', e.calendarIds).lt('end_date', end).select('id')
+      if (err) return notify.error(err)
+      saved = data.length
+      await reload()
+    }
+    extending.value = null
+    if (saved > 0) notify.success(t('timetableEnds.extended', { day: day(end) }))
+    else notify.info(t('timetableEnds.changedMeanwhile'))
   }
-  await reloadKinds(['schedule'])
-  busy.value = false
-  extending.value = null
-  notify.success(t('timetableEnds.extended', { day: day(until.value) }))
+  finally {
+    busy.value = false
+  }
 }
 </script>
 
@@ -80,7 +105,7 @@ async function extend() {
   <div>
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-2">{{ t('common.loadFailed', { message: error }) }}</v-alert>
     <v-alert v-for="e in ends" :key="e.calendarIds.join()" type="warning" variant="tonal" density="compact" icon="mdi-calendar-end" class="mb-2" data-testid="timetable-ends">
-      {{ t('timetableEnds.text', { names: e.names, day: day(e.lastDay) }) }}
+      {{ t(e.whole ? 'timetableEnds.text' : 'timetableEnds.some', { names: e.names, day: day(e.lastDay) }) }}
       <template #append>
         <v-btn v-if="suggestion(e)" size="small" variant="tonal" data-testid="extend-timetable" @click="start(e)">{{ t('timetableEnds.extend') }}</v-btn>
         <NuxtLink v-else to="/schedule">{{ t('timetableEnds.see') }}</NuxtLink>

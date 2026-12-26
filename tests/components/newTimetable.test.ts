@@ -47,6 +47,7 @@ let calendars: ReturnType<typeof calendar>[]
 let trips: ReturnType<typeof trip>[]
 let published: boolean
 let saveFinds: boolean
+let applied: unknown[]
 let rpcErrors: Record<string, unknown>
 
 function rows(table: string, ops: Call[]) {
@@ -54,12 +55,13 @@ function rows(table: string, ops: Call[]) {
   if (table === 'timetable_draft') {
     if (did('update')) return saveFinds ? [{ id: 'd1' }] : []
     if (did('maybeSingle')) return draft
+    if (ops.some(o => o.op === 'eq' && o.args[1] === 'applied')) return applied
     return draft ? [{ ...draft, routes: content.routes }] : []
   }
   if (table === 'gtfs_publication') return { enabled: published }
   if (table === 'trip_pattern') return [pattern]
   if (table === 'route') return [route]
-  if (table === 'service_calendar') return calendars
+  if (table === 'service_calendar') return did('update') && !saveFinds ? [] : calendars
   if (table === 'staff_trip') return trips
   if (table === 'national_holiday') return [{ date: '2027-11-23', name: { en: 'Holiday' } }]
   if (table === 'weekly_shift') return [{ id: 'w1', user_id: 'u1', weekdays: 3, start_time: 25200, end_time: 64800 }]
@@ -78,6 +80,7 @@ beforeEach(() => {
   trips = [trip('t1', 'c1', 27120), trip('t2', 'c1', 61200)]
   published = false
   saveFinds = true
+  applied = []
   rpcErrors = {}
   fake = fakeSupabase(rows)
   Object.assign(fake.client, { auth: { getSession: async () => ({ data: { session: { user: { id: 'me' } } } }) } })
@@ -200,7 +203,7 @@ describe('the page of a new timetable', () => {
     const w = await open(TimetablePage, '/timetable/d1')
     await click(w, 'start-timetable')
     expect(document.body.querySelector('[data-testid="cant-take-back"]')).not.toBeNull()
-    expect(dialogText()).toContain('not shown on the map yet for these routes. One drive along the route changes that: Kitano')
+    expect(dialogText()).toContain('the bus is not shown on the map yet. One drive along the route changes that: Kitano')
     expect(dialogText()).not.toContain('Until the day before')
     await press('Use from this day')
     expect(w.find('[data-testid="take-back-timetable"]').exists()).toBe(false)
@@ -217,6 +220,31 @@ describe('the page of a new timetable', () => {
     expect(w.find('[data-testid="timetable-points"]').text()).toContain('2 places in the timetable need a look.')
     expect(w.find('[data-testid="start-timetable"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-testid="route-changes"]').exists()).toBe(false)
+  })
+
+  it('a take back that is refused says why, and the timetable stays', async () => {
+    draft = { ...draft, status: 'applied' }
+    rpcErrors = { take_back_timetable_draft: { code: '55000', hint: 'timetable:edited', message: 'x' } }
+    const w = await open(TimetablePage, '/timetable/d1')
+    await click(w, 'take-back-timetable')
+    await press('Take back')
+    expect(notices()).toContain('were edited since')
+    expect(w.find('[data-testid="timetable-applied"]').exists()).toBe(true)
+  })
+
+  it('a date being typed stays when a pair is saved; over two years is refused', async () => {
+    const w = await open(TimetablePage, '/timetable/d1')
+    const until = () => w.find<HTMLInputElement>('[data-testid="timetable-until"] input')
+    await until().setValue('2029-04-03')
+    expect(w.find('[data-testid="save-dates"]').attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('up to two years')
+    await w.find('[data-testid="route-changes"] button').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="change-pair"]').trigger('click')
+    await flushPromises()
+    draft = { ...draft }
+    await press('Save')
+    expect(until().element.value).toBe('2029-04-03')
   })
 
   it('one that isn\'t there', async () => {
@@ -249,6 +277,42 @@ describe('Today: a timetable that runs out', () => {
     await press('Extend')
     expect(updates('service_calendar')).toEqual([{ end_date: '2027-12-31' }])
     expect(fake.calls.some(c => c.op === 'in' && c.args[0] === 'id' && String(c.args[1]) === 'c1')).toBe(true)
+  })
+  const OLD = () => [calendar('c1', 'Weekdays', '2026-04-01', '2027-03-31')]
+  it('is not extended when the next timetable was set while the page was open', async () => {
+    calendars = OLD()
+    const w = await open(TimetableEnds)
+    await click(w, 'extend-timetable')
+    calendars = [...OLD(), calendar('c2', 'Next', '2027-04-01', '2027-12-31')]
+    trips = [trip('t1', 'c1', 27120), trip('t2', 'c2', 61200)]
+    await press('Extend')
+    expect(updates('service_calendar')).toEqual([])
+    expect(notices()).toContain('it was not extended')
+    expect(w.find('[data-testid="timetable-ends"]').exists()).toBe(false)
+  })
+  it('doesn\'t say "extended" when nothing was saved', async () => {
+    calendars = OLD()
+    saveFinds = false
+    const w = await open(TimetableEnds)
+    await click(w, 'extend-timetable')
+    await press('Extend')
+    expect(updates('service_calendar')).toHaveLength(1)
+    expect(notices()).toContain('it was not extended')
+    expect(notices()).not.toContain('Extended to')
+  })
+  it('the dialog closes when the operator changes', async () => {
+    calendars = OLD()
+    const w = await open(TimetableEnds)
+    await click(w, 'extend-timetable')
+    useState<string | null>('operator-current').value = 'op2'
+    await flushPromises()
+    expect(w.findComponent({ name: 'ConfirmDialog' }).props('modelValue')).toBe(false)
+  })
+  it('says nothing about trips a new timetable has ended', async () => {
+    calendars = OLD()
+    applied = [{ valid_from: '2027-04-01', changed: [{ calendar_id: 'c1' }] }]
+    const w = await open(TimetableEnds)
+    expect(w.find('[data-testid="timetable-ends"]').exists()).toBe(false)
   })
   it('says nothing, and reads no timetable, when none ends soon', async () => {
     calendars = []

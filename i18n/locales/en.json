@@ -2551,7 +2551,7 @@
     "addedCount": "New trips: {n}",
     "unchangedCount": "Unchanged trips: {n}",
     "oldAndNew": "Old and new trips",
-    "pairHint": "People who get alerts and planned shifts move from the old trip to the new one.",
+    "pairHint": "People who get alerts and planned shifts move from the old trip to the new one. If the new trip does not serve a person's stop, their alerts end.",
     "oldTrip": "Trip now",
     "newTrip": "New trip",
     "later": "{n} min later",
@@ -2581,7 +2581,7 @@
     "replacesWaiting": "The timetable that was going to start is taken back, and this one takes its place.",
     "publishedSoon": "The new trips will soon be in your published timetable data too.",
     "publishedLater": "The new trips will be in your published timetable data from about {day}.",
-    "withoutLine": "The bus is not shown on the map yet for these routes. One drive along the route changes that: {names}",
+    "withoutLine": "For these routes the bus is not shown on the map yet. One drive along the route changes that: {names}",
     "forGood": "It starts today or tomorrow, so it cannot be taken back afterwards.",
     "takeBackUntil": "You can take it back until {day}.",
     "started": "The new timetable is set",
@@ -2590,7 +2590,7 @@
     "isOver": "This timetable ended on {day}.",
     "takeBack": "Take back",
     "takeBackTitle": "Take the new timetable back?",
-    "takeBackText": "The current timetable simply goes on. New stops and routes stay.",
+    "takeBackText": "This timetable will not be used. Routes that had a timetable before keep it. New stops and routes stay.",
     "tookBack": "The new timetable was taken back",
     "cantTakeBack": {
       "too_late": "It starts in less than two days, so it cannot be taken back.",
@@ -2606,8 +2606,9 @@
       "discarded": "This timetable is not used."
     },
     "changedMeanwhile": "The timetable changed while you were looking at it. This is how it is now. Please check it again.",
-    "doneMeanwhile": "Somebody else has already changed this timetable. This is how it is now.",
-    "supportCant": "Only the operator's own owners and editors can start using it."
+    "doneMeanwhile": "This timetable had already changed. This is how it is now.",
+    "supportCant": "Only the operator's own owners and editors can start using it.",
+    "tooLong": "Choose a period of up to two years."
   },
   "timetableEnds": {
     "text": "The timetable of {names} ends on {day}. After that no bus runs.",
@@ -2618,6 +2619,8 @@
     "closedDays": "Add days without service, such as school holidays, for the extra time to the calendars on the Schedule page.",
     "extended": "Extended to {day}",
     "between": "Choose a day after {from}, up to {until}.",
-    "after": "Choose a day after {from}."
+    "after": "Choose a day after {from}.",
+    "some": "{names}: some trips end, the first on {day}.",
+    "changedMeanwhile": "The timetable had changed, so it was not extended. This is how it is now."
   }
 }

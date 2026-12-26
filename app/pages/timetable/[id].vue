@@ -35,15 +35,20 @@ const points = computed(() => openPoints(preview.value?.checks ?? []))
 const list = (names: string[]) => names.join(locale.value === 'ja' ? '、' : ', ')
 const title = computed(() => draft.value?.name || list((draft.value?.content.routes ?? []).map(r => text(r.name) || r.key)) || t('newTimetable.title'))
 
-// Dates
+// Dates. The server takes at most two years (server: timetable_draft).
+const MAX_DAYS = 731
 const from = ref('')
 const until = ref('')
-watch(draft, (d) => {
+watch(draft, (d, old) => {
+  // A date somebody is typing stays when something else is saved.
+  const typing = !!d && d.id === old?.id && (from.value !== (old.valid_from ?? '') || until.value !== (old.valid_until ?? ''))
+  if (typing) return
   from.value = d?.valid_from ?? ''
   until.value = d?.valid_until ?? ''
 })
 const datesChanged = computed(() => !!draft.value && (from.value !== (draft.value.valid_from ?? '') || until.value !== (draft.value.valid_until ?? '')))
-const datesValid = computed(() => !!from.value && !!until.value && until.value >= from.value)
+const tooLong = computed(() => !!from.value && !!until.value && until.value > addDays(from.value, MAX_DAYS))
+const datesValid = computed(() => !!from.value && !!until.value && until.value >= from.value && !tooLong.value)
 
 const busy = ref(false)
 /** Runs one change at a time; an answer of the server that the page is out of date shows the new state. */
@@ -164,6 +169,9 @@ async function discard() {
   })
   if (done) discarding.value = false
 }
+watch(op.currentId, () => {
+  starting.value = takingBack.value = discarding.value = false
+})
 const appliedText = computed(() => {
   const d = draft.value
   if (d?.status !== 'applied' || !d.valid_from || !d.valid_until) return ''
@@ -199,7 +207,7 @@ const appliedText = computed(() => {
               <v-text-field v-model="until" type="date" :min="from" :label="t('newTimetable.lastDay')" style="max-width: 220px" hide-details :disabled="busy" data-testid="timetable-until" />
               <v-btn v-if="datesChanged" type="submit" color="primary" variant="tonal" :loading="busy" :disabled="!datesValid" data-testid="save-dates">{{ t('newTimetable.saveDates') }}</v-btn>
             </v-form>
-            <div v-if="datesChanged" class="text-caption text-medium-emphasis mt-2">{{ t('newTimetable.datesHint') }}</div>
+            <div v-if="datesChanged" class="text-caption text-medium-emphasis mt-2">{{ tooLong ? t('newTimetable.tooLong') : t('newTimetable.datesHint') }}</div>
           </v-card-text>
         </v-card>
 
