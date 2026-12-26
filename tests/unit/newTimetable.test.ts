@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dayRuns, documentTime, lastTakeBackDay, openPoints, routeChanges, routesWithoutLine, timetableOn, timetableRefusal, tripTimes, withPair } from '../../app/utils/newTimetable'
-import type { DocDay, DocTrip, ReadyPreview, TimetableDoc } from '../../app/utils/newTimetable'
+import { dayRuns, documentTime, lastTakeBackDay, openPoints, relevantChecks, routeChanges, routesWithoutLine, timetableOn, timetableRefusal, tripTimes, withPair } from '../../app/utils/newTimetable'
+import type { DocDay, DocTrip, ReadyPreview, TimetableCheck, TimetableDoc } from '../../app/utils/newTimetable'
 
 const trip = (stops: string, more: Partial<DocTrip> = {}): DocTrip => ({ route: 'r', days: 'wk', stops: stops.split(', ').map(s => s.split(' ') as [string, string, string?]), ...more })
 const times = (stops: string) => tripTimes(trip(stops)).map(x => [x.arrival, x.departure])
@@ -86,9 +86,8 @@ it('routes whose bus can\'t be shown: no line with the same stops', () => {
 
 it('what stands in the way: answered questions and hints don\'t', () => {
   const check = (level: 'must_fix' | 'question' | 'hint', code: string, answered?: boolean) => ({ level, code, id: code, answered })
-  const { general, places } = openPoints([check('must_fix', 'date_too_early'), check('must_fix', 'time_backwards'), check('question', 'days_unknown', false), check('question', 'long_wait', true), check('hint', 'too_fast')])
+  const { general } = openPoints([check('must_fix', 'date_too_early'), check('must_fix', 'time_backwards'), check('question', 'days_unknown', false), check('question', 'long_wait', true), check('hint', 'too_fast')])
   expect(general.map(p => p.code)).toEqual(['date_too_early'])
-  expect(places).toBe(2)
 })
 
 it('refusals, pairs and the last day to take back', () => {
@@ -97,4 +96,9 @@ it('refusals, pairs and the last day to take back', () => {
   expect(timetableRefusal(null)).toBeNull()
   expect(withPair({ 'pair:x': 1, 'long_wait:y': 'ok' }, 'x', null)).toEqual({ 'pair:x': null, 'long_wait:y': 'ok' })
   expect(lastTakeBackDay('2027-04-01')).toBe('2027-03-30')
+})
+
+it('days nobody has said yet are asked for, not also called empty', () => {
+  const checks = [{ level: 'must_fix', code: 'days_empty', id: 'e:a', days: 'a' }, { level: 'must_fix', code: 'days_empty', id: 'e:b', days: 'b' }, { level: 'question', code: 'days_unknown', id: 'u', days: 'a', answered: false }] as unknown as TimetableCheck[]
+  expect(relevantChecks(checks).map(c => c.id)).toEqual(['e:b', 'u'])
 })

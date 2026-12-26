@@ -207,7 +207,9 @@ const rangeLabel = (start: string, end: string) => (start === end ? start : `${s
 
 <template>
   <div>
-    <PageHeader :title="t('schedule.title')" />
+    <PageHeader :title="t('schedule.title')">
+      <v-btn variant="tonal" prepend-icon="mdi-table-arrow-up" to="/timetable/new" data-testid="make-timetable">{{ t('newTimetable.make') }}</v-btn>
+    </PageHeader>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ t('common.loadFailed', { message: error }) }}</v-alert>
     <v-alert v-if="noTimetables" type="info" variant="tonal" density="compact" class="mb-4" data-testid="schedule-plan-notice">
       {{ t('plan.noTimetables') }}

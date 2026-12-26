@@ -31,7 +31,8 @@ watch(losses, async (list) => {
 
 const ready = computed(() => (isReady(preview.value) ? preview.value : null))
 const changes = computed(() => (draft.value && ready.value ? routeChanges(draft.value.content, ready.value) : []))
-const points = computed(() => openPoints(preview.value?.checks ?? []))
+const checks = computed(() => relevantChecks(preview.value?.checks ?? []))
+const points = computed(() => openPoints(checks.value))
 const list = (names: string[]) => names.join(locale.value === 'ja' ? '、' : ', ')
 const title = computed(() => draft.value?.name || list((draft.value?.content.routes ?? []).map(r => text(r.name) || r.key)) || t('newTimetable.title'))
 
@@ -82,11 +83,13 @@ async function run(change: () => Promise<unknown>): Promise<boolean> {
     busy.value = false
   }
 }
+/** Dates, answers or the timetable itself. */
 async function change(values: Parameters<typeof save>[0]) {
   const saved = await save(values)
   await refresh()
   if (!saved) notify.info(t('newTimetable.changedMeanwhile'))
 }
+const answer = (values: Parameters<typeof save>[0]) => run(() => change(values))
 const saveDates = () => run(() => change({ valid_from: from.value, valid_until: until.value }))
 const choosePair = (tripId: string, trip: number | null) => run(() => change({ answers: withPair(draft.value!.answers, tripId, trip) }))
 
@@ -211,11 +214,12 @@ const appliedText = computed(() => {
           </v-card-text>
         </v-card>
 
-        <section v-if="points.general.length + points.places > 0" class="mb-4" data-testid="timetable-points">
+        <section v-if="points.general.length > 0" class="mb-4" data-testid="timetable-points">
           <h2 class="text-subtitle-1 mb-2">{{ t('newTimetable.points') }}</h2>
           <v-alert v-for="p in points.general" :key="p.id" type="warning" variant="tonal" density="compact" class="mb-2">{{ pointText(p) }}</v-alert>
-          <v-alert v-if="points.places > 0" type="warning" variant="tonal" density="compact" class="mb-2">{{ t('newTimetable.places', { n: points.places }, points.places) }}</v-alert>
         </section>
+
+        <TimetablePlaces :draft="draft" :checks="checks" :general="points.general" :busy="busy || loading" :change="answer" />
 
         <section v-if="ready" class="mb-6">
           <h2 class="text-subtitle-1 mb-2">{{ t('newTimetable.whatChanges') }}</h2>

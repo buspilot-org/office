@@ -2,7 +2,7 @@
 // First steps for a new operator (office#126): routes, vehicles, drivers.
 // For owners (not support), on Today, until all three are done or the owner
 // hides the card (remembered per operator in this browser); each line opens
-// the page where it is done. Drivers come from list_staff, which leaves bus
+// the page where it is done, and a whole timetable can come from a file (office#216). Drivers come from list_staff, which leaves bus
 // screen accounts out.
 import type { Database } from '~/types/database.types'
 
@@ -93,6 +93,9 @@ const show = computed(() => !!steps.value && steps.value.some(s => !s.done))
         :data-step="s.done ? undefined : s.to"
       />
     </v-list>
+    <v-card-text v-if="steps?.some(s => s.key === 'routes' && !s.done)" class="py-0">
+      <NuxtLink to="/timetable/new" data-testid="first-steps-timetable">{{ t('firstSteps.timetable') }}</NuxtLink>
+    </v-card-text>
     <v-card-actions>
       <v-spacer />
       <v-btn variant="text" data-testid="first-steps-hide" @click="hide">{{ t('firstSteps.hide') }}</v-btn>

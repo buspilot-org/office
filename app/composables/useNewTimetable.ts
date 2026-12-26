@@ -120,13 +120,13 @@ export function useNewTimetable(id: () => string) {
   }
 
   /**
-   * Saves dates or answers, only as long as nobody else changed the timetable
+   * Saves dates, answers or the timetable itself, only as long as nobody else changed the timetable
    * since it was read. False: somebody did.
    */
-  async function save(values: { valid_from?: string, valid_until?: string, answers?: NonNullable<Json> }): Promise<boolean> {
+  async function save(values: { valid_from?: string, valid_until?: string, answers?: NonNullable<Json>, content?: TimetableDoc }): Promise<boolean> {
     const d = draft.value
     if (!d) return false
-    const { data, error: err } = await supabase.from('timetable_draft').update(values)
+    const { data, error: err } = await supabase.from('timetable_draft').update(values as Database['public']['Tables']['timetable_draft']['Update'])
       .eq('id', d.id).eq('status', 'open').eq('updated_at', d.updated_at).select('id')
     if (err) throw err
     return (data?.length ?? 0) > 0
