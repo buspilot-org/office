@@ -12,7 +12,7 @@ const SHEET_MAX = { rows: 5000, columns: 3000, cells: 2_000_000 } as const
 
 export type FileTrouble = 'too_big' | 'too_wide' | 'not_readable' | 'old_excel'
 export class FileError extends Error {
-  constructor(public trouble: FileTrouble, public file: string) {
+  constructor(public trouble: FileTrouble, public file: string, public sheet = '') {
     super(trouble)
   }
 }
@@ -44,7 +44,8 @@ export async function readSpreadsheet(file: File): Promise<FileSheet[]> {
   try {
     const parts = unzipSync(bytes, { filter: f => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/i.test(f.name) })
     const about = sheetFacts(new Map(Object.entries(parts).map(([name, part]) => [name, strFromU8(part)])))
-    if ([...about.values()].some(s => s.rows > SHEET_MAX.rows || s.columns > SHEET_MAX.columns || s.rows * s.columns > SHEET_MAX.cells)) throw new FileError('too_wide', file.name)
+    const wide = [...about].find(([, s]) => s.rows > SHEET_MAX.rows || s.columns > SHEET_MAX.columns || s.rows * s.columns > SHEET_MAX.cells)
+    if (wide) throw new FileError('too_wide', file.name, wide[0])
     const sheets = await readXlsx(bytes.buffer)
     return sheets.map((s): FileSheet => ({ name: s.sheet, rows: s.data as Cell[][], broken: about.get(s.sheet)?.broken ?? [], hidden: about.get(s.sheet)?.hidden ?? false }))
   }
@@ -80,7 +81,8 @@ export function sheetFacts(files: ReadonlyMap<string, string>): Map<string, Shee
       facts.columns = Math.max(facts.columns, column)
       const value = /<(?:\w+:)?v\b[^>]*>([^<]*)</.exec(inside)?.[1]
       if (attribute(open, 't') === 'e') facts.broken.push({ row, column, value: unescapeXml(value ?? '') })
-      else if (/<(?:\w+:)?f\b/.test(inside) && !/<(?:\w+:)?v\b/.test(inside)) facts.broken.push({ row, column, value: '=' })
+      // An empty text is a result, too: IF(…, "").
+      else if (/<(?:\w+:)?f\b/.test(inside) && !value && attribute(open, 't') !== 'str') facts.broken.push({ row, column, value: '=' })
     }
     out.set(attribute(tag, 'name'), facts)
   }

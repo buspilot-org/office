@@ -136,6 +136,10 @@ export function cellTime(cell: Cell | undefined): string | null {
   return t && documentTime(t) !== null ? t : s.slice(0, 20)
 }
 
+const hasTime = (c: Cell | undefined) => documentTime(cellTime(c) ?? '') !== null
+/** Certainly a time: 830 may also be a number. */
+const isClock = (c: Cell | undefined) => hasTime(c) && !/^\d+$/.test(norm(c))
+
 /** A date in a cell as YYYY-MM-DD, null when it is none. */
 export function cellDate(cell: Cell | undefined): string | null {
   if (cell instanceof Date) return Number.isNaN(cell.getTime()) || cell.getUTCFullYear() < 2000 ? null : cell.toISOString().slice(0, 10)
@@ -202,7 +206,7 @@ const NO_TRIP = /^((停留所|バス停|標柱)?(番号|no\.?|id|コード|code|
 const RUNS = /^([○〇◯◎●⭕o✓✔☑レv1月火水木金土日]|true|はい|有|あり|運行|運行する|yes|y|runs?)$/
 const RUNS_NOT = /^([-‐–—ー×✕✖xn0/]|false|いいえ|無|なし|休|休み|運休|運休する|no|nobus|noservice)$/
 
-export type FileProblemCode = 'no_timetable' | 'no_route' | 'no_days' | 'no_stop_name' | 'second_table' | 'third_direction' | 'bad_choice' | 'bad_position' | 'bad_date' | 'bad_cell' | 'stop_renamed' | 'unknown_days' | 'too_many'
+export type FileProblemCode = 'no_timetable' | 'no_route' | 'no_days' | 'no_stop_name' | 'second_table' | 'unclear_column' | 'third_direction' | 'bad_choice' | 'bad_position' | 'bad_date' | 'bad_cell' | 'stop_renamed' | 'unknown_days' | 'too_many'
 /** Something in the file that has to be put right there first. row and column as Excel counts. */
 export interface FileProblem { code: FileProblemCode, sheet: string, row?: number, column?: number, value?: string, other?: string }
 
@@ -235,7 +239,12 @@ function kindOf(rows: Cell[][]): { kind: SheetKind, head: number } {
   // The stops first: "運行日 | 月" may also stand above a timetable.
   const stops = top.findIndex(r => is(r[0], 'stop'))
   const has = (r: Cell[], w: FileWord) => r.slice(1).some(c => is(c, w))
-  if (stops >= 0) return { kind: (['reading', 'lat', 'id', 'english'] as const).some(w => has(top[stops]!, w)) && !has(top[stops]!, 'arrDep') && !top[stops]!.slice(1).some(c => /^\d+$/.test(norm(c))) ? 'stops' : 'timetable', head: stops }
+  if (stops >= 0) {
+    // Its own columns also stand in timetables, so the times below decide.
+    const own = top[stops]!.map((c, x) => x === 0 || (['reading', 'lat', 'lng', 'id', 'english'] as const).some(w => is(c, w)))
+    const list = own.some((o, x) => o && x > 0) && !rows.slice(stops + 1).some(r => r.some((c, x) => !own[x] && isClock(c)))
+    return { kind: list ? 'stops' : 'timetable', head: stops }
+  }
   for (const [i, r] of top.entries()) {
     if (is(r[0], 'days') && has(r, 'kind') && has(r, 'from')) return { kind: 'dates', head: i }
     if (is(r[0], 'days') && r.slice(1).filter(c => WEEK.has(norm(c)) || is(c, 'holidays')).length > 1) return { kind: 'days', head: i }
@@ -342,11 +351,23 @@ export function readTimetable(sheets: readonly FileSheet[], languages: readonly 
     const sideAt = columnOf(heading, 'arrDep')
     // The stops once more, at the right end to read along, or a second table beside the first.
     const again = columnOf(heading, 'stop')
-    const isTrip = (x: number) => x > 0 && x !== sideAt && (again < 0 || x < again) && !NO_TRIP.test(norm(heading[x]))
-    const hasTime = (c: Cell | undefined) => documentTime(cellTime(c) ?? '') !== null
+    const unclear = new Set<number>()
+    const isTrip = (x: number) => x > 0 && x !== sideAt && !unclear.has(x) && (again < 0 || x < again) && !NO_TRIP.test(norm(heading[x]))
     if (again > 0 && rows.slice(head + 1).some(r => r.slice(again + 1).some(hasTime))) {
       problems.push({ code: 'second_table', sheet, row: head + 1, column: again + 1 })
       return
+    }
+    // Columns with other text, such as the stops of a table beside this one, and numbers that
+    // nothing calls a trip: 101 may be a stop number or 1:01.
+    const body = rows.slice(head + 1).filter(r => filled(r[0]) && !is(r[0], 'headsign') && !is(r[0], 'trip') && !/^([※*]|備考|注)/.test(norm(r[0])))
+    for (let x = 1; x < Math.max(heading.length, ...body.map(r => r.length)); x++) {
+      if (!isTrip(x)) continue
+      const cells = body.map(r => r[x]).filter(c => cellTime(c) !== null)
+      const times = cells.filter(hasTime).length
+      if (cells.length > 0 && (times * 2 < cells.length || (!cells.some(isClock) && !/\d|便|^[a-z]$/.test(norm(heading[x]))))) {
+        problems.push({ code: 'unclear_column', sheet, row: head + 1, column: x + 1 })
+        unclear.add(x)
+      }
     }
     const signs: string[] = []
     const columns = new Map<number, SheetTrip['stops']>()

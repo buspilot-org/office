@@ -127,6 +127,7 @@ async function currentSheets() {
     trips: trips.value,
     calendars: calendars.value,
     stops: stops.value,
+    holidays: holidays.value ?? [],
   }, labels.value, text, lang.value, today(), usedOn.value ?? today())
 }
 
@@ -151,7 +152,7 @@ async function choose(value: File | File[] | null | undefined) {
   }
   catch (err) {
     if (mine !== read) return
-    trouble.value = err instanceof FileError ? t(`newTimetable.file.trouble.${err.trouble}`, { name: err.file }) : t('newTimetable.file.trouble.not_readable', { name: files[0]!.name })
+    trouble.value = err instanceof FileError ? t(`newTimetable.file.trouble.${err.trouble}`, { name: err.file, sheet: err.sheet }) : t('newTimetable.file.trouble.not_readable', { name: files[0]!.name })
   }
   finally {
     if (mine === read) reading.value = false

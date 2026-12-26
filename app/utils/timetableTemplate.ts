@@ -8,6 +8,7 @@ import type { DocDay } from './newTimetable'
 import type { LngLat } from './wkb'
 import { addDays, holidayMode } from './calendar'
 import { KANA } from './gtfs'
+import { dayRuns } from './newTimetable'
 import { exampleRows, FILE_WORDS, fileTime, nameKey } from './timetableFile'
 import { uniqueLabels } from './timetableOwn'
 
@@ -31,6 +32,8 @@ export interface TemplateData {
   trips: readonly TemplateTrip[]
   calendars: readonly TemplateCalendar[]
   stops: readonly TemplateStop[]
+  /** National holidays, for calendars that treat them in their own way. */
+  holidays?: readonly { date: string }[]
 }
 /** `heads`: rows (from 0) to print bold. `widths`: of the first columns, in characters. */
 export interface TemplateSheet extends FileSheet { heads: number[], widths: number[] }
@@ -74,8 +77,26 @@ function common(a: readonly string[], b: readonly string[]): [number, number][] 
 
 const lastDay = (c: TemplateCalendar) => c.calendar_exception.reduce((d, e) => (e.type === 'added' && e.end_date > d ? e.end_date : d), c.end_date)
 
+/** Whether a calendar is an exception within another: on the same weekdays, and over before it. */
+const inside = (c: TemplateCalendar, other: TemplateCalendar) =>
+  other.start_date <= c.start_date && lastDay(other) > lastDay(c) && (c.weekdays === 0 || (c.weekdays & other.weekdays) !== 0)
+
+/** The days of such an exception one by one: a kind of day in the file has no end, so its weekdays would go on all year. */
+function asDates(c: TemplateCalendar, day: DocDay, holidays: TemplateData['holidays'], today: string): Pick<DocDay, 'weekdays' | 'holidays' | 'extra' | 'closed'> {
+  const extra: NonNullable<DocDay['extra']> = []
+  const dates = c.calendar_exception.filter(e => e.type === 'added').map(e => e.start_date)
+  const first = [c.start_date, ...dates].sort()[0]!
+  for (let d = first > today ? first : today; d <= lastDay(c); d = addDays(d, 1)) {
+    if (!dayRuns(d >= c.start_date && d <= c.end_date ? day : { ...day, weekdays: 0, holidays: 'skip' }, d, holidays ?? [])) continue
+    const before = extra.at(-1)
+    if (before && addDays(before.to, 1) === d) before.to = d
+    else extra.push({ from: d, to: d })
+  }
+  return { weekdays: 0, holidays: 'skip', extra, closed: [] }
+}
+
 /** A kind of day for each calendar, the same one for calendars that run on the same days. Past days are left out. */
-function kindsOfDay(calendars: readonly TemplateCalendar[], today: string) {
+function kindsOfDay(calendars: readonly TemplateCalendar[], exceptions: ReadonlySet<string>, holidays: TemplateData['holidays'], today: string) {
   const kinds = new Map<string, DocDay & { calendars: string[] }>()
   for (const c of calendars) {
     const mode = holidayMode(c)
@@ -83,10 +104,13 @@ function kindsOfDay(calendars: readonly TemplateCalendar[], today: string) {
       .map(e => ({ from: e.start_date, to: e.end_date, ...(e.reason && { reason: e.reason }) }))
       .sort((a, b) => a.from.localeCompare(b.from))
     const [extra, closed] = [dates('added'), dates('removed')]
-    const rule = JSON.stringify([c.weekdays, mode, extra.map(d => [d.from, d.to]), closed.map(d => [d.from, d.to])])
+    const usual: DocDay = { key: c.id, name: c.name, weekdays: c.weekdays, holidays: mode === 'always' ? 'also' : mode, extra, closed }
+    const day = exceptions.has(c.id) ? { ...usual, ...asDates(c, usual, holidays, today) } : usual
+    const dated = (list: DocDay['extra']) => list!.map(d => [d.from, d.to])
+    const rule = JSON.stringify([day.weekdays, day.holidays, dated(day.extra), dated(day.closed)])
     const kind = kinds.get(rule)
     if (kind) kind.calendars.push(c.id)
-    else kinds.set(rule, { key: c.id, name: c.name, weekdays: c.weekdays, holidays: mode === 'always' ? 'also' : mode, extra, closed, calendars: [c.id] })
+    else kinds.set(rule, { ...day, calendars: [c.id] })
   }
   const list = [...kinds.values()]
   const names = uniqueLabels(list.map(k => ({ ...k, id: k.key })), k => k.name)
@@ -97,7 +121,7 @@ function kindsOfDay(calendars: readonly TemplateCalendar[], today: string) {
 /**
  * The trips in the timetable on a day: of calendars that hold then, and of
  * those that start within a week where nothing else runs on their weekdays (the
- * first Sunday). A route without any on that day: from its next first day.
+ * first Sunday), or that are over before one that holds, such as お盆. A route without any on that day: from its next first day.
  */
 function tripsOn<T extends { route: string, calendar: TemplateCalendar }>(trips: readonly T[], on: string): T[] {
   const left = trips.filter(t => lastDay(t.calendar) >= on)
@@ -106,7 +130,7 @@ function tripsOn<T extends { route: string, calendar: TemplateCalendar }>(trips:
     const from = mine.some(t => t.calendar.start_date <= on) ? on : mine.reduce((d, t) => (t.calendar.start_date < d ? t.calendar.start_date : d), '9999')
     const now = mine.filter(t => t.calendar.start_date <= from)
     const taken = now.reduce((m, t) => m | t.calendar.weekdays, 0)
-    return mine.filter(t => now.includes(t) || (t.calendar.start_date <= addDays(from, 6) && (t.calendar.weekdays & taken) === 0))
+    return mine.filter(t => now.includes(t) || now.some(n => inside(t.calendar, n.calendar)) || (t.calendar.start_date <= addDays(from, 6) && (t.calendar.weekdays & taken) === 0))
   })
 }
 
@@ -126,7 +150,7 @@ function usableTrips<P extends { id: string, route_id: string }>(data: { routes:
 export function timetableDays(data: Usable, today: string): string[] {
   const trips = usableTrips(data)
   const seen = new Set<string>()
-  return [today, ...new Set(trips.map(t => t.calendar.start_date).filter(d => d > today).sort())].filter((day) => {
+  return [today, ...new Set(trips.filter(t => !trips.some(o => o.route === t.route && inside(t.calendar, o.calendar))).map(t => t.calendar.start_date).filter(d => d > today).sort())].filter((day) => {
     const key = [...new Set(tripsOn(trips, day).map(t => `${t.route} ${t.calendar.id}`))].sort().join()
     return key !== '' && !seen.has(key) && !!seen.add(key)
   })
@@ -135,7 +159,8 @@ export function timetableDays(data: Usable, today: string): string[] {
 /** The timetable these routes have on a day, as sheets. `labels`: what each route is called, unlike any other of the operator. */
 export function currentTemplate(data: TemplateData, labels: ReadonlyMap<string, string>, text: (v: unknown) => string, lang: Lang, today: string, on = today): TemplateSheet[] {
   const trips = tripsOn(usableTrips(data).filter(t => t.pattern.stops.length > 0), on)
-  const kinds = kindsOfDay(data.calendars.filter(c => trips.some(t => t.calendar.id === c.id)), today)
+  const exceptions = new Set(trips.filter(t => trips.some(o => o.route === t.route && inside(t.calendar, o.calendar))).map(t => t.calendar.id))
+  const kinds = kindsOfDay(data.calendars.filter(c => trips.some(t => t.calendar.id === c.id)), exceptions, data.holidays, today)
   const used = new Set(trips.flatMap(t => t.pattern.stops.map(s => s.stop_id)))
   const stops = data.stops.filter(s => used.has(s.id))
   const stopNames = uniqueLabels(stops, s => fileName(s.name, text))

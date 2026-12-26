@@ -2628,7 +2628,7 @@
         "too_big": "\"{name}\" is too large. Remove sheets or pictures you do not need and choose it again.",
         "old_excel": "\"{name}\" can't be read. It is in the old format (.xls) or has a password. Save it in Excel as .xlsx without a password.",
         "not_readable": "\"{name}\" could not be read. Choose an .xlsx or CSV file.",
-        "too_wide": "\"{name}\" has something written far away from the table. Delete the rows and columns outside the table and choose it again."
+        "too_wide": "The sheet \"{sheet}\" in \"{name}\" is too large. If it is no timetable, delete the sheet. If it is one, delete the rows and columns outside the table and choose the file again."
       },
       "problems": "Please correct these places in the file and choose it again.",
       "moreProblems": "and {n} more",
@@ -2648,7 +2648,8 @@
         "unknown_days": "The running days \"{value}\" are neither on the sheet of running days nor in the timetable.",
         "too_many": "There are too many trips or stops. Please use a file per route.",
         "bad_cell": "A calculation in Excel did not work ({value}). Please write the time or name itself instead of a formula.",
-        "stop_renamed": "The ID of \"{value}\" belongs to the stop \"{other}\". If it is another stop, delete the ID. To change only the name, do it in Buspilot on the page \"Stops\" and write \"{other}\" here."
+        "stop_renamed": "The ID of \"{value}\" belongs to the stop \"{other}\". If it is another stop, delete the ID. To change only the name, do it in Buspilot on the page \"Stops\" and write \"{other}\" here.",
+        "unclear_column": "It is not clear whether this column is a trip. If it is, put a trip number at the top and write times like 8:30. If not, delete the column."
       },
       "unread": "These sheets were not read: {names}. Hidden sheets, the example and sheets that do not look like a timetable are left out.",
       "step3": "3. Choose routes and dates",

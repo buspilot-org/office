@@ -111,6 +111,22 @@ describe('reading a timetable', () => {
   it('columns with stop numbers or distances are no trips', () => {
     expect(times(read([['路線', '本線'], ['運行日', '平日'], ['停留所', '番号', '着発', 'キロ', 1], ['駅', 101, '発', 0, '8:00'], ['港', 102, '着', 3, '8:10']]))).toEqual(['s1 8:00, s2 8:10'])
   })
+  it('a column that may be no trip is said', () => {
+    const top: Cell[][] = [['路線', '本線'], ['運行日', '平日']]
+    const codes = (...rows: Cell[][]) => read([...top, ...rows]).problems.map(p => [p.code, p.column])
+    expect(codes(['停留所', 'ポール番号', 1], ['駅', 101, '8:00'], ['港', 102, '8:10'])).toEqual([['unclear_column', 2]])
+    expect(codes(['停留所', null, 1], ['駅', '101', '8:00'], ['港', '102', '8:10'])).toEqual([['unclear_column', 2]])
+    // A second table whose stops have no heading.
+    expect(codes(['停留所', 1, null, 1], ['駅', '8:00', '港', '8:30'], ['港', '8:10', '駅', '8:40'])).toEqual([['unclear_column', 3]])
+    // Times without a colon below a trip, and one that can't be read, are fine.
+    expect(times(read([...top, ['停留所', '1便', 2], ['駅', 800, '9:00'], ['港', 810, '9:10'], ['山', 820, '運休']]))).toEqual(['s1 8:00, s2 8:10, s3 8:20', 's1 9:00, s2 9:10, s3 運休'])
+  })
+  it('a timetable with readings or IDs beside the stops is no sheet of stops', () => {
+    const f = read([['路線', '本線'], ['運行日', '平日'], ['停留所', 'よみがな', 'ID', '1便'], ['駅', 'えき', 7, '8:00'], ['港', 'みなと', 8, '8:10']])
+    expect(times(f)).toEqual(['s1 8:00, s2 8:10'])
+    // Other numbers on the sheet of stops don't make it a timetable.
+    expect(read(grid(['駅', '8:00'], ['港', '8:10']), [['停留所', 'よみがな', '標柱'], ['駅', 'えき', 101]]).doc.stops[0]!.name).toEqual({ 'ja': '駅', 'ja-Hrkt': 'えき' })
+  })
   it('cells without a value, hidden sheets and a changed example are said', () => {
     const rows = grid(['駅', '8:00'], ['港', '8:10'])
     const f = readTimetable([{ name: 'A', rows, broken: [{ row: 7, column: 3, value: '#REF!' }] }, { name: 'B', rows, hidden: true }, { name: 'C', rows: [['記入例'], ...rows] }], JA)
@@ -271,7 +287,18 @@ describe('the template', () => {
     const d = data()
     d.calendars = [...d.calendars, calendar('fest', '祭り', 127, '2027-05-03', '2027-05-05')]
     d.trips = [...d.trips, { pattern_id: 'p', service_calendar_id: 'fest', start_time: 28800, headsign: null }]
-    expect(readTimetable(currentTemplate(d, labels, text, 'ja', '2027-01-10'), JA).doc.trips).toHaveLength(3)
+    // 祝日 5/3 to 5/5, only on weekdays: its days one by one, so it doesn't go on all year.
+    d.calendars = [...d.calendars, calendar('term', '試験', 31, '2027-05-06', '2027-05-11', { calendar_exception: [{ start_date: '2027-05-07', end_date: '2027-05-07', type: 'removed' }] })]
+    d.trips = [...d.trips, { pattern_id: 'p', service_calendar_id: 'term', start_time: 30600, headsign: null }]
+    d.holidays = [{ date: '2027-05-06' }]
+    const f = readTimetable(currentTemplate(d, labels, text, 'ja', '2027-01-10'), JA)
+    expect(f.problems).toEqual([])
+    expect(f.doc.trips).toHaveLength(5)
+    const day = (name: string) => f.doc.days.find(x => x.name === name)
+    expect(day('祭り')).toMatchObject({ weekdays: 0, holidays: 'skip', extra: [{ from: '2027-05-03', to: '2027-05-05' }] })
+    expect(day('試験')).toMatchObject({ weekdays: 0, extra: [{ from: '2027-05-10', to: '2027-05-11' }] })
+    expect(day('平日')).toMatchObject({ weekdays: 31, extra: [] })
+    expect(timetableDays(d, '2027-01-10')).toEqual(['2027-01-10'])
   })
   it('a route that has not started yet', () => {
     const d = data()
@@ -313,12 +340,12 @@ describe('files', () => {
       'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="16384"/></cols><sheetData>${cells}</sheetData></worksheet>`,
     }).map(([k, v]) => [k, strToU8(v)])))
     const open = (cells: string) => readSpreadsheet(new File([make(cells) as BlobPart], 'a.xlsx'))
-    const cells = '<row r="2"><c r="A2" t="e"><v>#VALUE!</v></c><c r="B2"><f>C9</f></c><c r="C2" s="1"/><c r="D2" t="str"><f>IF(1,"")</f><v></v></c><c r="AA2"><f>1+1</f><v>2</v></c></row>'
+    const cells = '<row r="2"><c r="A2" t="e"><v>#VALUE!</v></c><c r="B2"><f>C9</f></c><c r="C2" s="1"/><c r="D2" t="str"><f>IF(1,"")</f><v></v></c><c r="E2"><f>D2+1</f><v></v></c><c r="F2"><f>D2+1</f><v/></c><c r="AA2"><f>1+1</f><v>2</v></c></row>'
     const [sheet] = await open(cells)
-    expect(sheet).toMatchObject({ name: 'A & B', hidden: true, broken: [{ row: 2, column: 1, value: '#VALUE!' }, { row: 2, column: 2, value: '=' }] })
+    expect(sheet).toMatchObject({ name: 'A & B', hidden: true, broken: [{ row: 2, column: 1, value: '#VALUE!' }, { row: 2, column: 2, value: '=' }, { row: 2, column: 5, value: '=' }, { row: 2, column: 6, value: '=' }] })
     // Rows count as in Excel, also below empty ones.
     expect(sheet!.rows[1]![26]).toBe(2)
-    await expect(open('<row r="1"><c r="XFD1"><v>1</v></c></row><row r="3000"><c r="A3000"><v>1</v></c></row>')).rejects.toMatchObject({ trouble: 'too_wide' })
+    await expect(open('<row r="1"><c r="XFD1"><v>1</v></c></row><row r="3000"><c r="A3000"><v>1</v></c></row>')).rejects.toMatchObject({ trouble: 'too_wide', sheet: 'A & B' })
     expect(sheetFacts(new Map()).size).toBe(0)
   })
   it('refuses a small file that unpacks to a huge one', async () => {
