@@ -1,7 +1,7 @@
 // Origins a MapLibre style loads from: the style itself, its glyphs and
 // sprites, and its sources (TileJSON URLs and the tile URLs in them). Used by
 // write-headers.mjs, so the Content Security Policy allows the tile host the
-// Buspilot style points to (today tile.openstreetmap.jp) without naming it
+// Buspilot style points to (today maps.karida.jp) without naming it
 // in the code: a new tile host needs only a new build.
 
 /** The style URLs for one template: ja and en, light and dark. */
@@ -165,18 +165,22 @@ export async function mapOrigins(template, options = {}) {
 /**
  * The hosts the default Buspilot style (DEFAULT_MAP_STYLE_URL in
  * app/utils/mapStyle.ts) loads from: the style, glyphs and sprites on
- * buspilot.org, TileJSON and tiles on tile.openstreetmap.jp. Used only when
- * the styles cannot be read at build time. Keep in step with the style
- * (buspilot-org/brand maps/); a unit test checks the default template.
+ * buspilot.org, TileJSON and tiles on maps.karida.jp (before December 2026:
+ * tile.openstreetmap.jp). Always allowed with the default style, next to the
+ * hosts read at build time: the style can move to a new host between two
+ * builds of Office, and its map would stay blank. So a new host goes in here,
+ * and Office is deployed, before the style (buspilot-org/brand maps/) uses it.
+ * A unit test checks the default template.
  */
 export const DEFAULT_STYLE_TEMPLATE = 'https://buspilot.org/maps/styles/buspilot-{lang}{dark}.json'
-export const DEFAULT_STYLE_ORIGINS = ['https://buspilot.org', 'https://tile.openstreetmap.jp']
+export const DEFAULT_STYLE_ORIGINS = ['https://buspilot.org', 'https://maps.karida.jp', 'https://tile.openstreetmap.jp']
+
+const withKnown = origins => [...new Set([...origins, ...DEFAULT_STYLE_ORIGINS])].sort()
 
 /**
- * mapOrigins, or the known hosts of the default style when its hosts keep
- * failing to answer (getJson's retryable errors). The known hosts are added
- * to any hosts the styles did name, so a new tile host in a style that was
- * read is kept. Nothing else falls back: a custom style has no known hosts,
+ * mapOrigins, with the known hosts added for the default style. When its
+ * hosts keep failing to answer (getJson's retryable errors), the known hosts
+ * and any hosts the styles did name are used, with a warning. Nothing else falls back: a custom style has no known hosts,
  * and a 404, a page that is not JSON or a bug here may mean the known hosts
  * are wrong too. A policy that leaves out the tile host would block the map
  * without a word, so those fail the build.
@@ -184,11 +188,12 @@ export const DEFAULT_STYLE_ORIGINS = ['https://buspilot.org', 'https://tile.open
  */
 export async function mapOriginsOrFallback(template, { log = console.warn, ...options } = {}) {
   try {
-    return { origins: await mapOrigins(template, { log, ...options }), fallback: null }
+    const found = await mapOrigins(template, { log, ...options })
+    return { origins: template === DEFAULT_STYLE_TEMPLATE ? withKnown(found) : found, fallback: null }
   }
   catch (e) {
     if (template !== DEFAULT_STYLE_TEMPLATE || e.retryable !== true) throw e
-    const origins = [...new Set([...(e.styleOrigins ?? []), ...DEFAULT_STYLE_ORIGINS])].sort()
+    const origins = withKnown(e.styleOrigins ?? [])
     log([
       '',
       'WARNING: could not read the Buspilot map style to find its tile hosts',

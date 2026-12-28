@@ -65,7 +65,7 @@ test('route map: Buspilot style by language and screen colours', async ({ page }
   page.on('request', (r) => {
     const url = new URL(r.url())
     if (url.href.startsWith(STYLES)) styles.push(url.href)
-    if (!['localhost', '127.0.0.1', 'buspilot.org', 'tile.openstreetmap.jp'].includes(url.hostname)) otherHosts.add(url.hostname)
+    if (!['localhost', '127.0.0.1', 'buspilot.org', 'maps.karida.jp', 'tile.openstreetmap.jp'].includes(url.hostname)) otherHosts.add(url.hostname)
   })
 
   await page.emulateMedia({ colorScheme: 'light' })
