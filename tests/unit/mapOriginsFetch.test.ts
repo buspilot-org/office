@@ -173,6 +173,12 @@ describe('mapOriginsOrFallback', () => {
     await expect(mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })).rejects.toThrow(TypeError)
   })
 
+  it('allows only the hosts of a custom style, not the known ones', async () => {
+    const custom = 'https://maps.example.com/style.json'
+    const { fetch } = fakeFetch({ [custom]: [ok({ sources: { osm: { type: 'vector', tiles: ['https://tiles.example.com/{z}/{x}/{y}.pbf'] } } })] })
+    expect((await mapOriginsOrFallback(custom, { fetch, ...quiet })).origins).toEqual(['https://maps.example.com', 'https://tiles.example.com'])
+  })
+
   it('does not fall back for a custom style', async () => {
     const custom = 'https://maps.example.com/style.json'
     const { fetch } = fakeFetch({ [custom]: [timeout()] })

@@ -1981,7 +1981,7 @@ properties_disclaimed:
   - spa
   statement: 'keeping the map hosts from learning where staff look: loading a map sends the viewer''s IP address, the map
     area and the screen language and theme to the style host and the tile hosts it names'
-  conditions: 'spa; the CSP limits the hosts to those the build found. Basis: a maintainer ruling: a stated limit'
+  conditions: 'spa; the CSP limits the hosts to those the build found, plus the known hosts of the default style. Basis: a maintainer ruling: a stated limit'
   tier: correctness-only
   false_friend: false
   provenance:
@@ -2001,14 +2001,14 @@ properties_disclaimed:
   components:
   - edge-assets
   - build-deploy
-  statement: 'a policy that follows the map style: a new tile host behind the style is blocked until Office is built again;
+  statement: 'a policy that follows the map style: a new tile host behind the style, unless it is one of the known hosts, is blocked until Office is built again;
     an old chunk is answered with index.html after a newer deploy'
   conditions: 'edge-assets, build-deploy. Basis: stated'
   tier: correctness-only
   false_friend: false
   provenance:
     kind: documented
-    source: 'README "Security headers": "When the style moves to another tile host, Office needs a new build"'
+    source: 'README "Security headers": "When the style moves to a tile host that is not in DEFAULT_STYLE_ORIGINS, Office needs a new build"'
 - id: D-PREVIEWS-PUBLIC
   components:
   - edge-assets
@@ -2091,7 +2091,7 @@ downstream_responsibilities:
     source: README "Build variables"
 - id: R-REBUILD-ON-STYLE-HOST
   component: build-deploy
-  statement: build Office again when the map style moves to another tile host .
+  statement: build Office again when the map style moves to a tile host that is not one of the known hosts.
   enforces: []
   provenance:
     kind: documented
