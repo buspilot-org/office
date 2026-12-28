@@ -860,7 +860,7 @@
     },
     {
       "property": "D-MAP-REQUESTS",
-      "reason": "spa; the CSP limits the hosts to those the build found. Basis: a maintainer ruling: a stated limit",
+      "reason": "spa; the CSP limits the hosts to those the build found, plus the known hosts of the default style. Basis: a maintainer ruling: a stated limit",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -877,7 +877,7 @@
       "reason": "edge-assets, build-deploy. Basis: stated",
       "false_friend": false,
       "provenance": "documented",
-      "source": "README \"Security headers\": \"When the style moves to another tile host, Office needs a new build\""
+      "source": "README \"Security headers\": \"When the style moves to a tile host that is not in DEFAULT_STYLE_ORIGINS, Office needs a new build\""
     },
     {
       "property": "D-PREVIEWS-PUBLIC",
@@ -920,7 +920,7 @@
     "treat a push to main as what the next pin deploys to every staff browser, and moving the pin (or, for a self-hosted copy, a push to its production branch) as the deployment; who may push to main, move the pin and change the Worker's build settings is operator configuration .",
     "keep the site HTTPS-only at the edge (redirect http to https, HSTS); the HSTS max-age is deliberately short (one month) and may be raised .",
     "in a deployment with previews, put preview URLs behind Cloudflare Access when a branch must not be public .",
-    "build Office again when the map style moves to another tile host .",
+    "build Office again when the map style moves to a tile host that is not one of the known hosts.",
     "treat a bus phone's QR code as the bus's credential: show it only to the person setting up that phone, and use \"replace code\" when it leaked .",
     "show a bus screen code only on the screen it is for, and disconnect a screen that is lost, stolen or no longer in the bus, then end the bus's open shift .",
     "set public only on routes whose stops may be public; a public route's printed sheet shows it to anyone .",
