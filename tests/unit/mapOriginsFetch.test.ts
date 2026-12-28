@@ -110,14 +110,14 @@ describe('mapOriginsOrFallback', () => {
     expect(DEFAULT_STYLE_TEMPLATE).toBe(DEFAULT_MAP_STYLE_URL)
   })
 
-  it('uses the hosts read from the style when it answers, after retries', async () => {
+  it('adds the known hosts to those read from the style, after retries', async () => {
     const answers = allStyles(() => ok(style))
     answers[styleUrls[0]!] = [timeout(), ok(style)]
     answers[tileJsonUrl] = [status(502), ok(tileJson)]
     const { fetch } = fakeFetch(answers)
     const result = await mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })
     expect(result).toEqual({
-      origins: ['https://buspilot.org', 'https://cdn.example.net', 'https://tiles.example.net'],
+      origins: ['https://buspilot.org', 'https://cdn.example.net', 'https://maps.karida.jp', 'https://tile.openstreetmap.jp', 'https://tiles.example.net'],
       fallback: null,
     })
   })
@@ -135,7 +135,7 @@ describe('mapOriginsOrFallback', () => {
   it('keeps the hosts the styles named when only the TileJSON keeps timing out', async () => {
     const { fetch } = fakeFetch({ ...allStyles(() => ok(style)), [tileJsonUrl]: [timeout()] })
     const result = await mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })
-    expect(result.origins).toEqual(['https://buspilot.org', 'https://tile.openstreetmap.jp', 'https://tiles.example.net'])
+    expect(result.origins).toEqual(['https://buspilot.org', 'https://maps.karida.jp', 'https://tile.openstreetmap.jp', 'https://tiles.example.net'])
     expect(result.fallback).toBeInstanceOf(Error)
   })
 

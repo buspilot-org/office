@@ -107,7 +107,7 @@ The setup below is what office.buspilot.org uses, and what a self-hosted copy of
 - **Security headers:** `pnpm generate` runs `scripts/write-headers.mjs`, which writes `.output/public/_headers`. It sets a Content Security Policy that allows only:
   - this site;
   - the Supabase project the build embedded (read from the built runtime config, HTTPS and Realtime);
-  - the map style host and every host the style loads glyphs, sprites, TileJSON and tiles from (today `buspilot.org` and `tile.openstreetmap.jp`). The script reads all four style variants (`scripts/map-origins.mjs`), so the build needs network access and fails if a style cannot be read;
+  - the map style host and every host the style loads glyphs, sprites, TileJSON and tiles from (today `buspilot.org` and `maps.karida.jp`), plus the known hosts of the default style (`DEFAULT_STYLE_ORIGINS`), so that the style can move to one of them without a new build. The script reads all four style variants (`scripts/map-origins.mjs`), so the build needs network access and fails if a style cannot be read;
   - Nuxt's two inline scripts (runtime config and import map), by their SHA-256 hashes computed from the built pages;
   - only when the build has a Turnstile site key: Turnstile's script and frame (`challenges.cloudflare.com`). Without one, no frames at all.
 
