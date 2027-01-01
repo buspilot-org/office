@@ -425,9 +425,10 @@ modeled tree.
   use: `grep -rn "\.channel(" app` — 0 hits.
 - **Outbound network, at build time**: the npm registry (install), and the
   map style URL in its four variants plus the TileJSON documents they name,
-  each with a 20-second timeout *(documented, `scripts/map-origins.mjs`
+  each with a 30-second timeout and up to four tries *(documented, `scripts/map-origins.mjs`
   header; README "Security headers": "the build needs network access and
-  fails if a style cannot be read")*.
+  fails if a style cannot be read")*. The default style falls back to its
+  known hosts when a host does not answer or refuses the build machine (403).
 - **Browser storage**: `localStorage` holds the Supabase session, the
   selected operator ID (`buspilot_operator`), the screen colour choice
   (`buspilot_theme`) and the IDs of the operators whose first steps an owner
@@ -540,7 +541,7 @@ build's inputs. The server's own inputs are in the server model.
   first bytes before upload, and again by Storage *(documented,
   `app/components/BrandingImageUpload.vue` header)*.
 - The Status page's Engine request times out after 10 seconds
-  (`app/pages/status.vue:50`); the build's style reads after 20 seconds
+  (`app/pages/status.vue:50`); each try of the build's style reads after 30 seconds
   *(documented, `scripts/map-origins.mjs` comment: "A stalled host must not
   hang the build for minutes")*.
 - `_headers` lines are at most 2,000 characters, or the build fails
@@ -615,7 +616,7 @@ a §1.11 ID.
 | edge-assets | resource complexity | N/A — Cloudflare serves the files | — | — | *(maintainer, 2026-12)* |
 | edge-assets | x-script-injection | claimed | scripts only from the site and the build's inline-script hashes, plus Turnstile with a site key; no framing; no plugins | §1.11 `P-CSP-SCRIPTS` | *(documented, `scripts/write-headers.mjs` header)* |
 | build-deploy | numeric domain | N/A | — | — | *(maintainer, 2026-12)* |
-| build-deploy | failure atomicity | claimed | the build fails rather than ship a weaker policy: no inline script found, a style that cannot be read, a missing theme tag, a header line over 2,000 characters | §1.11 `P-CSP-SCRIPTS` | *(documented, `scripts/write-headers.mjs` errors: "the policy would block the map")* |
+| build-deploy | failure atomicity | claimed | the build fails rather than ship a weaker policy: no inline script found, a style that cannot be read (the default style uses its known hosts when a host does not answer or refuses the build), a missing theme tag, a header line over 2,000 characters | §1.11 `P-CSP-SCRIPTS` | *(documented, `scripts/write-headers.mjs` errors: "the policy would block the map")* |
 | build-deploy | recursive/cyclic topology | N/A | — | — | *(maintainer, 2026-12)* |
 | build-deploy | callback execution | disclaimed | whatever is on `main` runs in every staff browser once the pin reaches it; install scripts of dependencies run in the build | §1.12 `D-PIN-IS-DEPLOY` | *(documented, README "Hosting")* |
 | build-deploy | serialization/reconstruction | claimed | the CSP hashes are computed from the same build that is deployed | §1.11 `P-CSP-SCRIPTS` | *(documented, `scripts/write-headers.mjs` comment: "they must come from the same build that is deployed")* |
