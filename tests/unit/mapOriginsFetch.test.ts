@@ -170,6 +170,35 @@ describe('mapOriginsOrFallback', () => {
     expect(result.origins).toEqual(DEFAULT_STYLE_ORIGINS)
   })
 
+  it.each([
+    ['a 404', () => status(404), /HTTP 404/],
+    ['a page that is not JSON', notJson, /JSON/],
+  ])('still fails on %s when another style was refused first', async (_name, final, message) => {
+    const { fetch: answer } = fakeFetch({ ...allStyles(() => status(403)), [styleUrls[3]!]: [final()] })
+    // The final answer comes later than the 403s.
+    const fetch = vi.fn(async (url: string) => {
+      if (url === styleUrls[3]) await new Promise(resolve => setTimeout(resolve, 20))
+      return answer(url)
+    })
+    await expect(mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })).rejects.toThrow(message)
+  })
+
+  it('still fails when a style was refused and a TileJSON is gone', async () => {
+    const { fetch } = fakeFetch({ ...allStyles(() => ok(style)), [styleUrls[0]!]: [status(403)], [tileJsonUrl]: [status(404)] })
+    await expect(mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })).rejects.toThrow(/HTTP 404/)
+  })
+
+  it('keeps every host it could read when one style and one TileJSON are refused', async () => {
+    const other = 'https://other.example.net/tiles.json'
+    const two = { ...style, sources: { ...style.sources, more: { type: 'vector', url: other } } }
+    const { fetch } = fakeFetch({ ...allStyles(() => ok(two)), [styleUrls[0]!]: [status(403)], [other]: [status(403)], [tileJsonUrl]: [ok(tileJson)] })
+    const result = await mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })
+    expect(result.origins).toEqual([
+      'https://buspilot.org', 'https://cdn.example.net', 'https://maps.karida.jp', 'https://other.example.net', 'https://tile.openstreetmap.jp', 'https://tiles.example.net',
+    ])
+    expect(result.fallback).toBeInstanceOf(Error)
+  })
+
   it('stops the other requests once one fails for good', async () => {
     // One style answers 404 at once; the others keep timing out and would
     // retry, but must stop instead of keeping the build alive.

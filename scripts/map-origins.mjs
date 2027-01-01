@@ -83,9 +83,9 @@ export function retryableStatus(status) {
 }
 
 /**
- * What a failed answer says. Protection against bots at Cloudflare marks its
- * own answers with the header cf-mitigated; without the mark, the host itself
- * answered, or a part of Cloudflare that does not mark it.
+ * What a failed answer says. Cloudflare marks its challenges (protection
+ * against bots, for example) with the header cf-mitigated. Without the mark it
+ * stays open who answered.
  */
 function answerText(res) {
   const mitigated = res.headers?.get('cf-mitigated')
@@ -143,30 +143,45 @@ export async function getJson(url, {
   }
 }
 
+/** The host did not answer, or refused this machine: not a verdict on the document. */
+const unread = e => e.retryable === true || e.refused === true
+
 /**
  * Reads every style variant and its TileJSON; all origins they load from.
- * When a request fails for good, the others stop. If only a TileJSON
- * request failed, the error carries the origins the styles named in
- * styleOrigins. Options go to getJson (for tests).
+ * An answer that is final (a 404, a page that is not JSON) stops the other
+ * requests and is thrown. When documents only could not be read (no answer,
+ * or a 403), the others are still read: one of them may have a final answer,
+ * and the error then carries the origins found so far in foundOrigins.
+ * Options go to getJson (for tests).
  */
 export async function mapOrigins(template, options = {}) {
   const stop = new AbortController()
-  const get = url => getJson(url, { ...options, signal: stop.signal })
-  try {
-    const origins = new Set()
-    const tileJsonUrls = new Set()
-    const styles = await Promise.all(styleVariants(template).map(async url => styleOrigins(await get(url), url)))
-    for (const { origins: found, tileJson } of styles) {
-      for (const o of found) origins.add(o)
-      for (const tj of tileJson) tileJsonUrls.add(tj)
-    }
+  const origins = new Set()
+  let missed = null
+  /** Hands each document that could be read to use; remembers the first that could not. */
+  const readAll = (urls, use) => Promise.all([...urls].map(async (url) => {
+    let json
     try {
-      const tileJsons = await Promise.all([...tileJsonUrls].map(async tj => tileJsonOrigins(await get(tj), tj)))
-      for (const found of tileJsons) for (const o of found) origins.add(o)
+      json = await getJson(url, { ...options, signal: stop.signal })
     }
     catch (e) {
-      throw Object.assign(e, { styleOrigins: [...origins].sort() })
+      if (!unread(e)) throw e
+      missed ??= e
+      return
     }
+    use(json, url)
+  }))
+  try {
+    const tileJsonUrls = new Set()
+    await readAll(styleVariants(template), (style, url) => {
+      const { origins: found, tileJson } = styleOrigins(style, url)
+      for (const o of found) origins.add(o)
+      for (const tj of tileJson) tileJsonUrls.add(tj)
+    })
+    await readAll(tileJsonUrls, (tileJson, url) => {
+      for (const o of tileJsonOrigins(tileJson, url)) origins.add(o)
+    })
+    if (missed) throw Object.assign(missed, { foundOrigins: [...origins].sort() })
     return [...origins].sort()
   }
   finally {
@@ -193,8 +208,8 @@ const withKnown = origins => [...new Set([...origins, ...DEFAULT_STYLE_ORIGINS])
  * mapOrigins, with the known hosts added for the default style. When its
  * hosts keep failing to answer (getJson's retryable errors) or refuse this
  * machine (403: protection against bots can turn away a build server while
- * browsers get the map, office#244), the known hosts and any hosts the styles
- * did name are used, with a warning. Nothing else falls back: a custom style
+ * browsers get the map, office#244), the known hosts and any other hosts
+ * found are used, with a warning. Nothing else falls back: a custom style
  * has no known hosts, and a 404, a page that is not JSON or a bug here may mean the known hosts
  * are wrong too. A policy that leaves out the tile host would block the map
  * without a word, so those fail the build.
@@ -206,14 +221,15 @@ export async function mapOriginsOrFallback(template, { log = console.warn, ...op
     return { origins: template === DEFAULT_STYLE_TEMPLATE ? withKnown(found) : found, fallback: null }
   }
   catch (e) {
-    if (template !== DEFAULT_STYLE_TEMPLATE || !(e.retryable || e.refused)) throw e
-    const origins = withKnown(e.styleOrigins ?? [])
+    if (template !== DEFAULT_STYLE_TEMPLATE || !unread(e)) throw e
+    const origins = withKnown(e.foundOrigins ?? [])
     log([
       '',
       'WARNING: could not read the Buspilot map style to find its tile hosts',
       `  (${e.message}).`,
       `  The Content Security Policy uses the known hosts instead: ${origins.join(' ')}.`,
-      '  If the style has moved to another tile host since, the map stays blank: build again.',
+      '  If the style has moved to another host since, the map stays blank: build again once the',
+      '  host answers, or add the new host to DEFAULT_STYLE_ORIGINS (scripts/map-origins.mjs).',
       '',
     ].join('\n'))
     return { origins, fallback: e }
