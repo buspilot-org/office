@@ -10,7 +10,7 @@ import {
 
 // No network: every test passes its own fetch and (mostly) a wait that
 // returns at once.
-type Answer = Error | { ok: boolean, status: number, json: () => Promise<unknown> }
+type Answer = Error | { ok: boolean, status: number, headers?: Headers, json: () => Promise<unknown> }
 const ok = (body: unknown): Answer => ({ ok: true, status: 200, json: async () => body })
 const status = (code: number): Answer => ({ ok: false, status: code, json: async () => ({}) })
 const notJson = (): Answer => ({ ok: true, status: 200, json: async () => JSON.parse('<!doctype html>') })
@@ -65,6 +65,21 @@ describe('getJson', () => {
     expect(error.message).toBe(`${url}: HTTP 404`)
     expect(error.retryable).toBe(false)
     expect(calls).toHaveLength(1)
+  })
+
+  it('fails at once on a 403, marked as refused', async () => {
+    const { fetch, calls } = fakeFetch({ [url]: [status(403)] })
+    const error = await getJson(url, { fetch, ...quiet }).catch(e => e)
+    expect(error.message).toBe(`${url}: HTTP 403`)
+    expect(error).toMatchObject({ retryable: false, refused: true })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('says when the protection in front of the host refused', async () => {
+    const challenge = { ok: false, status: 403, headers: new Headers({ 'cf-mitigated': 'challenge' }), json: async () => ({}) }
+    const { fetch } = fakeFetch({ [url]: [challenge] })
+    const error = await getJson(url, { fetch, ...quiet }).catch(e => e)
+    expect(error.message).toBe(`${url}: HTTP 403 (Cloudflare in front of the host: challenge)`)
   })
 
   it('fails at once on a page that is not JSON', async () => {
@@ -139,6 +154,51 @@ describe('mapOriginsOrFallback', () => {
     expect(result.fallback).toBeInstanceOf(Error)
   })
 
+  it('falls back, without more tries, when the tile host refuses the build machine', async () => {
+    const { fetch, calls } = fakeFetch({ ...allStyles(() => ok(style)), [tileJsonUrl]: [status(403)] })
+    const log = vi.fn()
+    const result = await mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, wait: async () => {}, log })
+    expect(result.origins).toEqual(['https://buspilot.org', 'https://maps.karida.jp', 'https://tile.openstreetmap.jp', 'https://tiles.example.net'])
+    expect(calls.filter(c => c === tileJsonUrl)).toHaveLength(1)
+    expect(log).toHaveBeenCalledOnce()
+    expect(log.mock.calls[0]![0]).toContain('HTTP 403')
+  })
+
+  it('falls back to the known hosts when the default style itself is refused', async () => {
+    const { fetch } = fakeFetch(allStyles(() => status(403)))
+    const result = await mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })
+    expect(result.origins).toEqual(DEFAULT_STYLE_ORIGINS)
+  })
+
+  it.each([
+    ['a 404', () => status(404), /HTTP 404/],
+    ['a page that is not JSON', notJson, /JSON/],
+  ])('still fails on %s when another style was refused first', async (_name, final, message) => {
+    const { fetch: answer } = fakeFetch({ ...allStyles(() => status(403)), [styleUrls[3]!]: [final()] })
+    // The final answer comes later than the 403s.
+    const fetch = vi.fn(async (url: string) => {
+      if (url === styleUrls[3]) await new Promise(resolve => setTimeout(resolve, 20))
+      return answer(url)
+    })
+    await expect(mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })).rejects.toThrow(message)
+  })
+
+  it('still fails when a style was refused and a TileJSON is gone', async () => {
+    const { fetch } = fakeFetch({ ...allStyles(() => ok(style)), [styleUrls[0]!]: [status(403)], [tileJsonUrl]: [status(404)] })
+    await expect(mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })).rejects.toThrow(/HTTP 404/)
+  })
+
+  it('keeps every host it could read when one style and one TileJSON are refused', async () => {
+    const other = 'https://other.example.net/tiles.json'
+    const two = { ...style, sources: { ...style.sources, more: { type: 'vector', url: other } } }
+    const { fetch } = fakeFetch({ ...allStyles(() => ok(two)), [styleUrls[0]!]: [status(403)], [other]: [status(403)], [tileJsonUrl]: [ok(tileJson)] })
+    const result = await mapOriginsOrFallback(DEFAULT_STYLE_TEMPLATE, { fetch, ...quiet })
+    expect(result.origins).toEqual([
+      'https://buspilot.org', 'https://cdn.example.net', 'https://maps.karida.jp', 'https://other.example.net', 'https://tile.openstreetmap.jp', 'https://tiles.example.net',
+    ])
+    expect(result.fallback).toBeInstanceOf(Error)
+  })
+
   it('stops the other requests once one fails for good', async () => {
     // One style answers 404 at once; the others keep timing out and would
     // retry, but must stop instead of keeping the build alive.
@@ -183,5 +243,11 @@ describe('mapOriginsOrFallback', () => {
     const custom = 'https://maps.example.com/style.json'
     const { fetch } = fakeFetch({ [custom]: [timeout()] })
     await expect(mapOriginsOrFallback(custom, { fetch, ...quiet })).rejects.toThrow(/timeout/)
+  })
+
+  it('does not fall back when a custom style is refused', async () => {
+    const custom = 'https://maps.example.com/style.json'
+    const { fetch } = fakeFetch({ [custom]: [status(403)] })
+    await expect(mapOriginsOrFallback(custom, { fetch, ...quiet })).rejects.toThrow(/HTTP 403/)
   })
 })

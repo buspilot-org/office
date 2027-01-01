@@ -89,7 +89,7 @@ host_side_effects:
   stance: conditional
   components:
   - build-deploy
-  conditions: the npm registry and the map styles with their TileJSON, 20-second timeout
+  conditions: the npm registry and the map styles with their TileJSON, 30-second timeout and up to four tries
   provenance:
     kind: documented
     source: scripts/map-origins.mjs header
@@ -995,8 +995,8 @@ contract_dimensions:
 - component: build-deploy
   dimension: failure-atomicity
   status: claimed
-  conditions: 'the build fails rather than ship a weaker policy: no inline script found, a style that cannot be read, a missing
-    theme tag, a header line over 2,000 characters'
+  conditions: 'the build fails rather than ship a weaker policy: no inline script found, a style that cannot be read
+    (the default style uses its known hosts when a host does not answer or refuses the build), a missing theme tag, a header line over 2,000 characters'
   property_id: P-CSP-SCRIPTS
   provenance:
     kind: documented
