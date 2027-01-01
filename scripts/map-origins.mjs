@@ -83,11 +83,23 @@ export function retryableStatus(status) {
 }
 
 /**
+ * What a failed answer says. Protection against bots at Cloudflare marks its
+ * own answers with the header cf-mitigated; without the mark, the host itself
+ * answered, or a part of Cloudflare that does not mark it.
+ */
+function answerText(res) {
+  const mitigated = res.headers?.get('cf-mitigated')
+  return `HTTP ${res.status}${mitigated ? ` (Cloudflare in front of the host: ${mitigated})` : ''}`
+}
+
+/**
  * Reads one JSON document, trying again with backoff when the host did not
  * answer properly: timeouts, network errors, a cut-off body, HTTP 408, 429
  * and 5xx. Other answers (404, a body that is not JSON) fail at once. Every
  * error it throws names the URL and has retryable set (true when the host
- * kept failing, false for a final answer). Aborting signal stops it.
+ * kept failing, false for a final answer) and refused (true for a 403: this
+ * machine may not read it, which says nothing about the document). Aborting
+ * signal stops it.
  * The other options are for tests: fetch, wait between tries, and the limits
  * above.
  */
@@ -100,14 +112,14 @@ export async function getJson(url, {
   log = console.warn,
   signal,
 } = {}) {
-  const fail = (message, retryable, cause) => Object.assign(new Error(`${url}: ${message}`, { cause }), { retryable })
+  const fail = (message, retryable, cause, refused = false) => Object.assign(new Error(`${url}: ${message}`, { cause }), { retryable, refused })
   for (let attempt = 1; ; attempt++) {
     let error
     try {
       const trySignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
       const res = await fetchFn(url, { signal: trySignal })
       if (!res.ok) {
-        error = fail(`HTTP ${res.status}`, retryableStatus(res.status))
+        error = fail(answerText(res), retryableStatus(res.status), undefined, res.status === 403)
       }
       else {
         try {
@@ -179,9 +191,11 @@ const withKnown = origins => [...new Set([...origins, ...DEFAULT_STYLE_ORIGINS])
 
 /**
  * mapOrigins, with the known hosts added for the default style. When its
- * hosts keep failing to answer (getJson's retryable errors), the known hosts
- * and any hosts the styles did name are used, with a warning. Nothing else falls back: a custom style has no known hosts,
- * and a 404, a page that is not JSON or a bug here may mean the known hosts
+ * hosts keep failing to answer (getJson's retryable errors) or refuse this
+ * machine (403: protection against bots can turn away a build server while
+ * browsers get the map, office#244), the known hosts and any hosts the styles
+ * did name are used, with a warning. Nothing else falls back: a custom style
+ * has no known hosts, and a 404, a page that is not JSON or a bug here may mean the known hosts
  * are wrong too. A policy that leaves out the tile host would block the map
  * without a word, so those fail the build.
  * Returns { origins, fallback } (fallback: the error that forced it, or null).
@@ -192,7 +206,7 @@ export async function mapOriginsOrFallback(template, { log = console.warn, ...op
     return { origins: template === DEFAULT_STYLE_TEMPLATE ? withKnown(found) : found, fallback: null }
   }
   catch (e) {
-    if (template !== DEFAULT_STYLE_TEMPLATE || e.retryable !== true) throw e
+    if (template !== DEFAULT_STYLE_TEMPLATE || !(e.retryable || e.refused)) throw e
     const origins = withKnown(e.styleOrigins ?? [])
     log([
       '',
