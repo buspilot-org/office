@@ -11,8 +11,9 @@
 //   host it loads glyphs, sprites, TileJSON and tiles from; this script reads
 //   the styles (ja and en, light and dark) to find them, so a new tile host
 //   behind the style needs only a new build (scripts/map-origins.mjs). If the
-//   styles cannot be read, the default style falls back to its known hosts
-//   with a build warning; a custom style fails the build;
+//   host does not answer or refuses the build machine (403), the default
+//   style falls back to its known hosts with a build warning; a custom style
+//   fails the build;
 // - the engine's system check (Status page), at engineUrl or, without one,
 //   the host of positionsUrl;
 // - Cloudflare Turnstile (script and its frame), only when the build has a
