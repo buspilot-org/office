@@ -90,7 +90,7 @@ test('a trip on the ended pattern asks first, then makes it valid again', async 
   await page.goto(`/schedule?pattern=${ids.old}`)
   await page.getByRole('button', { name: '新しい便' }).click()
   await page.getByTestId('trip-start-time').getByRole('textbox').fill('7:30')
-  await page.getByRole('dialog').getByRole('combobox').first().click()
+  await page.getByRole('dialog').locator('.v-select').first().click()
   await page.getByRole('option', { name: calendarName }).click()
   await page.getByTestId('trip-save').click()
   const ask = page.getByRole('dialog').filter({ hasText: '期間を広げますか' })
